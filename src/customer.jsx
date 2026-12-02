@@ -68,7 +68,12 @@ export function CustomerShell({ page, children }) {
     </header>}
     <main className="wrap shop-main page-motion" id="content">{children}</main>
     {!auth && <CartDrawer drawer={drawer} items={items} onClose={() => setCartOpen(false)} />}
-    {!auth && <footer className="shop-footer"><div className="wrap row between"><span>{[data.settings.name, data.settings.unit].filter(Boolean).join(' · ')}</span><a href={href('finance')}>Área da loja <ArrowRight size={16} /></a></div></footer>}
+    {!auth && <footer className="shop-footer">
+      <div className="wrap row between">
+        <Brand settings={data.settings} />
+        <a className="shop-footer-admin" href={href('finance')}>Área da loja <ArrowRight size={16} /></a>
+      </div>
+    </footer>}
     {addressOpen && <Dialog title="Endereço de entrega" close={() => setAddressOpen(false)}><form onSubmit={event => {
       event.preventDefault();
       const input = event.currentTarget.elements.address;
