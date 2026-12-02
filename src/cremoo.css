@@ -23,7 +23,7 @@
 .customer-shell { background: radial-gradient(ellipse at 50% 8%, #fff8e7 0%, #f8efdb 80%); }
 .customer-shell .wrap { width: min(100% - 48px, 1040px); }
 .customer-delivery .shop-main, .customer-search .shop-main { max-width: 830px; }
-.shop-header, .shop-footer { background: var(--header-bg); color: var(--on-dark); border-color: var(--header-border); }
+.shop-header { background: var(--header-bg); color: var(--on-dark); border-color: var(--header-border); }
 .shop-header .brand { color: inherit; }
 .shop-header :is(.brand, .delivery-address, .bag):focus-visible { outline-color: var(--on-dark); }
 .shop-header .wrap { min-height: 86px; gap: 20px; }
@@ -37,12 +37,6 @@
 .shop-header .bag { border: 1px solid #ffffff50; border-radius: 99px; color: inherit; background: #ffffff19; }
 .shop-header .bag:hover { background: #ffffff35; }
 .bag b { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; color: var(--header-bg); background: var(--on-dark); }
-.shop-footer .wrap { gap: 8px 16px; flex-wrap: wrap; }
-.shop-footer a { color: inherit; }
-.shop-footer a:focus-visible { outline-color: var(--on-dark); }
-.shop-footer .brand { padding-inline: 0; }
-.shop-footer .brand img { width: clamp(106px, 30vw, 142px); }
-.shop-footer-admin:hover { background: var(--brand-deep); }
 .catalog-section { margin-top: 2px; }
 .catalog-search { min-height: 57px; border-radius: 30px; padding: 0 9px 0 17px; background: #f7eee3; color: var(--muted); }
 .catalog-search input { color: var(--ink); font-size: 1.05rem; }
@@ -370,7 +364,7 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
   .customer-nav a svg { width: 30px; height: 30px; padding: 4px; }
   .customer-nav a[aria-current] { background: none; }
   .customer-nav a[aria-current] svg { background: var(--brand); color: white; width: 30px; height: 30px; border-radius: 50%; padding: 5px; }
-  .shop-footer { margin-bottom: calc(65px + env(safe-area-inset-bottom)); }
+  .shop-header + .shop-main { padding-bottom: calc(81px + env(safe-area-inset-bottom)); }
   .toast { bottom: 77px; }
   .category-rail { margin: 13px -2px 16px; gap: 8px; }
   .category-rail button { flex-basis: 83px; min-height: 66px; font-size: .82rem; }

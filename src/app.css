@@ -85,11 +85,10 @@ input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--bran
 .shop-header { background: var(--surface); border-bottom: 1px solid var(--border); }
 .shop-header .wrap { min-height: 74px; gap: 20px; }
 .customer-nav { display: flex; gap: 6px; }
-.customer-nav a, .shop-footer a { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; padding: 9px 12px; min-height: 44px; border-radius: 9px; color: var(--ink); text-decoration: none; }
+.customer-nav a { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; padding: 9px 12px; min-height: 44px; border-radius: 9px; color: var(--ink); text-decoration: none; }
 .customer-nav a[aria-current], .customer-nav a:hover { background: var(--pink); color: var(--brand-deep); }
 .bag b { font-variant-numeric: tabular-nums; color: var(--brand-deep); }
 .shop-main { flex: 1; padding: 24px 0 48px; }
-.shop-footer { border-top: 1px solid var(--border); padding: 12px 0; color: var(--muted); }
 .address-link { display: inline-flex; align-items: center; gap: 8px; border: 0; padding: 8px 0; min-height: 44px; background: none; color: var(--brand-deep); font-weight: 800; margin-bottom: 10px; text-align: left; }
 .shop-hero { position: relative; display: grid; grid-template-columns: 1.2fr 1fr; background: #f8e0da; border-radius: 24px; overflow: hidden; }
 .hero-copy { padding: clamp(24px, 5vw, 64px); }
