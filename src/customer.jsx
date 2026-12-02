@@ -7,6 +7,7 @@ import { PaymentMethodPicker } from './payment-method-picker';
 import { onlineMethods } from './delivery-payment.js';
 import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
 import { supabase } from './cloud-client';
+import { AvatarUpload, CustomerAvatar } from './customer-avatar';
 
 const customerLinks = [
   ['delivery', 'Cardápio', House], ['search', 'Buscar', MagnifyingGlass],
@@ -250,7 +251,7 @@ export function History() {
     go('cart');
   }
   return <div className="history-content">
-    <a className="history-profile" href={href('profile')}><span className="profile-avatar">{customer ? customer.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('') : <User size={28} />}</span>
+    <a className="history-profile" href={href('profile')}><CustomerAvatar customer={customer} />
       <span>Meu perfil<strong>{customer?.name ?? 'Conta de cliente'}</strong></span><ArrowRight size={21} /></a>
     <h1>Histórico de Pedidos</h1>
     {!orders.length && <div className="history-empty panel"><Receipt size={36} /><h2>Seu primeiro pedido começa no cardápio</h2><a className="button primary" href={href('delivery')}>Ver cardápio</a></div>}
@@ -331,9 +332,17 @@ export function Account({ signup, staff }) {
 
 export function Profile() {
   const { setData, tell, customer, address, updateProfile } = useShop();
+  const [avatarVersion, setAvatarVersion] = useState(0);
   if (!customer) return <section className="panel narrow"><h1>Meu perfil</h1><p>Acesse sua conta para consultar seus pedidos e editar seus dados.</p><div className="row"><a className="button primary" href={href('login')}>Entrar</a><a className="button outline" href={href('signup')}>Criar conta</a></div></section>;
-  return <section className="panel narrow"><h1>Meu perfil</h1><p className="muted">{customer.email}</p>
-    <p className="customer-id"><b>Meu ID:</b> {customer.id}</p>
+  return <section className="panel narrow customer-profile"><h1>Meu perfil</h1>
+    <div className="customer-profile-header">
+      <CustomerAvatar customer={customer} version={avatarVersion} />
+      <div>
+        <p className="muted">{customer.email}</p>
+        {customer.code && <span className="badge customer-code">Meu ID <strong>{customer.code}</strong></span>}
+        <AvatarUpload customer={customer} onSaved={() => setAvatarVersion(version => version + 1)} />
+      </div>
+    </div>
     <form onSubmit={async event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);

@@ -123,14 +123,16 @@ export function Orders({ initialChannel = '' }) {
   const [selected, setSelected] = useState(null);
   const orders = data.orders.filter(order => visibleToStore(order) && (!channel || order.channel === channel));
   const order = data.orders.find(item => item.id === selected);
+  const orderCustomer = order?.customerId ? data.customers.find(person => person.id === order.customerId) : null;
+  const customerCode = order?.customerCode ?? orderCustomer?.code;
   const exchanges = order ? data.cashOperations.filter(operation => operation.type === 'exchange' && operation.orderId === order.id) : [];
   return <><div className="section-heading"><h1>Pedidos e vendas</h1><label>Canal<select value={channel} onChange={event => setChannel(event.target.value)}><option value="">Todos</option><option>Delivery</option><option>PDV</option></select></label></div>
     {!orders.length && <Empty>Nenhum pedido registrado neste canal.</Empty>}
     {!!orders.length && <div className="table-wrap"><table><thead><tr>{['Pedido', 'Data', 'Canal', 'Status', 'Total', 'Ações'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{orders.map(item => <tr key={item.id}><td>#{item.id}</td><td>{date(item.created)}</td><td>{item.channel}</td><td><span className="badge">{item.status}</span></td><td>{money(item.total)}</td><td><button className="button outline" onClick={() => setSelected(item.id)}>Ver pedido #{item.id}</button></td></tr>)}</tbody></table></div>}
     {order && <Dialog title={`${order.channel === 'PDV' ? 'Cupom' : 'Pedido'} #${order.id}`} close={() => setSelected(null)}>
       {order.channel === 'PDV' && order.customerId && <div className="pos-order-customer">
-        <strong>Cliente: {order.customerName ?? data.customers.find(person => person.id === order.customerId)?.name ?? 'Cadastro indisponível'}</strong>
-        <small className="customer-id">ID {order.customerId}</small>
+        <strong>Cliente: {order.customerName ?? orderCustomer?.name ?? 'Cadastro indisponível'}</strong>
+        {customerCode && <small className="customer-id">ID {customerCode}</small>}
       </div>}
       <ul className="plain-list">{order.items.map(item => <li className="row between" key={item.key ?? item.id}><span>{item.qty}× {item.name}<ItemChoices choices={item.choices} /></span><b>{money(item.qty * item.price)}</b></li>)}</ul>
       {order.contact && <p>{order.contact.name} · {order.contact.phone}</p>}

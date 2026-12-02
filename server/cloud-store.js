@@ -47,15 +47,22 @@ export async function changeShop(db, update) {
   throw failure(409, 'O estoque ou pedidos mudaram em outro dispositivo. Tente novamente.');
 }
 
-export function customerProfile(user) {
+export async function customerCodes(db, ids) {
+  if (!ids.length) return new Map();
+  const { data, error } = await db.from('cremoo_customer_codes').select('user_id,code').in('user_id', ids);
+  if (error) throw failure(503, 'Não foi possível consultar os códigos dos clientes.');
+  return new Map(data.map(({ user_id, code }) => [user_id, String(code).padStart(4, '0')]));
+}
+
+export function customerProfile(user, code) {
   if (!user) return null;
   const fields = user.user_metadata ?? {};
   const field = (key, length) => typeof fields[key] === 'string' ? fields[key].slice(0, length) : '';
-  return { id: user.id, email: user.email, name: field('name', 120) || user.email || 'Cliente', phone: field('phone', 30), address: field('address', 300) };
+  return { id: user.id, code, email: user.email, name: field('name', 120) || user.email || 'Cliente', phone: field('phone', 30), address: field('address', 300) };
 }
 
-export function customerShop(state, user) {
-  const profile = customerProfile(user);
+export function customerShop(state, user, code) {
+  const profile = customerProfile(user, code);
   const settings = state.settings;
   return {
     products: state.products.filter(item => item.active).map(({ unitCost, minimum, ...item }) => item),

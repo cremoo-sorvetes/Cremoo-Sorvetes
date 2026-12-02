@@ -2,23 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
 import { availableAddons, cartKeyFor, money } from './store';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
-
-async function readPhoto(file) {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-    throw new Error('Escolha uma imagem JPG, PNG ou WebP de até 10 MB.');
-  }
-  const image = await createImageBitmap(file);
-  try {
-    const scale = Math.min(1, 420 / Math.max(image.width, image.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/webp', .72);
-  } finally {
-    image.close();
-  }
-}
+import { photoTypes, resizePhoto } from './image-upload';
 
 export function PhotoField({ label, photo, update }) {
   const revision = useRef(0);
@@ -32,9 +16,9 @@ export function PhotoField({ label, photo, update }) {
     if (!file) return;
     input.setCustomValidity('Aguarde o processamento da imagem.');
     try {
-      const data = await readPhoto(file);
+      const canvas = await resizePhoto(file);
       if (token !== revision.current) return;
-      update(data);
+      update(canvas.toDataURL('image/webp', .72));
     } catch (error) {
       if (token !== revision.current) return;
       setError(error instanceof DOMException ? 'Não foi possível abrir essa imagem.' : error.message);
@@ -44,7 +28,7 @@ export function PhotoField({ label, photo, update }) {
   }
   return <div className="photo-field">
     <ProductPhoto photo={photo} />
-    <label>{label}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={select} /></label>
+    <label>{label}<input type="file" accept={photoTypes.join(',')} onChange={select} /></label>
     {photo && <button className="button outline" type="button" onClick={() => update('')}>Remover foto</button>}
     {error && <small role="alert" className="error">{error}</small>}
   </div>;

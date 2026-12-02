@@ -14,11 +14,11 @@ export const subtotal = items => items.reduce((total, item) => total + item.qty 
 export function searchCustomers(customers, query) {
   const search = searchText(query);
   const words = search.split(/\s+/);
-  const idPrefix = search.replaceAll('-', '');
+  const code = search.replace(/^#\s*/, '');
   return customers.filter(customer => {
     const name = searchText(customer.name);
     return words.every(word => name.includes(word))
-      || (idPrefix && customer.id.toLowerCase().replaceAll('-', '').startsWith(idPrefix));
+      || (/^\d{1,4}$/.test(code) && customer.code?.startsWith(code));
   }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
@@ -81,7 +81,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
   const id = (data.orders[0]?.id ?? 4800) + 1;
   const order = {
     id, created, channel, method, address, customerId, contact, fee, discount,
-    ...(customer && { customerName: customer.name }),
+    ...(customer && { customerName: customer.name, customerCode: customer.code }),
     shiftId: pos ? data.shift.id : null,
     status: pos ? 'Concluído' : online ? 'Aguardando pagamento' : 'Recebido',
     total,

@@ -29,14 +29,14 @@ export function PosCustomer() {
     {open && <Dialog title="Vincular cliente" close={() => setOpen(false)}>
       <label className="search">
         <MagnifyingGlass size={20} />
-        <input autoFocus type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar por nome ou ID" aria-label="Buscar cliente por nome ou ID" />
+        <input autoFocus type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Nome ou ID de 4 dígitos" aria-label="Buscar cliente por nome ou ID" />
       </label>
       {!matches.length ? <Empty>{data.customers.length
         ? 'Nenhum cliente encontrado. Confira o nome ou cole o ID do perfil.'
         : 'Nenhum cliente cadastrado. Os cadastros do delivery aparecem aqui.'}</Empty> :
         <ul className="pos-customer-results">{matches.map(person => <li key={person.id}>
           <button type="button" className="button outline" onClick={() => linkCustomer(person.id)}>
-            <span><b>{person.name}</b><small className="customer-id">ID {person.id}</small></span>
+            <span><b>{person.name}</b>{person.code && <small className="customer-id">ID {person.code}</small>}</span>
             <span>{person.id === customer?.id ? 'Vinculado' : 'Selecionar'}</span>
           </button>
         </li>)}</ul>}

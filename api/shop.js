@@ -1,13 +1,15 @@
 import { cartLines, registerOrder } from '../src/store.js';
 import { failure } from '../server/cash-gateway.js';
-import { changeShop, cloudDatabase, customerProfile, customerShop, identity, jsonHandler, loadShop, requireStaff, saveShop, updateAdminState } from '../server/cloud-store.js';
+import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop, identity, isStaff, jsonHandler, loadShop, requireStaff, saveShop, updateAdminState } from '../server/cloud-store.js';
 
 async function customers(db) {
   const profiles = [];
   for (let page = 1; ; page++) {
     const result = await db.auth.admin.listUsers({ page, perPage: 100 });
     if (result.error) throw failure(503, 'Não foi possível consultar os clientes.');
-    profiles.push(...result.data.users.filter(user => !user.is_anonymous && user.app_metadata.cremoo_role !== 'admin').map(customerProfile));
+    const users = result.data.users.filter(user => !user.is_anonymous && !isStaff(user));
+    const codes = await customerCodes(db, users.map(user => user.id));
+    profiles.push(...users.map(user => customerProfile(user, codes.get(user.id))));
     if (!result.data.nextPage || result.data.users.length < 100) return profiles;
   }
 }
@@ -19,7 +21,9 @@ export default jsonHandler(async req => {
     const user = await identity(db, req, staff);
     if (staff) requireStaff(user);
     const { revision, data } = await loadShop(db);
-    return staff ? { revision, data: { ...data, customers: await customers(db) } } : { data: customerShop(data, user) };
+    if (staff) return { revision, data: { ...data, customers: await customers(db) } };
+    const codes = await customerCodes(db, user ? [user.id] : []);
+    return { data: customerShop(data, user, codes.get(user?.id)) };
   }
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   const user = await identity(db, req);
