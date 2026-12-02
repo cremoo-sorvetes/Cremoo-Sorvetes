@@ -1,9 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
 const env = import.meta.env;
-export const cloudEnabled = env.VITE_CREMOO_MODE === 'cloud'
-  || (env.PROD && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname));
-export const supabase = cloudEnabled && env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
+export const supabase = env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
   ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY) : null;
 
 export async function cloudRequest(path, body) {

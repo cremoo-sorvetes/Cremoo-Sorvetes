@@ -1,6 +1,6 @@
 import React, { useId, useRef, useState } from 'react';
 import { ArrowRight, Bag, BowlFood, CaretDown, Coffee, Eye, EyeSlash, House, IceCream, MagnifyingGlass, Package, Plus, Popsicle, Receipt, Sliders, User, X } from '@phosphor-icons/react';
-import { applyOnlinePayment, availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, passwordKey, quantity, reservedQuantity, searchText, startingPrice, subtotal } from './store';
+import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, reservedQuantity, searchText, startingPrice, subtotal } from './store';
 import { Basket, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
 import { ProductSelection } from './product-options';
 import { PaymentMethodPicker } from './payment-method-picker';
@@ -68,7 +68,7 @@ export function CustomerShell({ page, children }) {
     </header>}
     <main className="wrap shop-main page-motion" id="content">{children}</main>
     {!auth && <CartDrawer drawer={drawer} items={items} onClose={() => setCartOpen(false)} />}
-    {!auth && <footer className="shop-footer"><div className="wrap row between"><span>{data.settings.name} · {data.settings.unit}</span><a href={href('finance')}>Área da loja <ArrowRight size={16} /></a></div></footer>}
+    {!auth && <footer className="shop-footer"><div className="wrap row between"><span>{[data.settings.name, data.settings.unit].filter(Boolean).join(' · ')}</span><a href={href('finance')}>Área da loja <ArrowRight size={16} /></a></div></footer>}
     {addressOpen && <Dialog title="Endereço de entrega" close={() => setAddressOpen(false)}><form onSubmit={event => {
       event.preventDefault();
       const input = event.currentTarget.elements.address;
@@ -136,7 +136,7 @@ export function Catalog({ searching }) {
         </div>
       </article>)}</div>
     </section>)}
-    {!products.length && <Empty>Nenhum produto encontrado. Experimente outro termo ou categoria.</Empty>}
+    {!products.length && <Empty>{data.products.length ? 'Nenhum produto encontrado para a busca.' : 'O cardápio ainda está vazio.'}</Empty>}
     {selectedProduct?.active && <ProductSelection product={selectedProduct} cartKey="cart" close={() => setSelected(null)} />}
     {sorting && <Dialog title="Ordenar cardápio" close={() => setSorting(false)}><form onSubmit={event => {
       event.preventDefault();
@@ -147,7 +147,7 @@ export function Catalog({ searching }) {
 }
 
 export function Cart({ paying }) {
-  const { data, checkout, tell, customer, address, commitData, cloud, saveAddress, reload } = useShop();
+  const { data, checkout, tell, customer, address, saveAddress, reload } = useShop();
   const [method, setMethod] = useState('Pix');
   const [accountMode, setAccountMode] = useState(null);
   const [draft, setDraft] = useState({});
@@ -182,7 +182,7 @@ export function Cart({ paying }) {
         {paying ? <form onSubmit={async event => {
           event.preventDefault();
           if (placing) return;
-          if (cloud && !customer) return setAccountMode('login');
+          if (!customer) return setAccountMode('login');
           const form = new FormData(event.currentTarget);
           const destination = form.get('address').trim();
           const contact = { name: form.get('name').trim(), phone: form.get('phone').trim() };
@@ -195,14 +195,10 @@ export function Cart({ paying }) {
           try {
             const result = await checkout('cart', { channel: 'Delivery', fee, address: destination, contact, method, customerId: data.session, onlineId });
             if (!result) return;
-            if (cloud) saveAddress(destination);
-            else {
-              commitData(current => customer ? { ...current, customers: current.customers.map(person => person.id === customer.id ? { ...person, address: destination } : person) } : { ...current, address: destination });
-            }
+            saveAddress(destination);
             go('history');
-            const payment = await requestDeliveryPayment('start', result);
-            if (cloud) await reload();
-            else commitData(current => applyOnlinePayment(current, onlineId, payment));
+            await requestDeliveryPayment('start', result);
+            await reload();
           } catch (failure) { tell(failure.message); }
           finally { setPlacing(false); }
         }}>
@@ -276,7 +272,7 @@ export function History() {
 }
 
 function AccountForm({ signup, onSuccess, defaults = {} }) {
-  const { data, cloud, commitData, tell } = useShop();
+  const { tell } = useShop();
   const passwordId = useId();
   const [visible, setVisible] = useState(false);
   const [pending, setPending] = useState(false);
@@ -286,8 +282,6 @@ function AccountForm({ signup, onSuccess, defaults = {} }) {
     const form = new FormData(event.currentTarget);
     const email = form.get('email').trim().toLowerCase();
     const password = form.get('password');
-    const existing = data.customers.find(customer => customer.email === email);
-    if (!cloud && signup && existing) return setError('Já existe uma conta com esse e-mail.');
     setError('');
     setPending(true);
     try {
@@ -295,34 +289,17 @@ function AccountForm({ signup, onSuccess, defaults = {} }) {
         const name = form.get('name').trim();
         const phone = form.get('phone').trim();
         if (!name || phone.replace(/\D/g, '').length < 10) return setError('Informe seu nome e um telefone com DDD.');
-        if (cloud) {
-          const back = new URL(location.href);
-          back.search = '';
-          const response = await supabase.auth.signUp({ email, password, options: { data: { name, phone }, emailRedirectTo: back.href } });
-          if (response.error) return setError('Não foi possível criar a conta com esses dados.');
-          if (!response.data.session) return tell('Confira seu e-mail para confirmar a conta e entrar.');
-          onSuccess();
-          return tell('Conta criada.');
-        }
-        const id = crypto.randomUUID();
-        const salt = crypto.randomUUID();
-        const key = await passwordKey(password, salt);
-        if (!commitData(current => current.customers.some(person => person.email === email) ? null
-          : { ...current, session: id, customers: [...current.customers, { id, name, email, phone, salt, key }] })) {
-          return setError('Não foi possível salvar a conta. Verifique se já existe um cadastro com este e-mail.');
-        }
+        const back = new URL(location.href);
+        back.search = '';
+        const response = await supabase.auth.signUp({ email, password, options: { data: { name, phone }, emailRedirectTo: back.href } });
+        if (response.error) return setError('Não foi possível criar a conta com esses dados.');
+        if (!response.data.session) return tell('Confira seu e-mail para confirmar a conta e entrar.');
       } else {
-        if (cloud) {
-          const { error } = await supabase.auth.signInWithPassword({ email, password });
-          if (error) return setError('Confira o e-mail, a senha e a confirmação da conta.');
-          onSuccess();
-          return tell('Você entrou na sua conta.');
-        }
-        if (!existing || await passwordKey(password, existing.salt) !== existing.key) return setError('E-mail ou senha inválidos.');
-        if (!commitData(current => ({ ...current, session: existing.id }))) return setError('Não foi possível iniciar a sessão.');
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) return setError('Confira o e-mail, a senha e a confirmação da conta.');
       }
       onSuccess();
-      tell(signup ? 'Conta local criada.' : 'Você entrou na sua conta.');
+      tell(signup ? 'Conta criada.' : 'Você entrou na sua conta.');
     } catch {
       setError('Não foi possível acessar a conta neste navegador.');
     } finally {
@@ -354,7 +331,7 @@ export function Account({ signup, staff }) {
 }
 
 export function Profile() {
-  const { setData, tell, customer, address, cloud, updateProfile } = useShop();
+  const { setData, tell, customer, address, updateProfile } = useShop();
   if (!customer) return <section className="panel narrow"><h1>Meu perfil</h1><p>Acesse sua conta para consultar seus pedidos e editar seus dados.</p><div className="row"><a className="button primary" href={href('login')}>Entrar</a><a className="button outline" href={href('signup')}>Criar conta</a></div></section>;
   return <section className="panel narrow"><h1>Meu perfil</h1><p className="muted">{customer.email}</p>
     <p className="customer-id"><b>Meu ID:</b> {customer.id}</p>
@@ -365,14 +342,12 @@ export function Profile() {
       const phone = form.get('phone').trim();
       if (!name || phone.replace(/\D/g, '').length < 10) return tell('Informe seu nome e um telefone com DDD.');
       const fields = { name, phone, address: form.get('address').trim() };
-      if (cloud) {
-        try { await updateProfile(fields); }
-        catch (failure) { return tell(failure.message); }
-      } else setData(current => ({ ...current, customers: current.customers.map(person => person.id === customer.id ? { ...person, ...fields } : person) }));
+      try { await updateProfile(fields); }
+      catch (failure) { return tell(failure.message); }
       tell('Perfil atualizado.');
     }}><label>Nome completo<input name="name" defaultValue={customer.name} required /></label><label>Telefone com DDD<input name="phone" type="tel" defaultValue={customer.phone} required /></label><label>Endereço de entrega<input name="address" defaultValue={address} /></label><button className="button primary">Salvar perfil</button></form>
     <button className="button outline" onClick={async () => {
-      if (cloud && (await supabase.auth.signOut()).error) return tell('Não foi possível sair da conta.');
+      if ((await supabase.auth.signOut()).error) return tell('Não foi possível sair da conta.');
       setData(current => ({ ...current, session: null, address: '', cart: {} }));
       go('delivery');
     }}>Sair da conta</button>

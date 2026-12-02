@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { IceCream, Minus, Plus, X } from '@phosphor-icons/react';
-import { cartLines, initialData, money, quantity, readData, registerOrder, reservedQuantity, storageKey, subtotal } from './store';
-import { cloudEnabled, cloudRequest, supabase } from './cloud-client';
+import { cartLines, initialData, money, quantity, registerOrder, reservedQuantity, subtotal } from './store';
+import { cloudRequest, supabase } from './cloud-client';
 
 const Context = createContext(null);
 export const useShop = () => useContext(Context);
@@ -9,101 +9,6 @@ export const href = page => '#/' + page;
 export const go = page => { location.hash = '/' + page; };
 
 export function ShopProvider({ children, staff }) {
-  return cloudEnabled ? <CloudShopProvider staff={staff}>{children}</CloudShopProvider> : <LocalShopProvider>{children}</LocalShopProvider>;
-}
-
-function LocalShopProvider({ children }) {
-  const [data, setData] = useState(readData);
-  const [message, tell] = useState('');
-  const [cartFeedback, setCartFeedback] = useState(null);
-  const syncedData = useRef(data);
-  useEffect(() => {
-    function sync(event) {
-      if (event.storageArea !== localStorage || (event.key !== storageKey && event.key !== null)) return;
-      const latest = readData();
-      syncedData.current = latest;
-      setData(latest);
-    }
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
-  useEffect(() => {
-    if (data === syncedData.current) return;
-    try { localStorage.setItem(storageKey, JSON.stringify(data)); }
-    catch { tell('O navegador não conseguiu salvar os dados locais.'); }
-  }, [data]);
-  useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(() => tell(''), 3500);
-    return () => clearTimeout(timer);
-  }, [message]);
-
-  function changeCart(key, lineKey, change) {
-    const lines = cartLines(data.products, data[key], data.addons);
-    let addedProductId;
-    if (change > 0) {
-      const [line] = cartLines(data.products, { [lineKey]: 1 }, data.addons);
-      if (!line?.active || !line.valid || reservedQuantity(lines, line.id) + change > line.stock) {
-        tell('Item ou quantidade indisponível. Confira as opções e o estoque.');
-        return false;
-      }
-      addedProductId = line.id;
-    }
-    setData(current => {
-      const cart = { ...current[key] };
-      const next = (cart[lineKey] ?? 0) + change;
-      if (next > 0) cart[lineKey] = next;
-      else delete cart[lineKey];
-      return { ...current, [key]: cart };
-    });
-    if (addedProductId) setCartFeedback(previous => ({
-      key, productId: addedProductId, version: (previous?.version ?? 0) + 1
-    }));
-    return true;
-  }
-
-  function checkout(key, options) {
-    if (options.onlineId) {
-      let result;
-      const saved = commitData(current => {
-        result = registerOrder(current, { ...options, items: cartLines(current.products, current[key], current.addons) });
-        return result.data;
-      });
-      if (result?.error) return tell(result.error);
-      if (saved) return result.order;
-      return undefined;
-    }
-    const result = registerOrder(data, { ...options, items: cartLines(data.products, data[key], data.addons) });
-    if (result.error) return tell(result.error);
-    setData(result.data);
-    return result.order;
-  }
-
-  const commitData = useCallback(update => {
-    const next = update(readData());
-    if (!next) return false;
-    try { localStorage.setItem(storageKey, JSON.stringify(next)); }
-    catch { tell('O navegador não conseguiu salvar os dados locais.'); return false; }
-    syncedData.current = next;
-    setData(next);
-    return true;
-  }, []);
-
-  const customer = data.customers.find(person => person.id === data.session);
-  const address = customer ? customer.address ?? '' : data.address;
-  function saveAddress(value) {
-    setData(current => customer
-      ? { ...current, customers: current.customers.map(person => person.id === customer.id ? { ...person, address: value } : person) }
-      : { ...current, address: value });
-  }
-
-  return <Context.Provider value={{ data, setData, commitData, tell, message, changeCart, checkout, customer, address, saveAddress, cartFeedback }}>
-    {children}
-    <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>
-  </Context.Provider>;
-}
-
-function CloudShopProvider({ children, staff }) {
   const [data, render] = useState(() => {
     let cart = {};
     try { cart = JSON.parse(sessionStorage.getItem('cremoo-cart')) ?? {}; } catch {}
@@ -257,16 +162,17 @@ function CloudShopProvider({ children, staff }) {
   }
 
   return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, address, saveAddress, cartFeedback,
-    cloud: true, admin, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey), error, reload, flushCloud, updateProfile }}>
+    admin, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey), error, reload, flushCloud, updateProfile }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>
   </Context.Provider>;
 }
 
 export function ProductPhoto({ photo }) {
-  if (!photo) return <div className="product-photo placeholder" aria-hidden="true"><IceCream size={50} /></div>;
-  const uploaded = photo.startsWith('data:image/');
-  return <img className={uploaded ? 'product-photo' : `product-photo photo-${photo}`} src={uploaded ? photo : `/art/${photo}.png`} alt="" />;
+  if (!photo || !/^(data:image\/|https:\/\/)/i.test(photo)) {
+    return <div className="product-photo placeholder" aria-hidden="true"><IceCream size={50} /></div>;
+  }
+  return <img className="product-photo" src={photo} alt="" />;
 }
 
 export function Brand({ settings, linked = true }) {

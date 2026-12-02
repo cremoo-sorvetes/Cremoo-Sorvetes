@@ -1,10 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { initialData } from '../src/store.js';
-import { withDemoCatalog } from '../src/demo-catalog.js';
 import { failure } from './cash-gateway.js';
 
 const adminFields = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings'];
-const seeded = () => withDemoCatalog(structuredClone(initialData));
 
 export function cloudDatabase(env = process.env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw failure(503, 'A conexão com o banco da loja ainda não foi configurada.');
@@ -29,7 +27,7 @@ export function requireStaff(user) {
 export async function loadShop(db) {
   const { data, error } = await db.from('cremoo_shop').select('revision,data').eq('id', 1).single();
   if (error) throw failure(503, 'A loja está indisponível. Verifique a configuração do banco.');
-  return { revision: data.revision, data: { ...seeded(), ...data.data } };
+  return { revision: data.revision, data: { ...structuredClone(initialData), ...data.data } };
 }
 
 export async function saveShop(db, revision, data) {

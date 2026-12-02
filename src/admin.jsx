@@ -16,8 +16,6 @@ export const adminLinks = [
   ['inventory', 'Estoque', Package],
   ['suppliers', 'Fornecedores', Users], ['reports', 'Relatórios', ChartBar], ['settings', 'Configurações', Gear]
 ];
-const posOrder = ['CRE-04', 'CRE-03', 'CRE-05', 'CRE-02', 'CRE-01', 'CRE-06', 'CRE-07', 'CRE-08'];
-const posPosition = id => posOrder.includes(id) ? posOrder.indexOf(id) : posOrder.length;
 
 export function AdminShell({ page, children }) {
   const { data } = useShop();
@@ -70,7 +68,7 @@ export function Pos() {
   const products = data.products.filter(item => item.active
     && (category === 'Favoritos' ? item.featured : !category || item.category === category)
     && searchText(item.name + ' ' + item.sku).includes(searchText(query)))
-    .sort((a, b) => posPosition(a.id) - posPosition(b.id));
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   return <><h1 className="sr-only">PDV / Vendas</h1>
     <div className="row between pos-controls">
       <nav className="pos-links row" aria-label="Navegação do PDV"><a href={href('finance')}><ArrowLeft size={16} /> Visão geral</a><a href={href('orders')}>Pedidos</a><a href={href('inventory')}>Estoque</a></nav>
@@ -157,8 +155,6 @@ function periodOrders(orders, period) {
 }
 
 const flavorColors = ['#da2045', '#653423', '#f0c288', '#d89f80', '#e18f36'];
-const exampleHours = [100, 300, 182, 405, 332, 455, 272].map(value => value * 100);
-const exampleFlavors = [['Morango', 32], ['Chocolate', 28], ['Creme', 17], ['Flocos', 13], ['Caramelo', 10]];
 
 function RevenueChart({ values, labels }) {
   const max = Math.max(600, Math.ceil(Math.max(...values) / 10000) * 100);
@@ -199,9 +195,8 @@ function FlavorChart({ leading }) {
 
 export function Reports({ dashboard }) {
   const { data } = useShop();
-  const [period, setPeriod] = useState(dashboard && !data.orders.some(visibleToStore) ? 'example' : '1');
-  const example = period === 'example';
-  const orders = example ? [] : periodOrders(data.orders.filter(visibleToStore), period);
+  const [period, setPeriod] = useState('1');
+  const orders = periodOrders(data.orders.filter(visibleToStore), period);
   const total = orders.reduce((sum, order) => sum + order.total, 0);
   const byProduct = {};
   const hours = Array(24).fill(0);
@@ -211,23 +206,22 @@ export function Reports({ dashboard }) {
   }
   const leading = Object.entries(byProduct).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const metrics = [
-    ['Faturamento do dia', money(example ? 425000 : total), TrendUp],
-    ['Total de pedidos', example ? 142 : orders.length, ClipboardText],
-    ['Ticket médio', money(example ? 425000 / 142 : orders.length ? total / orders.length : 0), Ticket]
+    [period === '1' ? 'Faturamento do dia' : 'Faturamento do período', money(total), TrendUp],
+    ['Total de pedidos', orders.length, ClipboardText],
+    ['Ticket médio', money(orders.length ? total / orders.length : 0), Ticket]
   ];
-  if (!example && period !== '1') metrics[0][0] = 'Faturamento do período';
   return <><div className="section-heading finance-heading"><h1>{dashboard ? 'Visão financeira' : 'Relatórios de vendas'}</h1>
-    <div className="row actions"><label><span className="sr-only">Período</span><select value={period} onChange={event => setPeriod(event.target.value)}>{dashboard && <option value="example">Dados de exemplo</option>}<option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select></label>
+    <div className="row actions"><label><span className="sr-only">Período</span><select value={period} onChange={event => setPeriod(event.target.value)}><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select></label>
       {!dashboard && <button className="button outline" onClick={() => exportCsv('vendas-cremoo.csv', [['Pedido', 'Data', 'Canal', 'Status', 'Pagamento', 'Total (R$)'], ...orders.map(order => [order.id, date(order.created), order.channel, order.status, order.payments ? order.payments.map(({ method, amount }) => `${method} ${money(amount)}`).join(' / ') : order.method, (order.total / 100).toFixed(2).replace('.', ',')])])}>Exportar CSV</button>}</div></div>
     <div className="metrics finance-metrics">{metrics.map(([label, value, Icon]) => <article className="panel" key={label}><Icon size={34} /><span>{label}</span><strong>{value}</strong></article>)}</div>
     {dashboard && <DailySales orders={data.orders} operations={data.cashOperations} />}
     {!dashboard && <ProductProfit orders={orders} />}
     <div className="split finance-grid"><section className="panel revenue-panel">
-      <div className="row between"><h2>Faturamento por Hora</h2>{example && <span className="badge">Exemplo</span>}</div>
-      <RevenueChart values={example ? exampleHours : hours} labels={example ? [10, 12, 14, 16, 18, 20, 22].map((hour, i) => [i, hour + 'h']) : [0, 4, 8, 12, 16, 20, 23].map(hour => [hour, hour + 'h'])} />
-      {!example && !orders.length && <p className="muted">Nenhuma venda registrada neste período.</p>}
+      <h2>Faturamento por Hora</h2>
+      {orders.length ? <RevenueChart values={hours} labels={[0, 4, 8, 12, 16, 20, 23].map(hour => [hour, hour + 'h'])} />
+        : <Empty>Nenhuma venda registrada neste período.</Empty>}
     </section><div className="finance-side">
-      <section className="panel"><h2>Top 5 Produtos Vendidos</h2><FlavorChart leading={example ? exampleFlavors : leading} /></section>
+      <section className="panel"><h2>Top 5 Produtos Vendidos</h2><FlavorChart leading={leading} /></section>
       <section className="panel"><h2>Reconciliação e Fechamento</h2><p className="muted">{data.shift ? `Caixa aberto por ${data.shift.operator}` : 'Nenhum caixa aberto'}</p><a className="button primary full" href={href('cash')}><Wallet size={21} />{data.shift ? 'Conferir e fechar caixa' : 'Abrir caixa'}</a></section>
     </div></div>
   </>;

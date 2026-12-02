@@ -47,18 +47,18 @@ function App() {
 }
 
 function ShopScreen({ page, isAdmin }) {
-  const { cloud, admin: authorized, starting, error } = useShop();
-  const Shell = isAdmin && (!cloud || authorized) ? AdminShell : CustomerShell;
+  const { admin: authorized, starting, error } = useShop();
+  const Shell = isAdmin && authorized ? AdminShell : CustomerShell;
   const content = isAdmin ? admin[page] : Object.hasOwn(customer, page) ? customer[page] : (
     <section className="panel"><h1>Página não encontrada</h1><a href={href('delivery')}>Voltar ao cardápio</a></section>
   );
   return <>
     <DeliveryPaymentSync />
-    {isAdmin && (!cloud || authorized) && <DeliveryChime />}
+    {isAdmin && authorized && <DeliveryChime />}
     <Shell page={page} key={page}>
       {starting ? <p role="status">Carregando a loja…</p>
         : error ? <section className="panel narrow"><h1>Loja temporariamente indisponível</h1><p>{error}</p></section>
-          : isAdmin && cloud && !authorized ? <Account staff /> : content}
+          : isAdmin && !authorized ? <Account staff /> : content}
     </Shell>
   </>;
 }

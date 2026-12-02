@@ -1,4 +1,3 @@
-import { withDemoCatalog } from './demo-catalog.js';
 import { onlineMethods } from './delivery-payment.js';
 import { hasCost, receiveUnits } from './inventory-cost.js';
 
@@ -23,44 +22,18 @@ export function searchCustomers(customers, query) {
   }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
-const catalog = [
-  ['Pote CREMO Amarena', 'CRE-01', 'Potes', 3290, 24, 'amarena', 'Sorvete cremoso com calda de amarena. Pote de 500 ml.'],
-  ['Milkshake de Morango', 'CRE-02', 'Milkshakes', 1990, 18, 'shake', 'Batido na hora com sorvete de morango.'],
-  ['Copinho Duo Especial', 'CRE-03', 'Sorvetes', 1690, 30, 'duo', 'Bolas de chocolate e morango no copinho.'],
-  ['1 Bola Copo', 'CRE-04', 'Sorvetes', 900, 30, 'one', 'Uma bola de sorvete servida no copo.'],
-  ['Cascão Especial', 'CRE-05', 'Sorvetes', 1450, 12, 'cone', 'Cascão crocante com três bolas de sorvete.'],
-  ['Pote 1L', 'CRE-06', 'Potes', 3990, 8, 'liter', 'Um litro de sorvete para compartilhar.'],
-  ['Sundae Especial', 'CRE-07', 'Sorvetes', 1600, 10, 'sundae', 'Sorvete cremoso com cobertura de chocolate.'],
-  ['Cascão Simples', 'CRE-08', 'Sorvetes', 1100, 3, 'simple', 'Cascão crocante com uma bola de creme.'],
-  ['Picolé de Morango', 'CRE-09', 'Picolés', 650, 16, '', 'Picolé refrescante de morango.'],
-  ['Água mineral', 'CRE-10', 'Bebidas', 500, 4, '', 'Garrafa de 500 ml.']
-];
-
 export const initialData = {
-  products: catalog.map(([name, sku, category, price, stock, photo, description], index) => ({
-    id: sku, name, sku, category, price, stock, minimum: 5, photo, description, active: true, featured: index < 3
-  })),
+  products: [],
   orders: [], shifts: [], cashMonths: {}, movements: [], cashOperations: [], suppliers: [], customers: [], addons: [], cart: {}, posCart: {},
   session: null, address: '', posCustomerId: null,
-  settings: { name: 'CREMOO', unit: 'Centro', operator: 'Mariana', fee: 500 },
+  settings: { name: 'CREMOO', unit: '', operator: '', fee: 0 },
   shift: null
 };
 
-export const storageKey = 'cremoo-v2';
 export const isDelivery = order => order.channel === 'Delivery';
 export const isPendingDelivery = order => isDelivery(order) && order.status === 'Recebido';
 export const awaitingDeliveryPayment = order => isDelivery(order) && Boolean(order.onlinePayment) && order.status === 'Aguardando pagamento';
 export const visibleToStore = order => !order.onlinePayment || order.onlinePayment.state === 'paid';
-
-export function readData() {
-  let saved;
-  try {
-    saved = JSON.parse(localStorage.getItem(storageKey));
-  } catch {
-    saved = null;
-  }
-  return withDemoCatalog({ ...initialData, ...saved });
-}
 
 export const cartKeyFor = (id, sizeId = '', addonIds = []) => sizeId || addonIds.length
   ? JSON.stringify([id, sizeId, [...addonIds].sort()]) : id;
@@ -147,13 +120,6 @@ export function applyOnlinePayment(data, id, payment) {
     id: crypto.randomUUID(), product: item.name, qty: item.qty, note: `Reserva liberada · Pedido #${order.id}`, created: new Date().toISOString()
   }));
   return { ...data, orders, products, movements: [...movements, ...data.movements] };
-}
-
-export async function passwordKey(password, salt) {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: encoder.encode(salt), iterations: 210000 }, key, 256);
-  return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export function exportCsv(filename, rows) {

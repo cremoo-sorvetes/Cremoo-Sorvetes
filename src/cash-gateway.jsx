@@ -1,16 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { money } from './store';
 import { href, useShop } from './ui';
-import { cloudEnabled, cloudRequest } from './cloud-client';
+import { cloudRequest } from './cloud-client';
 
 async function gateway(path, data) {
-  if (cloudEnabled) return cloudRequest('/api/cash-gateway/' + path, data);
-  const response = await fetch('/api/cash-gateway/' + path, data ? {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
-  } : undefined);
-  const result = await response.json().catch(() => { throw new Error('O serviço local do gateway está indisponível.'); });
-  if (!response.ok) throw new Error(result?.error || 'O serviço local do gateway está indisponível.');
-  return result;
+  return cloudRequest('/api/cash-gateway/' + path, data);
 }
 
 export function GatewaySettings() {
@@ -69,16 +63,15 @@ export function GatewaySettings() {
 }
 
 export function useDepositBoleto() {
-  const { setData, cloud, flushCloud, reload } = useShop();
+  const { flushCloud, reload } = useShop();
   const [attempts, setAttempts] = useState({});
   async function issue(shift) {
     if (!shift.deposit || shift.boleto || attempts[shift.id]?.busy) return;
     setAttempts(current => ({ ...current, [shift.id]: { busy: true } }));
     try {
-      if (cloud && !await flushCloud()) throw new Error('Aguarde o fechamento ser registrado no banco da loja.');
-      const boleto = await gateway('issue', { id: shift.id, opening: shift.opening, notes: shift.notes, day: shift.businessDay });
-      if (cloud) await reload();
-      else setData(current => ({ ...current, shifts: current.shifts.map(item => item.id === shift.id ? { ...item, boleto } : item) }));
+      if (!await flushCloud()) throw new Error('Aguarde o fechamento ser registrado no banco da loja.');
+      await gateway('issue', { id: shift.id });
+      await reload();
       setAttempts(current => ({ ...current, [shift.id]: {} }));
     } catch (failure) {
       setAttempts(current => ({ ...current, [shift.id]: { error: failure.message } }));
