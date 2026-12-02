@@ -1,0 +1,41 @@
+# Cremoo Sorvetes
+
+Delivery, PDV, caixa, estoque e relatórios da Cremoo. A versão hospedada usa Vercel Functions e Supabase. O modo local de desenvolvimento continua disponível com `npm ci` e `npm run dev`.
+
+## Supabase
+
+1. Crie ou selecione o projeto da Cremoo e execute a [migração do banco](supabase/migrations/202612020001_cremoo_cloud.sql) pelo SQL Editor. Ela cria o estado compartilhado da loja e os registros de cobrança. O acesso às tabelas é reservado às funções do servidor.
+2. Em **Authentication → URL Configuration**, configure a **Site URL** com o domínio HTTPS da Vercel. Inclua esse endereço nas URLs permitidas para retorno da confirmação por e-mail.
+3. Ative o provedor **Email**. Após criar o usuário da equipe em **Authentication → Users**, atribua a função administrativa pelo SQL Editor. Substitua o e-mail pelo da conta criada.
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+  || '{"cremoo_role":"admin"}'::jsonb
+where lower(email) = lower('equipe@exemplo.com');
+```
+
+A equipe acessa `/#/finance` com essa conta. Contas criadas pelo delivery têm acesso ao próprio perfil e histórico. Na versão hospedada, o cliente entra na conta para finalizar o pedido.
+
+## Vercel
+
+Importe `cremoo-sorvetes/Cremoo-Sorvetes` com a branch `main` e a raiz padrão. Use **Vite** e **Node.js 22.x**. Configure as variáveis antes do primeiro deploy.
+
+| Variável | Valor |
+| --- | --- |
+| `VITE_SUPABASE_URL` | URL do projeto Supabase |
+| `VITE_SUPABASE_ANON_KEY` | Chave pública `publishable` ou `anon` |
+| `SUPABASE_URL` | A mesma URL do projeto |
+| `SUPABASE_SERVICE_ROLE_KEY` | Chave de servidor `secret` ou `service_role` |
+| `CREMOO_DELIVERY_RETURN_URL` | URL HTTPS do delivery. Se omitida, usa o domínio de produção exposto pela Vercel |
+| `CREMOO_ASAAS_WEBHOOK_TOKEN` | Token dedicado, compartilhado entre o webhook do Asaas e o servidor |
+
+As variáveis com prefixo `VITE_` são públicas. Mantenha as demais somente nas configurações da Vercel.
+
+## Pagamentos e dados
+
+- No painel da loja, configure o Asaas em **Configurações → Gateway de boletos**. O ambiente e a chave cadastrados também são usados no checkout online do delivery.
+- No Asaas, aponte o webhook para `https://SEU-DOMINIO/api/delivery-payment/webhook` e ative `CHECKOUT_PAID`, `CHECKOUT_CANCELED` e `CHECKOUT_EXPIRED`. Informe o mesmo token dedicado cadastrado na Vercel. A URL precisa aceitar as chamadas do Asaas.
+- Comece no ambiente **Sandbox**. Valide a criação de pedidos, a confirmação do pagamento e a emissão de boletos antes de usar credenciais de produção.
+- O primeiro acesso usa o catálogo de demonstração. Cadastros e vendas do navegador local não são importados automaticamente.
+- Débito e crédito em maquininha integrada no PDV ainda dependem da operadora e do modelo do terminal. Pagamentos externos continuam disponíveis no PDV.

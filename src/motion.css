@@ -1,0 +1,131 @@
+:root {
+  --motion-settle: cubic-bezier(.22, .78, .25, 1);
+  --motion-spring: cubic-bezier(.23, 1.24, .48, 1);
+}
+
+.cart-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(100%, 420px);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 20px 0 0 20px;
+  box-shadow: -12px 0 44px #30181635;
+}
+
+.cart-drawer-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.cart-drawer header {
+  margin: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--cream);
+}
+
+.cart-drawer header h2 { display: flex; align-items: center; gap: 9px; }
+.cart-drawer header h2 svg { color: var(--brand-deep); }
+.cart-drawer-items { flex: 1; min-height: 0; padding: 16px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.cart-drawer-actions {
+  display: grid;
+  gap: 8px;
+  padding: 12px 20px max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+.cart-drawer-secondary { display: flex; flex-wrap: wrap; gap: 8px; }
+.cart-drawer-secondary > .button { flex: 1 1 125px; padding-inline: 9px; }
+
+html:has(.cart-drawer[open]) { overflow: hidden; }
+
+@media (max-width: 720px) {
+  .cart-drawer {
+    inset: auto 0 0;
+    width: 100%;
+    height: min(85dvh, 720px);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -12px 44px #30181635;
+  }
+  .cart-drawer header { padding: 12px 16px; }
+  .cart-drawer-items { padding: 12px 16px; }
+  .cart-drawer-actions { padding-inline: 16px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (view-transition-name: cremoo-page) {
+    :root { view-transition-name: none; }
+    .page-motion { view-transition-name: cremoo-page; }
+    ::view-transition { pointer-events: none; }
+    ::view-transition-old(cremoo-page) { animation: page-leave 135ms ease-in both; }
+    ::view-transition-new(cremoo-page) { animation: page-arrive 250ms var(--motion-settle) both; }
+  }
+
+  @supports not (view-transition-name: cremoo-page) {
+    .page-motion { animation: page-arrive 210ms var(--motion-settle) both; }
+  }
+
+  .motion-dialog[open] { animation: dialog-arrive 215ms var(--motion-spring) both; }
+  .motion-dialog[open]::backdrop { animation: veil-arrive 165ms ease-out both; }
+  .motion-step { animation: page-arrive 165ms var(--motion-settle) both; }
+  .motion-press { transition: transform 155ms var(--motion-spring), background-color 160ms, color 160ms; }
+  .motion-press:active:not(:disabled) { transform: scale(.965); }
+  .motion-count { display: inline-block; animation: count-arrive 210ms var(--motion-spring); }
+  .motion-bag-icon, .motion-added { transform-origin: center; animation: added 320ms var(--motion-settle); }
+  .basket-line { animation: page-arrive 210ms var(--motion-settle) both; }
+  .toast.visible { animation: page-arrive 200ms var(--motion-settle) both; }
+  .product-selection .option-row { transition: background-color 165ms ease-out, border-color 165ms ease-out; }
+  .option-row:has(input[type="checkbox"]:checked) .motion-addon-price { animation: count-arrive 230ms var(--motion-spring); }
+
+  .cart-drawer {
+    --drawer-offset: translateX(100%);
+    opacity: 0;
+    transform: var(--drawer-offset);
+    transition: transform 230ms var(--motion-settle), opacity 210ms ease,
+      display 230ms allow-discrete, overlay 230ms allow-discrete;
+  }
+  .cart-drawer[open] { opacity: 1; transform: translate(0); transition-duration: 310ms; }
+  .cart-drawer::backdrop {
+    background: #30181600;
+    transition: background-color 230ms ease, display 230ms allow-discrete, overlay 230ms allow-discrete;
+  }
+  .cart-drawer[open]::backdrop { background: #30181680; }
+  @starting-style {
+    .cart-drawer[open] { opacity: 0; transform: var(--drawer-offset); }
+    .cart-drawer[open]::backdrop { background: #30181600; }
+  }
+  @media (max-width: 720px) {
+    .cart-drawer { --drawer-offset: translateY(100%); }
+  }
+}
+
+@keyframes page-leave {
+  to { opacity: 0; transform: translateY(-6px); }
+}
+@keyframes page-arrive {
+  from { opacity: .25; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes dialog-arrive {
+  from { opacity: 0; transform: translateY(11px) scale(.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes veil-arrive {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes count-arrive {
+  0% { transform: scale(.9); }
+  65% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes added {
+  0%, 100% { transform: scale(1) rotate(0); }
+  46% { transform: scale(1.22) rotate(-12deg); }
+  76% { transform: scale(.99) rotate(5deg); }
+}

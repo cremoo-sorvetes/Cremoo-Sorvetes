@@ -1,0 +1,380 @@
+import React, { useId, useRef, useState } from 'react';
+import { ArrowRight, Bag, BowlFood, CaretDown, Coffee, Eye, EyeSlash, House, IceCream, MagnifyingGlass, Package, Plus, Popsicle, Receipt, Sliders, User, X } from '@phosphor-icons/react';
+import { applyOnlinePayment, availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, passwordKey, quantity, reservedQuantity, searchText, startingPrice, subtotal } from './store';
+import { Basket, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
+import { ProductSelection } from './product-options';
+import { PaymentMethodPicker } from './payment-method-picker';
+import { onlineMethods } from './delivery-payment.js';
+import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
+import { supabase } from './cloud-client';
+
+const customerLinks = [
+  ['delivery', 'Cardápio', House], ['search', 'Buscar', MagnifyingGlass],
+  ['history', 'Pedidos', Receipt], ['profile', 'Perfil', User]
+];
+
+function CartDrawer({ drawer, items, onClose }) {
+  return <dialog className="cart-drawer" id="cart-drawer" ref={drawer} aria-labelledby="cart-drawer-title"
+    onClose={onClose}
+    onClick={event => {
+      if (event.target !== event.currentTarget) return;
+      const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) drawer.current.close();
+    }}>
+    <div className="cart-drawer-body">
+      <header className="row between">
+        <h2 id="cart-drawer-title"><Bag size={23} /> Sua sacola</h2>
+        <button type="button" className="icon outline" aria-label="Fechar sacola" onClick={() => drawer.current.close()}><X size={20} /></button>
+      </header>
+      <div className="cart-drawer-items"><Basket cartKey="cart" /></div>
+      <footer className="cart-drawer-actions">
+        {items.length > 0 && <a className="button primary" href={href('checkout')} onClick={() => drawer.current.close()}>Continuar para entrega <ArrowRight size={18} /></a>}
+        <div className="cart-drawer-secondary">
+          {items.length > 0 && <a className="button outline" href={href('cart')} onClick={() => drawer.current.close()}>Ver sacola completa</a>}
+          <button type="button" className="button outline" onClick={() => drawer.current.close()}>Continuar escolhendo</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>;
+}
+
+export function CustomerShell({ page, children }) {
+  const { data, address, saveAddress, cartFeedback } = useShop();
+  const [addressOpen, setAddressOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const drawer = useRef(null);
+  const initialFeedbackVersion = useRef(cartFeedback?.version ?? 0);
+  const auth = ['login', 'signup'].includes(page);
+  const items = cartLines(data.products, data.cart, data.addons);
+  const count = quantity(items);
+  const added = cartFeedback?.key === 'cart' && cartFeedback.version > initialFeedbackVersion.current
+    ? cartFeedback.version : 0;
+  return <div className={`customer-shell customer-${page}`}>
+    {!auth && <header className="shop-header">
+      <div className="wrap row between">
+        <Brand settings={data.settings} />
+        <button className="delivery-address" onClick={() => setAddressOpen(true)}>
+          <span>Entregar em</span><strong>{address || 'Escolher endereço'} <CaretDown size={15} /></strong>
+        </button>
+        <nav className="customer-nav" aria-label="Loja">
+          {customerLinks.map(([key, label, Icon]) => <a key={key} href={href(key)} aria-current={page === key ? 'page' : undefined}><Icon size={21} />{label}</a>)}
+        </nav>
+        <button type="button" className="button outline bag" aria-label={`Sacola ${count}`} aria-haspopup="dialog" aria-expanded={cartOpen} aria-controls="cart-drawer" onClick={() => {
+          if (drawer.current.open) return;
+          drawer.current.showModal();
+          setCartOpen(true);
+        }}><Bag size={24} key={added} className={added ? 'motion-bag-icon' : undefined} /><span>Sacola</span>{count > 0 && <b key={count} className="motion-count">{count}</b>}</button>
+      </div>
+    </header>}
+    <main className="wrap shop-main page-motion" id="content">{children}</main>
+    {!auth && <CartDrawer drawer={drawer} items={items} onClose={() => setCartOpen(false)} />}
+    {!auth && <footer className="shop-footer"><div className="wrap row between"><span>{data.settings.name} · {data.settings.unit}</span><a href={href('finance')}>Área da loja <ArrowRight size={16} /></a></div></footer>}
+    {addressOpen && <Dialog title="Endereço de entrega" close={() => setAddressOpen(false)}><form onSubmit={event => {
+      event.preventDefault();
+      const input = event.currentTarget.elements.address;
+      const value = input.value.trim();
+      if (!value) {
+        input.setCustomValidity('Informe o endereço de entrega.');
+        input.reportValidity();
+        return;
+      }
+      saveAddress(value);
+      setAddressOpen(false);
+    }}><label>Rua, número e bairro<input required name="address" autoComplete="street-address" defaultValue={address} onInput={event => event.currentTarget.setCustomValidity('')} /></label><button className="button primary">Salvar endereço</button></form></Dialog>}
+  </div>;
+}
+
+const categoryIcons = { Potes: Package, Picolés: Popsicle, Milkshakes: Coffee, Sorvetes: BowlFood, Bebidas: Coffee };
+const categoryOrder = ['Potes', 'Picolés', 'Milkshakes', 'Sorvetes', 'Bebidas'];
+
+export function Catalog({ searching }) {
+  const { data, changeCart, tell, cartFeedback } = useShop();
+  const initialFeedbackVersion = useRef(cartFeedback?.version ?? 0);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const [order, setOrder] = useState('featured');
+  const [sorting, setSorting] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const basket = cartLines(data.products, data.cart, data.addons);
+  const products = data.products.filter(item => item.active && (!category || item.category === category)
+    && searchText(item.name + ' ' + item.description).includes(searchText(query)));
+  products.sort((a, b) => order === 'asc' ? startingPrice(a) - startingPrice(b)
+    : order === 'desc' ? startingPrice(b) - startingPrice(a) : Number(b.featured) - Number(a.featured));
+  function addProduct(product) {
+    if (product.sizes?.length || availableAddons(product, data.addons).length) setSelected(product.id);
+    else if (changeCart('cart', product.id, 1)) tell('Adicionado à sacola.');
+  }
+  const selectedProduct = data.products.find(product => product.id === selected);
+  const showHighlights = !searching && !category && !query && order === 'featured' && products.some(product => product.featured);
+  const groups = showHighlights
+    ? [['Destaques da Semana', products.filter(product => product.featured)], ['Cardápio completo', products.filter(product => !product.featured)]]
+    : [[category || (searching || query ? 'Resultados da busca' : 'Cardápio'), products]];
+  return <section className="catalog-section">
+    {searching && <h1>Buscar sabores</h1>}
+    <div className="search catalog-search">
+      <MagnifyingGlass size={23} /><input aria-label="Buscar no cardápio" autoFocus={searching} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar no CREMOO..." />
+      <button className="icon" aria-label="Ordenar produtos" onClick={() => setSorting(true)}><Sliders size={23} /></button>
+    </div>
+    <div className="category-rail" aria-label="Categorias">{['', ...categoryOrder].map(name => {
+      const Icon = categoryIcons[name] ?? IceCream;
+      return <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}><Icon size={30} />{name || 'Todos'}</button>;
+    })}</div>
+    {groups.filter(([, items]) => items.length).map(([title, items], index) => <section className="catalog-group" key={title}>
+      <h2>{title}</h2>
+      <div className={`shop-grid${showHighlights && index === 0 ? ' highlight-grid' : ''}`}>{items.map(product => <article className="shop-product" key={product.id}>
+        <ProductPhoto photo={product.photo} />
+        <div className="product-copy"><h3>{product.name}</h3><p>{product.description}</p>
+          <div className="row between product-actions">
+            <strong>{product.sizes?.length ? <small>Desde</small> : null}{money(startingPrice(product))}</strong>
+            <button className="button primary motion-press" disabled={reservedQuantity(basket, product.id) >= product.stock} onClick={() => addProduct(product)}>
+              {cartFeedback?.key === 'cart' && cartFeedback.productId === product.id && cartFeedback.version > initialFeedbackVersion.current
+                ? <Plus key={cartFeedback.version} size={16} className="motion-added" />
+                : <Plus size={16} />}
+              {product.stock ? 'Adicionar' : 'Esgotado'}
+            </button>
+          </div>
+        </div>
+      </article>)}</div>
+    </section>)}
+    {!products.length && <Empty>Nenhum produto encontrado. Experimente outro termo ou categoria.</Empty>}
+    {selectedProduct?.active && <ProductSelection product={selectedProduct} cartKey="cart" close={() => setSelected(null)} />}
+    {sorting && <Dialog title="Ordenar cardápio" close={() => setSorting(false)}><form onSubmit={event => {
+      event.preventDefault();
+      setOrder(new FormData(event.currentTarget).get('order'));
+      setSorting(false);
+    }}><label>Ordem<select name="order" defaultValue={order}><option value="featured">Destaques primeiro</option><option value="asc">Menor preço</option><option value="desc">Maior preço</option></select></label><button className="button primary">Aplicar</button></form></Dialog>}
+  </section>;
+}
+
+export function Cart({ paying }) {
+  const { data, checkout, tell, customer, address, commitData, cloud, saveAddress, reload } = useShop();
+  const [method, setMethod] = useState('Pix');
+  const [accountMode, setAccountMode] = useState(null);
+  const [draft, setDraft] = useState({});
+  const [placing, setPlacing] = useState(false);
+  const checkoutAttempt = useRef(null);
+  const accountHeading = useRef(null);
+  const items = cartLines(data.products, data.cart, data.addons);
+  const fee = items.length ? data.settings.fee : 0;
+  const fields = [
+    { name: 'name', label: 'Nome de quem recebe', autoComplete: 'name', fallback: customer?.name },
+    { name: 'phone', label: 'Telefone com DDD', autoComplete: 'tel', type: 'tel', fallback: customer?.phone },
+    { name: 'address', label: 'Rua, número e bairro', autoComplete: 'street-address', fallback: address }
+  ];
+  return <><h1>{paying ? 'Finalizar pedido' : 'Sua sacola'}</h1>
+    {paying && <section className="panel checkout-account" aria-labelledby="checkout-account-title">
+      <div>
+        <h2 id="checkout-account-title" ref={accountHeading} tabIndex={-1}>{customer ? `Olá, ${customer.name}` : 'Sua conta Cremoo'}</h2>
+        <p className="muted">{customer ? 'Este pedido ficará no seu histórico.' : 'Entre ou crie uma conta para acompanhar seus pedidos.'}</p>
+      </div>
+      {!customer && <div className="row actions">
+        <button className="button primary" type="button" onClick={() => setAccountMode('login')}>Entrar</button>
+        <button className="button outline" type="button" onClick={() => setAccountMode('signup')}>Criar conta</button>
+      </div>}
+    </section>}
+    <div className="split">
+      <section className="panel"><h2>Itens do pedido</h2><Basket cartKey="cart" />
+        <a className="button outline" href={href('delivery')}>Voltar ao cardápio</a></section>
+      {!!items.length && <section className="panel">
+        <h2>{paying ? 'Entrega e pagamento' : 'Resumo do pedido'}</h2>
+        <div className="row between"><span>Taxa de entrega</span><b>{money(fee)}</b></div>
+        <div className="row between total"><span>Total</span><strong>{money(subtotal(items) + fee)}</strong></div>
+        {paying ? <form onSubmit={async event => {
+          event.preventDefault();
+          if (placing) return;
+          if (cloud && !customer) return setAccountMode('login');
+          const form = new FormData(event.currentTarget);
+          const destination = form.get('address').trim();
+          const contact = { name: form.get('name').trim(), phone: form.get('phone').trim() };
+          if (!contact.name || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))) return tell('Informe seu nome e um telefone com DDD.');
+          if (!destination) return tell('Informe o endereço de entrega.');
+          const signature = JSON.stringify([data.session, data.cart, method, destination, contact]);
+          if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, id: crypto.randomUUID() };
+          const onlineId = checkoutAttempt.current.id;
+          setPlacing(true);
+          try {
+            const result = await checkout('cart', { channel: 'Delivery', fee, address: destination, contact, method, customerId: data.session, onlineId });
+            if (!result) return;
+            if (cloud) saveAddress(destination);
+            else {
+              commitData(current => customer ? { ...current, customers: current.customers.map(person => person.id === customer.id ? { ...person, address: destination } : person) } : { ...current, address: destination });
+            }
+            go('history');
+            const payment = await requestDeliveryPayment('start', result);
+            if (cloud) await reload();
+            else commitData(current => applyOnlinePayment(current, onlineId, payment));
+          } catch (failure) { tell(failure.message); }
+          finally { setPlacing(false); }
+        }}>
+          {fields.map(({ name, label, type, autoComplete, fallback }) => <label key={name}>{label}
+            <input required name={name} type={type} autoComplete={autoComplete} value={draft[name] ?? fallback ?? ''}
+              onChange={event => setDraft(current => ({ ...current, [name]: event.target.value }))} />
+          </label>)}
+          <PaymentMethodPicker label="Forma de pagamento online" method={method} onChange={setMethod} options={Object.keys(onlineMethods)} />
+          <button className="button primary" disabled={placing}>{placing ? 'Preparando pedido…' : 'Continuar para pagamento'}</button>
+        </form> : <a className="button primary" href={href('checkout')}>Continuar para entrega <ArrowRight size={18} /></a>}
+      </section>}
+    </div>
+    {accountMode && !customer && <Dialog title={accountMode === 'signup' ? 'Crie sua conta' : 'Entre na sua conta'}
+      className="checkout-account-dialog" close={() => setAccountMode(null)}>
+      <div className="account-panel">
+        <Brand settings={data.settings} linked={false} />
+        <AccountForm key={accountMode} signup={accountMode === 'signup'} defaults={draft} onSuccess={() => {
+          setAccountMode(null);
+          requestAnimationFrame(() => accountHeading.current?.focus());
+        }} />
+        <p>{accountMode === 'signup' ? 'Já tem conta?' : 'Ainda não tem conta?'}{' '}
+          <button className="account-switch" type="button" onClick={() => setAccountMode(accountMode === 'signup' ? 'login' : 'signup')}>
+            {accountMode === 'signup' ? 'Entrar' : 'Criar conta'}
+          </button>
+        </p>
+      </div>
+    </Dialog>}
+  </>;
+}
+
+export function History() {
+  const { data, customer, setData, tell } = useShop();
+  const orders = data.orders.filter(order => order.channel === 'Delivery' && order.customerId === data.session);
+  function reorder(order) {
+    const cart = { ...data.cart };
+    let added = 0;
+    for (const item of order.items) {
+      const key = cartKeyFor(item.id, item.sizeId, item.addonIds);
+      const [line] = cartLines(data.products, { [key]: 1 }, data.addons);
+      if (!line?.active || !line.valid) continue;
+      const available = line.stock - reservedQuantity(cartLines(data.products, cart, data.addons), item.id);
+      if (available <= 0) continue;
+      const count = Math.min(available, item.qty);
+      cart[key] = (cart[key] ?? 0) + count;
+      added += count;
+    }
+    if (!added) return tell('As opções deste pedido estão indisponíveis. Confira o cardápio atualizado.');
+    setData(current => ({ ...current, cart }));
+    if (added < quantity(order.items)) tell('A sacola inclui apenas as opções e quantidades disponíveis.');
+    go('cart');
+  }
+  return <div className="history-content">
+    <a className="history-profile" href={href('profile')}><span className="profile-avatar">{customer ? customer.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('') : <User size={28} />}</span>
+      <span>Meu perfil<strong>{customer?.name ?? 'Conta de cliente'}</strong></span><ArrowRight size={21} /></a>
+    <h1>Histórico de Pedidos</h1>
+    {!orders.length && <div className="history-empty panel"><Receipt size={36} /><h2>Seu primeiro pedido começa no cardápio</h2><a className="button primary" href={href('delivery')}>Ver cardápio</a></div>}
+    <div className="order-list">{orders.map(order => <article className="panel history-card" key={order.id}>
+      <div className="row between"><h2>Pedido #{order.id}</h2><div className="order-meta"><time dateTime={order.created}>{date(order.created)}</time><span className="badge">{order.status}</span></div></div>
+      <ul className="plain-list">{order.items.map(item => {
+        const product = data.products.find(product => product.id === item.id);
+        const photo = product?.sizes?.find(size => size.id === item.sizeId)?.photo || product?.photo;
+        return <li className="row" key={item.key ?? item.id}>
+          <ProductPhoto photo={photo} /><span><b>{item.qty}×</b> {item.name}<ItemChoices choices={item.choices} /></span>
+        </li>;
+      })}</ul>
+      <p className="muted">{order.address} · {order.method}{order.onlinePayment ? ' online' : ' na entrega'}</p>
+      {order.onlinePayment && <DeliveryPaymentActions order={order} />}
+      <div className="row between total"><strong>{money(order.total)}</strong>{!awaitingDeliveryPayment(order) && <button className="button primary" onClick={() => reorder(order)}>Refazer pedido</button>}</div>
+    </article>)}</div>
+  </div>;
+}
+
+function AccountForm({ signup, onSuccess, defaults = {} }) {
+  const { data, cloud, commitData, tell } = useShop();
+  const passwordId = useId();
+  const [visible, setVisible] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  async function submit(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = form.get('email').trim().toLowerCase();
+    const password = form.get('password');
+    const existing = data.customers.find(customer => customer.email === email);
+    if (!cloud && signup && existing) return setError('Já existe uma conta com esse e-mail.');
+    setError('');
+    setPending(true);
+    try {
+      if (signup) {
+        const name = form.get('name').trim();
+        const phone = form.get('phone').trim();
+        if (!name || phone.replace(/\D/g, '').length < 10) return setError('Informe seu nome e um telefone com DDD.');
+        if (cloud) {
+          const back = new URL(location.href);
+          back.search = '';
+          const response = await supabase.auth.signUp({ email, password, options: { data: { name, phone }, emailRedirectTo: back.href } });
+          if (response.error) return setError('Não foi possível criar a conta com esses dados.');
+          if (!response.data.session) return tell('Confira seu e-mail para confirmar a conta e entrar.');
+          onSuccess();
+          return tell('Conta criada.');
+        }
+        const id = crypto.randomUUID();
+        const salt = crypto.randomUUID();
+        const key = await passwordKey(password, salt);
+        if (!commitData(current => current.customers.some(person => person.email === email) ? null
+          : { ...current, session: id, customers: [...current.customers, { id, name, email, phone, salt, key }] })) {
+          return setError('Não foi possível salvar a conta. Verifique se já existe um cadastro com este e-mail.');
+        }
+      } else {
+        if (cloud) {
+          const { error } = await supabase.auth.signInWithPassword({ email, password });
+          if (error) return setError('Confira o e-mail, a senha e a confirmação da conta.');
+          onSuccess();
+          return tell('Você entrou na sua conta.');
+        }
+        if (!existing || await passwordKey(password, existing.salt) !== existing.key) return setError('E-mail ou senha inválidos.');
+        if (!commitData(current => ({ ...current, session: existing.id }))) return setError('Não foi possível iniciar a sessão.');
+      }
+      onSuccess();
+      tell(signup ? 'Conta local criada.' : 'Você entrou na sua conta.');
+    } catch {
+      setError('Não foi possível acessar a conta neste navegador.');
+    } finally {
+      setPending(false);
+    }
+  }
+  return <form onSubmit={submit}>
+      {signup && <label>Nome completo<input name="name" autoComplete="name" defaultValue={defaults.name} required /></label>}
+      <label>E-mail<input name="email" type="email" autoComplete="email" required /></label>
+      {signup && <label>Telefone com DDD<input name="phone" type="tel" autoComplete="tel" defaultValue={defaults.phone} required /></label>}
+      <label htmlFor={passwordId}>Senha</label><div className="password-row"><input id={passwordId} name="password" type={visible ? 'text' : 'password'} autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} required /><button type="button" className="icon outline" aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setVisible(!visible)}>{visible ? <EyeSlash size={21} /> : <Eye size={21} />}</button></div>
+      {signup && <small>Use pelo menos 8 caracteres.</small>}
+      {error && <p role="alert" className="error">{error}</p>}
+      <button className="button primary" disabled={pending}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</button>
+  </form>;
+}
+
+export function Account({ signup, staff }) {
+  const { data, customer } = useShop();
+  return <section className="account-panel">
+    <Brand settings={data.settings} />
+    <h1>{staff ? 'Acesso da equipe' : signup ? 'Crie sua conta' : 'Entre na sua conta'}</h1>
+    <p className="account-subtitle">{signup ? 'e aproveite as melhores delícias!' : 'Acesse seu perfil e acompanhe seus pedidos.'}</p>
+    {staff && customer && <p className="notice">A conta atual não tem acesso à administração.</p>}
+    <AccountForm signup={signup} onSuccess={() => { if (!staff) go('profile'); }} />
+    {!staff && <p>{signup ? 'Já tem uma conta? ' : 'Ainda não tem conta? '}<a href={href(signup ? 'login' : 'signup')}>{signup ? 'Entrar' : 'Criar uma conta'}</a></p>}
+    <a className="account-back" href={href('delivery')}>Voltar ao cardápio</a>
+  </section>;
+}
+
+export function Profile() {
+  const { setData, tell, customer, address, cloud, updateProfile } = useShop();
+  if (!customer) return <section className="panel narrow"><h1>Meu perfil</h1><p>Acesse sua conta para consultar seus pedidos e editar seus dados.</p><div className="row"><a className="button primary" href={href('login')}>Entrar</a><a className="button outline" href={href('signup')}>Criar conta</a></div></section>;
+  return <section className="panel narrow"><h1>Meu perfil</h1><p className="muted">{customer.email}</p>
+    <p className="customer-id"><b>Meu ID:</b> {customer.id}</p>
+    <form onSubmit={async event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const name = form.get('name').trim();
+      const phone = form.get('phone').trim();
+      if (!name || phone.replace(/\D/g, '').length < 10) return tell('Informe seu nome e um telefone com DDD.');
+      const fields = { name, phone, address: form.get('address').trim() };
+      if (cloud) {
+        try { await updateProfile(fields); }
+        catch (failure) { return tell(failure.message); }
+      } else setData(current => ({ ...current, customers: current.customers.map(person => person.id === customer.id ? { ...person, ...fields } : person) }));
+      tell('Perfil atualizado.');
+    }}><label>Nome completo<input name="name" defaultValue={customer.name} required /></label><label>Telefone com DDD<input name="phone" type="tel" defaultValue={customer.phone} required /></label><label>Endereço de entrega<input name="address" defaultValue={address} /></label><button className="button primary">Salvar perfil</button></form>
+    <button className="button outline" onClick={async () => {
+      if (cloud && (await supabase.auth.signOut()).error) return tell('Não foi possível sair da conta.');
+      setData(current => ({ ...current, session: null, address: '', cart: {} }));
+      go('delivery');
+    }}>Sair da conta</button>
+  </section>;
+}

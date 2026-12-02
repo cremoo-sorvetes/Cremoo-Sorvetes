@@ -1,0 +1,101 @@
+import { createClient } from '@supabase/supabase-js';
+import { initialData } from '../src/store.js';
+import { withDemoCatalog } from '../src/demo-catalog.js';
+import { failure } from './cash-gateway.js';
+
+const adminFields = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings'];
+const seeded = () => withDemoCatalog(structuredClone(initialData));
+
+export function cloudDatabase(env = process.env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw failure(503, 'A conexão com o banco da loja ainda não foi configurada.');
+  return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+export async function identity(db, req, required = true) {
+  const token = req.headers.authorization?.match(/^Bearer ([^\s]+)$/)?.[1];
+  if (!token && !required) return null;
+  if (!token) throw failure(401, 'Entre na sua conta para continuar.');
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) throw failure(401, 'Sua sessão expirou. Entre novamente.');
+  return data.user;
+}
+
+export const isStaff = user => user?.app_metadata?.cremoo_role === 'admin';
+
+export function requireStaff(user) {
+  if (!isStaff(user)) throw failure(403, 'Esta página é exclusiva da equipe da loja.');
+}
+
+export async function loadShop(db) {
+  const { data, error } = await db.from('cremoo_shop').select('revision,data').eq('id', 1).single();
+  if (error) throw failure(503, 'A loja está indisponível. Verifique a configuração do banco.');
+  return { revision: data.revision, data: { ...seeded(), ...data.data } };
+}
+
+export async function saveShop(db, revision, data) {
+  const state = Object.fromEntries(adminFields.map(key => [key, data[key]]));
+  const response = await db.from('cremoo_shop').update({ revision: revision + 1, data: state })
+    .eq('id', 1).eq('revision', revision).select('revision').maybeSingle();
+  if (response.error) throw failure(503, 'O banco da loja não confirmou a gravação.');
+  return Boolean(response.data);
+}
+
+export async function changeShop(db, update) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await loadShop(db);
+    const result = update(current.data);
+    if (!result.data || await saveShop(db, current.revision, result.data)) return result;
+  }
+  throw failure(409, 'O estoque ou pedidos mudaram em outro dispositivo. Tente novamente.');
+}
+
+export function customerProfile(user) {
+  if (!user) return null;
+  const fields = user.user_metadata ?? {};
+  const field = (key, length) => typeof fields[key] === 'string' ? fields[key].slice(0, length) : '';
+  return { id: user.id, email: user.email, name: field('name', 120) || user.email || 'Cliente', phone: field('phone', 30), address: field('address', 300) };
+}
+
+export function customerShop(state, user) {
+  const profile = customerProfile(user);
+  const settings = state.settings;
+  return {
+    products: state.products.filter(item => item.active).map(({ unitCost, minimum, ...item }) => item),
+    addons: state.addons.filter(item => item.active),
+    orders: user ? state.orders.filter(order => order.channel === 'Delivery' && order.customerId === user.id)
+      .map(({ items, ...order }) => ({ ...order, items: items.map(({ unitCost, ...item }) => item) })) : [],
+    customers: profile ? [profile] : [],
+    settings: { name: settings.name, unit: settings.unit, fee: settings.fee }
+  };
+}
+
+export function updateAdminState(current, patch) {
+  return { ...current, ...Object.fromEntries(adminFields.filter(key => Object.hasOwn(patch, key)).map(key => [key, patch[key]])) };
+}
+
+export async function readGateway(db, kind, id) {
+  const { data, error } = await db.from('cremoo_gateway').select('data').eq('kind', kind).eq('id', id).maybeSingle();
+  if (error) throw failure(503, 'A configuração de pagamento está indisponível.');
+  return data?.data ?? null;
+}
+
+export async function writeGateway(db, kind, id, data, insert = false) {
+  const row = { kind, id, data };
+  const table = db.from('cremoo_gateway');
+  const response = await (insert ? table.insert(row) : table.upsert(row));
+  if (insert && response.error?.code === '23505') return false;
+  if (response.error) throw failure(503, 'Não foi possível gravar o pagamento.');
+  return true;
+}
+
+export function jsonHandler(work) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const data = await work(req);
+      return res.status(200).json(data);
+    } catch (error) {
+      return res.status(error.status || 500).json({ error: error.status ? error.message : 'Não foi possível concluir a operação.' });
+    }
+  };
+}

@@ -1,0 +1,156 @@
+import React, { useRef, useState } from 'react';
+import { Plus } from '@phosphor-icons/react';
+import { availableAddons, cartKeyFor, money } from './store';
+import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
+
+async function readPhoto(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+    throw new Error('Escolha uma imagem JPG, PNG ou WebP de até 10 MB.');
+  }
+  const image = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 420 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/webp', .72);
+  } finally {
+    image.close();
+  }
+}
+
+export function PhotoField({ label, photo, update }) {
+  const revision = useRef(0);
+  const [error, setError] = useState('');
+  async function select(event) {
+    const input = event.currentTarget;
+    const token = ++revision.current;
+    const file = input.files[0];
+    input.setCustomValidity('');
+    setError('');
+    if (!file) return;
+    input.setCustomValidity('Aguarde o processamento da imagem.');
+    try {
+      const data = await readPhoto(file);
+      if (token !== revision.current) return;
+      update(data);
+    } catch (error) {
+      if (token !== revision.current) return;
+      setError(error instanceof DOMException ? 'Não foi possível abrir essa imagem.' : error.message);
+    }
+    input.value = '';
+    input.setCustomValidity('');
+  }
+  return <div className="photo-field">
+    <ProductPhoto photo={photo} />
+    <label>{label}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={select} /></label>
+    {photo && <button className="button outline" type="button" onClick={() => update('')}>Remover foto</button>}
+    {error && <small role="alert" className="error">{error}</small>}
+  </div>;
+}
+
+export function Addons() {
+  const { data, setData, tell } = useShop();
+  const [editing, setEditing] = useState(null);
+  const [photo, setPhoto] = useState('');
+  const [error, setError] = useState('');
+  function open(addon) {
+    setEditing(addon);
+    setPhoto(addon.photo ?? '');
+    setError('');
+  }
+  function save(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const name = fields.get('name').trim();
+    if (!name) return setError('Preencha o nome do acompanhamento.');
+    const addon = {
+      id: editing.id ?? crypto.randomUUID(), name, photo,
+      price: Math.round(Number(fields.get('price')) * 100), active: fields.has('active')
+    };
+    setData(current => ({
+      ...current,
+      addons: editing.id ? current.addons.map(item => item.id === editing.id ? addon : item) : [...current.addons, addon]
+    }));
+    setEditing(null);
+    tell('Acompanhamento salvo.');
+  }
+  return <>
+    <div className="section-heading"><div><span className="eyebrow">Cardápio da loja</span><h1>Acompanhamentos</h1><p className="muted">Gerencie os adicionais que podem ser vinculados aos produtos.</p></div>
+      <button className="button primary" onClick={() => open({})}><Plus size={18} /> Novo acompanhamento</button>
+    </div>
+    {!data.addons.length && <Empty>Cadastre um acompanhamento e vincule-o aos produtos que podem oferecê-lo.</Empty>}
+    <div className="order-list">{data.addons.map(addon => <article className="panel row between" key={addon.id}>
+      <div className="stock-product"><ProductPhoto photo={addon.photo} /><span><b>{addon.name}</b><small>{money(addon.price)} · {addon.active ? 'Disponível' : 'Desativado'}</small></span></div>
+      <button className="button outline" onClick={() => open(addon)} aria-label={`Editar ${addon.name}`}>Editar</button>
+    </article>)}</div>
+    {editing && <Dialog title={editing.id ? 'Editar acompanhamento' : 'Novo acompanhamento'} close={() => setEditing(null)}>
+      <form onSubmit={save}>
+        <label>Nome do acompanhamento<input name="name" defaultValue={editing.name} required /></label>
+        <label>Preço do acompanhamento em reais<input type="number" name="price" min="0" step="0.01" defaultValue={(editing.price ?? 0) / 100} required /></label>
+        <PhotoField label="Foto do acompanhamento" photo={photo} update={setPhoto} />
+        <label className="check"><input type="checkbox" name="active" defaultChecked={editing.active ?? true} /> Disponível para venda</label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="button primary">Salvar acompanhamento</button>
+      </form>
+    </Dialog>}
+  </>;
+}
+
+export function ProductSelection({ product, cartKey, close, onChoose }) {
+  const { data, changeCart, tell } = useShop();
+  const sizes = product.sizes ?? [];
+  const extras = availableAddons(product, data.addons);
+  const [step, setStep] = useState(sizes.length ? 'size' : 'extras');
+  const [sizeId, setSizeId] = useState('');
+  const [addonIds, setAddonIds] = useState([]);
+  const [error, setError] = useState('');
+  const size = sizes.find(item => item.id === sizeId);
+  const selected = extras.filter(item => addonIds.includes(item.id));
+  const total = (size?.price ?? product.price) + selected.reduce((sum, item) => sum + item.price, 0);
+  function submit(event) {
+    event.preventDefault();
+    if (sizes.length && !size) return setError('Selecione o tamanho do copo.');
+    if (step === 'size' && extras.length) {
+      setStep('extras');
+      setError('');
+      return;
+    }
+    const key = cartKeyFor(product.id, sizeId, selected.map(item => item.id));
+    if (onChoose) return onChoose(key);
+    if (changeCart(cartKey, key, 1)) {
+      close();
+      tell(cartKey === 'cart' ? 'Adicionado à sacola.' : 'Adicionado ao pedido.');
+    }
+  }
+  return <Dialog title={product.name} close={close}>
+    <form onSubmit={submit} className="product-selection">
+      <ProductPhoto photo={size?.photo || product.photo} />
+      {step === 'size' ? <fieldset key="size" className="option-group motion-step"><legend>Tamanho do copo <small>Obrigatório</small></legend>
+        {sizes.map(item => <label className="option-row" key={item.id}>
+          <input type="radio" name="cup-size" value={item.id} checked={item.id === sizeId} onChange={() => { setSizeId(item.id); setError(''); }} />
+          {item.photo && <ProductPhoto photo={item.photo} />}
+          <span>{item.name}</span><b>{money(item.price)}</b>
+        </label>)}
+      </fieldset> : <fieldset key="extras" className="option-group motion-step"><legend>Acompanhamentos <small>Opcional</small></legend>
+        {size && <p className="muted">Tamanho: {size.name}</p>}
+        {extras.map(item => <label className="option-row" key={item.id}>
+          <input type="checkbox" checked={addonIds.includes(item.id)} onChange={event => {
+            const checked = event.currentTarget.checked;
+            setAddonIds(ids => checked ? [...ids, item.id] : ids.filter(id => id !== item.id));
+          }} />
+          {item.photo && <ProductPhoto photo={item.photo} />}
+          <span>{item.name}</span><b className="motion-addon-price">+ {money(item.price)}</b>
+        </label>)}
+        {!extras.length && <small>Este produto não tem acompanhamentos disponíveis.</small>}
+      </fieldset>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="row between total" aria-live="polite"><span>{sizes.length && !size ? 'A partir de' : 'Total do item'}</span><strong key={total} className="motion-count">{money(sizes.length && !size ? Math.min(...sizes.map(item => item.price)) : total)}</strong></div>
+      <div className="row actions">
+        {step === 'extras' && !!sizes.length && <button type="button" className="button outline" onClick={() => setStep('size')}>Voltar ao tamanho</button>}
+        <button className="button primary motion-press">{step === 'size' && extras.length ? 'Escolher acompanhamentos' : onChoose ? 'Usar na troca' : cartKey === 'cart' ? 'Adicionar à sacola' : 'Adicionar ao pedido'}</button>
+      </div>
+    </form>
+  </Dialog>;
+}

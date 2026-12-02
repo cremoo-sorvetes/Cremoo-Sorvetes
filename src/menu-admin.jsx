@@ -1,0 +1,125 @@
+import React, { useState } from 'react';
+import { MagnifyingGlass, PencilSimple, Plus } from '@phosphor-icons/react';
+import { PhotoField } from './product-options';
+import { categories, money, searchText, startingPrice } from './store';
+import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
+
+function ProductEditor({ product, close }) {
+  const { data, setData, tell } = useShop();
+  const [photo, setPhoto] = useState(product.photo ?? '');
+  const [sizes, setSizes] = useState(product.sizes ?? []);
+  const [error, setError] = useState('');
+  const updateSize = (id, fields) => setSizes(current => current.map(size => size.id === id ? { ...size, ...fields } : size));
+
+  function save(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const name = fields.get('name').trim();
+    const sku = fields.get('sku').trim().toUpperCase();
+    if (!name || !sku) return setError('Preencha o nome e o SKU.');
+    if (data.products.some(item => item.sku === sku && item.id !== product.id)) return setError('Já existe um produto com este SKU.');
+    const cleanSizes = sizes.map(size => ({ ...size, name: size.name.trim(), price: Math.round(Number(fields.get(`size-price-${size.id}`)) * 100) }));
+    if (cleanSizes.some(size => !size.name)) return setError('Dê um nome a cada tamanho.');
+    if (new Set(cleanSizes.map(size => searchText(size.name))).size !== cleanSizes.length) return setError('Use nomes diferentes para os tamanhos.');
+
+    const details = {
+      name, sku, photo, category: fields.get('category'), description: fields.get('description').trim(),
+      price: Math.round(Number(fields.get('price')) * 100), active: fields.has('active'),
+      featured: fields.has('featured'), sizes: cleanSizes, addonIds: fields.getAll('addon')
+    };
+    const newId = product.id ? null : crypto.randomUUID();
+    setData(current => ({
+      ...current,
+      products: product.id
+        ? current.products.map(item => item.id === product.id ? { ...item, ...details } : item)
+        : [...current.products, { ...details, id: newId, stock: 0, minimum: 0 }]
+    }));
+    close();
+    tell(product.id ? 'Produto atualizado.' : 'Produto cadastrado. Registre a entrada em Estoque para iniciar as vendas.');
+  }
+
+  return <Dialog title={product.id ? 'Editar produto' : 'Novo produto'} close={close}><form onSubmit={save}>
+    <label>Nome do produto<input name="name" defaultValue={product.name} required /></label>
+    <div className="form-grid">
+      <label>SKU<input name="sku" defaultValue={product.sku} required /></label>
+      <label>Categoria<select name="category" defaultValue={product.category}>{categories.map(name => <option key={name}>{name}</option>)}</select></label>
+    </div>
+    <label>Preço base em reais<input name="price" type="number" min="0" step="0.01" defaultValue={(product.price ?? 0) / 100} required /><small>Usado quando o produto não tem tamanhos.</small></label>
+    <label>Descrição<textarea name="description" defaultValue={product.description} /></label>
+    <PhotoField label="Foto do produto" photo={photo} update={setPhoto} />
+    <fieldset className="option-group"><legend>Tamanhos dos copos</legend>
+      <small>Ao cadastrar tamanhos, a escolha passa a ser obrigatória. Informe o preço final de cada copo.</small>
+      {sizes.map((size, index) => <div className="size-editor" key={size.id}>
+        <div className="form-grid">
+          <label>Nome do tamanho {index + 1}<input required placeholder="Ex.: 300 ml" value={size.name} onChange={event => updateSize(size.id, { name: event.target.value })} /></label>
+          <label>Preço do tamanho {index + 1} em reais<input name={`size-price-${size.id}`} type="number" min="0" step="0.01" defaultValue={size.price / 100} required /></label>
+        </div>
+        <PhotoField label={`Foto do tamanho ${index + 1}`} photo={size.photo} update={value => updateSize(size.id, { photo: value })} />
+        <button className="button outline" type="button" onClick={() => setSizes(current => current.filter(item => item.id !== size.id))}>Remover tamanho {index + 1}</button>
+      </div>)}
+      <button type="button" className="button outline" onClick={() => setSizes(current => [...current, { id: crypto.randomUUID(), name: '', price: 0, photo: '' }])}>Adicionar tamanho</button>
+    </fieldset>
+    <fieldset className="option-group"><legend>Acompanhamentos oferecidos</legend>
+      {!data.addons.length && <small>Cadastre opções no submenu Acompanhamentos para vinculá-las a este produto.</small>}
+      {data.addons.map(addon => <label key={addon.id} className="check"><input type="checkbox" name="addon" value={addon.id} defaultChecked={product.addonIds?.includes(addon.id)} />{addon.name} · {money(addon.price)}{!addon.active && ' (desativado)'}</label>)}
+    </fieldset>
+    <label className="check"><input type="checkbox" name="active" defaultChecked={product.active ?? true} /> Exibir no cardápio e PDV</label>
+    <label className="check"><input type="checkbox" name="featured" defaultChecked={product.featured} /> Marcar como destaque</label>
+    {error && <p role="alert" className="error">{error}</p>}
+    <button className="button primary">Salvar produto</button>
+  </form></Dialog>;
+}
+
+function ProductOptionList({ items, empty, extra = false }) {
+  if (!items.length) return <span className="muted">{empty}</span>;
+  return <ul className="catalog-option-list">{items.map(item => <li key={item.id}>
+    {item.photo && <ProductPhoto photo={item.photo} />}
+    <span><b>{item.name}</b>{item.active === false && <small>Desativado</small>}</span>
+    <span className="catalog-option-price">{extra ? '+ ' : ''}{money(item.price)}</span>
+  </li>)}</ul>;
+}
+
+export function MenuAdmin() {
+  const { data } = useShop();
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const [visibility, setVisibility] = useState('');
+  const [editing, setEditing] = useState(null);
+  const products = data.products.filter(product =>
+    (!category || category === product.category)
+    && (!visibility || product.active === (visibility === 'visible'))
+    && searchText(`${product.name} ${product.sku}`).includes(searchText(query)));
+
+  return <>
+    <div className="section-heading">
+      <div><span className="eyebrow">Cardápio da loja</span><h1>Produtos</h1><p className="muted">Configure o que está à venda no delivery e no PDV.</p></div>
+      <div className="row actions">
+        <button className="button primary" onClick={() => setEditing({})}><Plus size={19} /> Novo produto</button>
+      </div>
+    </div>
+    <div className="filter-row">
+      <label className="search"><MagnifyingGlass /><input aria-label="Buscar por produto ou SKU" placeholder="Produto ou SKU" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <select aria-label="Categoria" value={category} onChange={event => setCategory(event.target.value)}><option value="">Todas as categorias</option>{categories.map(name => <option key={name}>{name}</option>)}</select>
+      <select aria-label="Visibilidade no cardápio" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="">Todos os produtos</option><option value="visible">Visíveis</option><option value="hidden">Ocultos</option></select>
+    </div>
+    {products.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label="Produtos do cardápio"><table className="menu-products-table" role="table">
+      <thead role="rowgroup"><tr role="row">{['Produto', 'Preço de venda', 'Tamanhos dos copos', 'Acompanhamentos vinculados', 'Cardápio', 'Ações'].map(label => <th key={label} role="columnheader" scope="col">{label}</th>)}</tr></thead>
+      <tbody role="rowgroup">{products.map(product => {
+        const sizes = product.sizes ?? [];
+        const addons = data.addons.filter(addon => product.addonIds?.includes(addon.id));
+        return <tr key={product.id} role="row">
+        <td role="cell"><div className="stock-product"><ProductPhoto photo={product.photo} /><div><b>{product.name}</b>
+          <small>{product.sku} · {product.category}</small>
+          {!sizes.length && !addons.length && <small className="menu-no-options">Sem tamanhos ou adicionais</small>}
+        </div></div></td>
+        <td role="cell"><span className="menu-cell-label" aria-hidden="true">Preço de venda</span>{product.sizes?.length ? 'Desde ' : ''}{money(startingPrice(product))}</td>
+        <td role="cell" className={!sizes.length ? 'menu-empty-options' : undefined}><span className="menu-cell-label" aria-hidden="true">Tamanhos dos copos</span><ProductOptionList items={sizes} empty="Sem tamanhos cadastrados" /></td>
+        <td role="cell" className={!addons.length ? 'menu-empty-options' : undefined}><span className="menu-cell-label" aria-hidden="true">Acompanhamentos</span><ProductOptionList items={addons} empty="Nenhum vinculado" extra /></td>
+        <td role="cell"><span className={product.active ? 'badge good' : 'badge'}>{product.active ? 'Visível' : 'Oculto'}</span></td>
+        <td role="cell"><button className="button outline" aria-label={`Editar ${product.name}`} onClick={() => setEditing(product)}><PencilSimple size={17} />Editar</button></td>
+      </tr>;
+      })}</tbody>
+    </table></div> : <Empty>Nenhum produto encontrado com esses filtros.</Empty>}
+    {editing && <ProductEditor product={editing} close={() => setEditing(null)} />}
+  </>;
+}
