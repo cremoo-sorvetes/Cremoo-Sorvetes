@@ -160,6 +160,12 @@ td:first-child { min-width: 124px; }
 .fiscal-settings li + li { margin-top: 9px; }
 .fiscal-settings .partner-block { margin-bottom: 8px; }
 .fiscal-invoice { padding-block: 10px; }
+.fiscal-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.fiscal-toolbar .option-picker { flex: 1 1 190px; min-width: 0; }
+.fiscal-model-list > li { flex-wrap: wrap; padding-block: 10px; border-bottom: 1px solid var(--line, #e5cbb8); }
+.fiscal-model-list small { display: block; }
+.fiscal-product-info { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.fiscal-product-info input { width: 20px; height: 20px; flex: 0 0 auto; }
 dialog { width: min(100% - 32px, 500px); max-height: calc(100dvh - 32px); overflow-y: auto; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
 dialog::backdrop { background: #37201799; }
 dialog header { margin-bottom: 14px; }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { waitUntil } from '@vercel/functions';
-import { fiscalCnpj, fiscalCpf, fiscalProductFields } from '../src/fiscal-fields.js';
+import { fiscalCnpj, fiscalCpf, fiscalModelFields, fiscalProductFields, incompleteFiscalFields, validFiscalField } from '../src/fiscal-fields.js';
 import { orderPayments } from '../src/store.js';
 import { asaas, failure } from './cash-gateway.js';
 import { loadShop, readGateway } from './cloud-store.js';
@@ -14,51 +14,79 @@ const sameCity = (first, second) => first.normalize('NFD').replace(/\p{Diacritic
   === second.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 const fiscalIssue = message => failure(422, message);
 
+function validateFiscalFields(source, fields, label, regime) {
+  return Object.fromEntries(fields.flatMap(field => {
+    const value = String(source?.[field.name] ?? '').trim();
+    if (!value) return [];
+    if (!validFiscalField(field, value, regime)) throw fiscalIssue(`${label} · Confira ${field.label}.`);
+    return [[field.name, value]];
+  }));
+}
+
+function validateFiscalModels(models) {
+  if (!Array.isArray(models) || models.length > 100) throw fiscalIssue('Confira a lista de modelos fiscais.');
+  const ids = new Set();
+  const names = new Set();
+  return models.map(model => {
+    const id = model?.id;
+    const name = typeof model?.name === 'string' ? model.name.trim() : '';
+    const nameKey = name.toLocaleLowerCase('pt-BR');
+    if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id) || !name || name.length > 64 || ids.has(id) || names.has(nameKey)) {
+      throw fiscalIssue('Use um nome diferente para cada modelo fiscal, com até 64 caracteres.');
+    }
+    const fields = validateFiscalFields(model.fields, fiscalModelFields, name);
+    if (!Object.keys(fields).length) throw fiscalIssue(`Informe pelo menos um dado fiscal no modelo ${name}.`);
+    ids.add(id);
+    names.add(nameKey);
+    return { id, name, fields };
+  });
+}
+
 export function validateFiscalSettings(input, previous, products) {
   const cnpj = fiscalCnpj(input.cnpj);
   const key = String(input.key ?? '').trim() || (input.mode === previous?.mode && cnpj === previous.cnpj ? previous.key : '');
   const city = String(input.city ?? '').trim();
   const municipality = String(input.municipality ?? '').trim();
   const nature = String(input.nature ?? '').trim();
+  const regime = String(input.regime ?? '');
+  const enabled = input.enabled === true;
   if (!Object.hasOwn(hosts, input.mode)) throw fiscalIssue('Selecione o ambiente fiscal.');
-  if (!cnpj) throw fiscalIssue('Confira o CNPJ do estabelecimento.');
-  if (!city || city.length > 60 || !/^52\d{5}$/.test(municipality)) throw fiscalIssue('Informe o município e o código IBGE de 7 dígitos em Goiás.');
-  if (!['1', '2', '3', '4'].includes(input.regime)) throw fiscalIssue('Informe o regime tributário.');
-  if (nature.length < 2 || nature.length > 60) throw fiscalIssue('Informe a natureza da operação.');
+  if ((input.cnpj || key || enabled) && !cnpj) throw fiscalIssue('Confira o CNPJ do estabelecimento.');
+  if ((enabled && !city) || city.length > 60 || ((municipality || enabled) && !/^52\d{5}$/.test(municipality))) {
+    throw fiscalIssue('Informe o município e o código IBGE de 7 dígitos em Goiás.');
+  }
+  if ((regime || enabled) && !['1', '2', '3', '4'].includes(regime)) throw fiscalIssue('Informe o regime tributário.');
+  if ((nature || enabled) && (nature.length < 2 || nature.length > 60)) throw fiscalIssue('Informe a natureza da operação.');
   if (key && !/^[\x21-\x39\x3B-\x7E]{8,200}$/.test(key)) throw fiscalIssue('Confira o token da Focus NFe.');
   const pdv = input.pdv === true;
   const delivery = input.delivery === true;
-  const enabled = input.enabled === true;
   const transport = fiscalCnpj(input.transport) || fiscalCpf(input.transport);
   const asaasAcquirer = fiscalCnpj(input.asaasAcquirer);
-  if (delivery && !transport) throw fiscalIssue('Informe o CPF ou CNPJ válido do responsável pelo transporte.');
+  if ((input.transport || (delivery && enabled)) && !transport) throw fiscalIssue('Informe o CPF ou CNPJ válido do responsável pelo transporte.');
   if (input.asaasAcquirer && !asaasAcquirer) throw fiscalIssue('Confira o CNPJ da instituição que processa o Pix do delivery.');
   const rules = {};
   for (const product of products) {
     const source = Object.hasOwn(input.rules ?? {}, product.id) ? input.rules[product.id] : null;
     if (!source || !Object.values(source).some(Boolean)) continue;
-    const rule = Object.fromEntries(fiscalProductFields.flatMap(field => {
-      const value = String(source[field.name] ?? '').trim();
-      if (!value && field.optional) return [];
-      if (!new RegExp('^' + field.pattern + '$').test(value)) throw fiscalIssue(`${product.name} · Confira ${field.label}.`);
-      return [[field.name, value]];
-    }));
-    const expectedIcmsLength = ['1', '4'].includes(input.regime) ? 3 : 2;
-    if (rule.icms_situacao_tributaria.length !== expectedIcmsLength) throw fiscalIssue(`${product.name} · Confira o CST ou CSOSN para o regime informado.`);
-    rules[product.id] = rule;
+    const rule = validateFiscalFields(source, fiscalProductFields, product.name, regime);
+    if (Object.keys(rule).length) rules[product.id] = rule;
   }
   if (enabled) {
     if (!key || !(pdv || delivery)) throw fiscalIssue('Informe o token e selecione pelo menos um canal.');
     if (pdv && !['17', '20'].includes(input.posPix)) throw fiscalIssue('Selecione o tipo de Pix para uso no balcão.');
-    const missing = products.find(product => product.active && !Object.hasOwn(rules, product.id));
-    if (missing) throw fiscalIssue(`Preencha o cadastro fiscal de ${missing.name}.`);
+    for (const product of products) {
+      if (!product.active) continue;
+      const missing = incompleteFiscalFields(Object.hasOwn(rules, product.id) ? rules[product.id] : null, regime);
+      if (missing.length) throw fiscalIssue(`${product.name} · Complete ${missing.map(field => field.label).join(', ')}.`);
+    }
   }
   return {
-    cnpj, city, municipality, nature, key, mode: input.mode, regime: input.regime, enabled, pdv, delivery, transport, asaasAcquirer,
+    cnpj, city, municipality, nature, key, mode: input.mode, regime, enabled, pdv, delivery, transport, asaasAcquirer,
     transportMode: input.transportMode === '2' ? '2' : '0',
     posPix: input.posPix === '20' ? '20' : '17',
     nonIntegrated: input.nonIntegrated === true,
-    rules
+    rules,
+    models: validateFiscalModels(input.models ?? previous?.models ?? [])
   };
 }
 
@@ -116,7 +144,7 @@ export function buildNfce(order, config, paymentAuthorization) {
   let runningGross = 0;
   const items = order.items.map((item, index) => {
     const rule = Object.hasOwn(config.rules, item.id) && config.rules[item.id];
-    if (!rule) throw fiscalIssue(`Complete a tributação de ${item.name} em Configurações.`);
+    if (incompleteFiscalFields(rule, config.regime).length) throw fiscalIssue(`Complete a tributação de ${item.name} em Configurações.`);
     const value = item.qty * item.price;
     const portion = amount => Math.floor((runningGross + value) * amount / gross) - Math.floor(runningGross * amount / gross);
     const discount = portion(order.discount);

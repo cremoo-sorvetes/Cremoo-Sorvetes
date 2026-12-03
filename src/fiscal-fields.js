@@ -10,6 +10,21 @@ export const fiscalProductFields = [
   { name: 'codigo_beneficio_fiscal', label: 'Benefício fiscal (cBenef)', pattern: '[A-Z0-9]{5,10}', optional: true, help: 'Preencha se a contabilidade indicar benefício ou código específico de GO.' }
 ];
 
+export const fiscalModelFields = fiscalProductFields.filter(field => field.name !== 'codigo_barras_comercial');
+
+export function validFiscalField(field, value, regime) {
+  const icmsLength = ['1', '4'].includes(regime) ? 3 : ['2', '3'].includes(regime) ? 2 : null;
+  return new RegExp('^(?:' + field.pattern + ')$').test(value)
+    && (field.name !== 'icms_situacao_tributaria' || !icmsLength || value.length === icmsLength);
+}
+
+export function incompleteFiscalFields(fields, regime) {
+  return fiscalProductFields.filter(field => {
+    const value = String(fields?.[field.name] ?? '').trim();
+    return value ? !validFiscalField(field, value, regime) : !field.optional;
+  });
+}
+
 export function fiscalCpf(value) {
   const digits = String(value ?? '').replace(/[.\s-]/g, '');
   if (!/^\d{11}$/.test(digits) || /^(\d)\1+$/.test(digits)) return '';

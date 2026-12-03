@@ -1,14 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { cloudRequest } from './cloud-client';
-import { fiscalProductFields } from './fiscal-fields';
 import { OptionPicker } from './option-picker';
 import { useShop } from './ui';
 
+const FiscalCatalog = lazy(() => import('./fiscal-catalog').then(module => ({ default: module.FiscalCatalog })));
 const fiscalRequest = (body, order) => cloudRequest('/api/fiscal' + (order ? '?order=' + encodeURIComponent(order) : ''), body);
 const defaults = {
   cnpj: '', city: '', municipality: '', nature: 'VENDA AO CONSUMIDOR', mode: 'homologation',
   regime: '', pdv: true, delivery: false, transport: '', transportMode: '0', posPix: '17', asaasAcquirer: '',
-  enabled: false, nonIntegrated: false, rules: {}
+  enabled: false, nonIntegrated: false, rules: {}, models: []
 };
 const options = entries => entries.map(([value, label]) => ({ value, label }));
 const environmentOptions = options([['homologation', 'Homologação · testes'], ['production', 'Produção · notas reais']]);
@@ -53,14 +53,11 @@ export function FiscalSettings() {
   const [saved, setSaved] = useState(null);
   const [rows, setRows] = useState([]);
   const [storageReady, setStorageReady] = useState(true);
-  const [productId, setProductId] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [mode, setMode] = useState(defaults.mode);
   const set = (name, value) => setConfig(current => ({ ...current, [name]: value }));
-  const products = data.products.map(product => ({ value: product.id, label: product.name }));
-  const currentRule = config?.rules[productId] ?? {};
 
   async function load(initial = false) {
     const result = await fiscalRequest();
@@ -94,7 +91,7 @@ export function FiscalSettings() {
       <ol>
         <li>Credencie o estabelecimento na SEFAZ de Goiás. Na Focus NFe, cadastre o CNPJ, a Inscrição Estadual, o certificado digital A1, sua senha e o CSC com seu identificador para cada ambiente.</li>
         <li>Selecione Homologação e copie a chave desse ambiente da Focus NFe para o campo Token. Informe CNPJ, município, código IBGE, regime e natureza da operação conforme o cadastro fiscal.</li>
-        <li>Preencha os dados fiscais de cada produto com a contabilidade. No delivery, confirme com ela que a operação usa NFC-e e informe a modalidade e o responsável pelo transporte.</li>
+        <li>Cadastre um modelo fiscal com os dados que se repetem. Em Dados fiscais dos produtos, selecione os itens com a mesma tributação e aplique o modelo. Complete o NCM e os demais dados que variarem em cada item, conforme a contabilidade, e salve. Para o delivery, confirme o uso de NFC-e e informe os dados de transporte.</li>
         <li>Ative em Homologação, faça uma venda de teste no canal habilitado e confira a autorização e o DANFE no histórico abaixo. Para testar o delivery, use o Asaas em sandbox.</li>
         <li>Após a validação, troque para Produção, informe o token de produção e habilite os canais desejados. A emissão automática vale para novas vendas confirmadas a partir da ativação.</li>
       </ol>
@@ -124,17 +121,17 @@ export function FiscalSettings() {
             placeholder={tokenSaved ? 'Token salvo' : 'Token do ambiente selecionado'} />
             <small>Use a chave da API do ambiente escolhido. O token salvo fica oculto.</small>
           </label>
-          <label>CNPJ<input value={config.cnpj} onChange={event => set('cnpj', event.target.value)} maxLength={18} required />
+          <label>CNPJ<input value={config.cnpj} onChange={event => set('cnpj', event.target.value)} maxLength={18} required={config.enabled} />
             <small>CNPJ do estabelecimento configurado na Focus NFe.</small>
           </label>
           <OptionPicker label="Regime tributário (CRT)" value={config.regime} options={regimeOptions} onChange={value => set('regime', value)} />
-          <label>Município em Goiás<input value={config.city} onChange={event => set('city', event.target.value)} maxLength={60} required />
+          <label>Município em Goiás<input value={config.city} onChange={event => set('city', event.target.value)} maxLength={60} required={config.enabled} />
             <small>Nome conforme o cadastro do estabelecimento.</small>
           </label>
           <label>Código IBGE do município<input inputMode="numeric" pattern="52[0-9]{5}" maxLength={7} value={config.municipality}
-            onChange={event => set('municipality', event.target.value)} required /><small>Código de sete dígitos, começando com 52.</small>
+            onChange={event => set('municipality', event.target.value)} required={config.enabled} /><small>Código de sete dígitos, começando com 52.</small>
           </label>
-          <label>Natureza da operação<input value={config.nature} onChange={event => set('nature', event.target.value)} maxLength={60} required />
+          <label>Natureza da operação<input value={config.nature} onChange={event => set('nature', event.target.value)} maxLength={60} required={config.enabled} />
             <small>Descrição da operação fiscal fornecida pela contabilidade.</small>
           </label>
         </div>
@@ -143,7 +140,7 @@ export function FiscalSettings() {
         <label className="pos-split-option"><input type="checkbox" checked={config.pdv} onChange={event => set('pdv', event.target.checked)} /> Emitir no PDV</label>
         <label className="pos-split-option"><input type="checkbox" checked={config.delivery} onChange={event => set('delivery', event.target.checked)} /> Emitir no delivery local</label>
         {config.delivery && <div className="form-grid">
-          <label>CPF ou CNPJ do transportador<input value={config.transport} onChange={event => set('transport', event.target.value)} maxLength={18} required />
+          <label>CPF ou CNPJ do transportador<input value={config.transport} onChange={event => set('transport', event.target.value)} maxLength={18} required={config.enabled} />
             <small>Documento do responsável fiscal pelo transporte. Use um cadastro compartilhado apenas quando representar a operação real.</small>
           </label>
           <OptionPicker label="Modalidade de frete" value={config.transportMode} onChange={value => set('transportMode', value)}
@@ -158,17 +155,9 @@ export function FiscalSettings() {
         {config.pdv && <><label className="pos-split-option"><input type="checkbox" checked={config.nonIntegrated} onChange={event => set('nonIntegrated', event.target.checked)} /> Permitir pagamentos externos no PDV</label>
           <small>Permite emitir para Pix e cartão sem integração no balcão, quando aplicável ao seu enquadramento. Confirme essa condição com a contabilidade.</small></>}
       </fieldset>
-      <fieldset><legend>Tributação por produto</legend>
-        {products.length ? <OptionPicker label="Produto do cardápio" value={productId} onChange={setProductId}
-          options={[{ value: '', label: 'Selecione o produto' }, ...products.map(product => ({
-            ...product, label: product.label + (config.rules[product.value]?.codigo_ncm ? ' · preenchido' : '')
-          }))]} /> : <p className="muted">Cadastre produtos no cardápio para informar os códigos fiscais aqui.</p>}
-        {productId && <div className="form-grid">{fiscalProductFields.map(field => <label key={field.name}>{field.label}
-          <input value={currentRule[field.name] ?? ''} pattern={field.pattern} inputMode={field.name === 'codigo_beneficio_fiscal' ? 'text' : 'numeric'}
-            onChange={event => set('rules', { ...config.rules, [productId]: { ...currentRule, [field.name]: event.target.value } })} />
-          <small>{field.help}</small>
-        </label>)}</div>}
-      </fieldset>
+      <Suspense fallback={<p role="status">Carregando dados fiscais dos produtos…</p>}>
+        <FiscalCatalog models={config.models} products={data.products} rules={config.rules} regime={config.regime} change={set} />
+      </Suspense>
       <label className="pos-split-option"><input type="checkbox" checked={config.enabled} disabled={!storageReady}
         onChange={event => set('enabled', event.target.checked)} /> Ativar emissão automática no ambiente selecionado</label>
       <button className="button primary" disabled={Boolean(busy)}>{busy === 'save' ? 'Salvando…' : 'Salvar configuração fiscal'}</button>
