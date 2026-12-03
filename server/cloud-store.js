@@ -3,8 +3,9 @@ import { initialData, posCollections } from '../src/store.js';
 import { findProfileAvatar } from '../src/profile-avatars.js';
 import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-address.js';
 import { failure } from './cash-gateway.js';
+import { availableAddonStock, availableStock, ingredientUnits } from '../src/recipe-stock.js';
 
-const adminFields = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
+const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 
 export function cloudDatabase(env = process.env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw failure(503, 'A conexão com o banco da loja ainda não foi configurada.');
@@ -75,10 +76,17 @@ export function customerShop(state, user, code) {
   const profile = customerProfile(user, code, true);
   const settings = state.settings;
   return {
-    products: state.products.filter(item => item.active).map(({ unitCost, minimum, ...item }) => item),
-    addons: state.addons.filter(item => item.active),
+    ingredients: null,
+    products: state.products.filter(item => item.active).map(({ unitCost, minimum, recipe, sizes, ...item }) => {
+      const product = { ...item, recipe, sizes };
+      return {
+        ...item, stock: availableStock(state, product),
+        ...(sizes && { sizes: sizes.map(({ recipe, ...size }) => ({ ...size, stock: availableStock(state, product, [], { ...size, recipe }) })) })
+      };
+    }),
+    addons: state.addons.filter(item => item.active).map(({ recipe, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
     orders: user ? state.orders.filter(order => order.channel === 'Delivery' && order.customerId === user.id)
-      .map(({ items, ...order }) => ({ ...order, items: items.map(({ unitCost, ...item }) => item) })) : [],
+      .map(({ items, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, ...item }) => item) })) : [],
     customers: profile ? [profile] : [],
     settings: { name: settings.name, unit: settings.unit, fee: settings.fee }
   };
@@ -86,6 +94,14 @@ export function customerShop(state, user, code) {
 
 export function updateAdminState(current, patch) {
   const fields = Object.fromEntries(adminFields.filter(key => Object.hasOwn(patch, key)).map(key => [key, patch[key]]));
+  if (Object.hasOwn(fields, 'ingredients')) {
+    const rows = fields.ingredients;
+    if (!Array.isArray(rows) || rows.some(item => !item?.id || !item.name || !ingredientUnits.includes(item.unit)
+      || !Number.isSafeInteger(item.stock) || item.stock < 0 || !Number.isSafeInteger(item.minimum) || item.minimum < 0)
+      || new Set(rows.map(item => item.id)).size !== rows.length) {
+      throw failure(400, 'Confira as unidades e os saldos dos insumos.');
+    }
+  }
   if (Object.hasOwn(fields, 'hiddenPosCollections')) {
     if (!Array.isArray(fields.hiddenPosCollections)) throw failure(400, 'Configuração de coleções inválida.');
     fields.hiddenPosCollections = posCollections.filter(name => fields.hiddenPosCollections.includes(name));

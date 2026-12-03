@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { IceCream, Minus, Plus, X } from '@phosphor-icons/react';
-import { cartLines, initialData, money, quantity, registerOrder, reservedQuantity, subtotal } from './store';
+import { cartLines, initialData, money, quantity, registerOrder, subtotal } from './store';
+import { availableLineStock } from './recipe-stock.js';
 import { cloudRequest, signOutFromDevice, supabase } from './cloud-client';
 import { deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
 
@@ -107,7 +108,7 @@ export function ShopProvider({ children, staff }) {
     const previous = current.current;
     const next = update(previous);
     if (!next) return false;
-    const shared = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
+    const shared = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
     const patch = Object.fromEntries(shared.filter(key => next[key] !== previous[key]).map(key => [key, next[key]]));
     if (Object.keys(patch).length && !staffView) return false;
     if (!Object.keys(patch).length) {
@@ -143,7 +144,7 @@ export function ShopProvider({ children, staff }) {
   function changeCart(key, lineKey, change) {
     const existing = current.current;
     const [line] = cartLines(existing.products, { [lineKey]: 1 }, existing.addons);
-    if (change > 0 && (!line?.active || !line.valid || reservedQuantity(cartLines(existing.products, existing[key], existing.addons), line.id) + change > line.stock)) {
+    if (change > 0 && (!line?.active || !line.valid || availableLineStock(existing, line, cartLines(existing.products, existing[key], existing.addons)) < change)) {
       tell('Item ou quantidade indisponível.');
       return false;
     }
@@ -248,7 +249,7 @@ export function Basket({ cartKey }) {
       <div className="quantity">
         <button className="icon" aria-label={`Diminuir ${item.name}`} onClick={() => changeCart(cartKey, item.key, -1)}><Minus /></button>
         <span key={item.qty} className="motion-count">{item.qty}</span>
-        <button className="icon" aria-label={`Aumentar ${item.name}`} disabled={reservedQuantity(lines, item.id) >= item.stock || !item.active || !item.valid} onClick={() => changeCart(cartKey, item.key, 1)}><Plus /></button>
+        <button className="icon" aria-label={`Aumentar ${item.name}`} disabled={!item.active || !item.valid || !availableLineStock(data, item, lines)} onClick={() => changeCart(cartKey, item.key, 1)}><Plus /></button>
       </div>
     </div>)}</div>
     <div className="row between total"><span>Subtotal · {quantity(lines)} un.</span><strong>{money(subtotal(lines))}</strong></div>

@@ -1,10 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
-import { availableAddons, cartKeyFor, money } from './store';
+import { availableAddons, cartKeyFor, cartLines, money } from './store';
+import { availableStock } from './recipe-stock.js';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 import { photoTypes, resizePhoto } from './image-upload';
 import { cupVolume } from './cup-sizes.js';
 import { CupSizeIcon } from './cup-size-icon';
+import { RecipeFields, validRecipe } from './recipe-fields';
 
 export function PhotoField({ label, photo, update }) {
   const revision = useRef(0);
@@ -40,10 +42,12 @@ export function Addons() {
   const { data, setData, tell } = useShop();
   const [editing, setEditing] = useState(null);
   const [photo, setPhoto] = useState('');
+  const [recipe, setRecipe] = useState([]);
   const [error, setError] = useState('');
   function open(addon) {
     setEditing(addon);
     setPhoto(addon.photo ?? '');
+    setRecipe(addon.recipe ?? []);
     setError('');
   }
   function save(event) {
@@ -51,8 +55,9 @@ export function Addons() {
     const fields = new FormData(event.currentTarget);
     const name = fields.get('name').trim();
     if (!name) return setError('Preencha o nome do acompanhamento.');
+    if (!validRecipe(recipe, data.ingredients)) return setError('Confira os insumos e as quantidades do acompanhamento.');
     const addon = {
-      id: editing.id ?? crypto.randomUUID(), name, photo,
+      id: editing.id ?? crypto.randomUUID(), name, photo, recipe,
       price: Math.round(Number(fields.get('price')) * 100), active: fields.has('active')
     };
     setData(current => ({
@@ -76,6 +81,7 @@ export function Addons() {
         <label>Nome do acompanhamento<input name="name" defaultValue={editing.name} required /></label>
         <label>Preço do acompanhamento em reais<input type="number" name="price" min="0" step="0.01" defaultValue={(editing.price ?? 0) / 100} required /></label>
         <PhotoField label="Foto do acompanhamento" photo={photo} update={setPhoto} />
+        <RecipeFields legend="Insumos por porção" ingredients={data.ingredients} recipe={recipe} onChange={setRecipe} />
         <label className="check"><input type="checkbox" name="active" defaultChecked={editing.active ?? true} /> Disponível para venda</label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="button primary">Salvar acompanhamento</button>
@@ -94,10 +100,12 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
   const [error, setError] = useState('');
   const size = sizes.find(item => item.id === sizeId);
   const selected = extras.filter(item => addonIds.includes(item.id));
+  const held = !onChoose && cartKey ? cartLines(data.products, data[cartKey], data.addons) : [];
   const total = (size?.price ?? product.price) + selected.reduce((sum, item) => sum + item.price, 0);
   function submit(event) {
     event.preventDefault();
     if (sizes.length && !size) return setError('Selecione o tamanho do copo.');
+    if (!availableStock(data, product, held, size ?? null, selected)) return setError('Os insumos não são suficientes para esta combinação.');
     if (step === 'size' && extras.length) {
       setStep('extras');
       setError('');
@@ -115,14 +123,16 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
       <ProductPhoto photo={size?.photo || product.photo} />
       {step === 'size' ? <fieldset key="size" className="option-group motion-step"><legend>Tamanho do copo <small>Obrigatório</small></legend>
         {sizes.map(item => <label className="option-row" key={item.id}>
-          <input type="radio" name="cup-size" value={item.id} checked={item.id === sizeId} onChange={() => { setSizeId(item.id); setError(''); }} />
+          <input type="radio" name="cup-size" value={item.id} checked={item.id === sizeId}
+            disabled={!availableStock(data, product, held, item)} onChange={() => { setSizeId(item.id); setError(''); }} />
           {cupVolume(item) ? <CupSizeIcon volume={cupVolume(item)} /> : item.photo && <ProductPhoto photo={item.photo} />}
           <span>{item.name}</span><b>{money(item.price)}</b>
         </label>)}
       </fieldset> : <fieldset key="extras" className="option-group motion-step"><legend>Acompanhamentos <small>Opcional</small></legend>
         {size && <p className="muted">Tamanho: {size.name}</p>}
         {extras.map(item => <label className="option-row" key={item.id}>
-          <input type="checkbox" checked={addonIds.includes(item.id)} onChange={event => {
+          <input type="checkbox" checked={addonIds.includes(item.id)}
+            disabled={!addonIds.includes(item.id) && !availableStock(data, product, held, size ?? null, [...selected, item])} onChange={event => {
             const checked = event.currentTarget.checked;
             setAddonIds(ids => checked ? [...ids, item.id] : ids.filter(id => id !== item.id));
           }} />

@@ -20,7 +20,7 @@ export function cupSizeOptions(sizes = []) {
       const saved = matched.get(volumeMl);
       return {
         id: saved?.id ?? `cup-${volumeMl}`, name: `${volumeMl} ml`, volumeMl,
-        ...(saved && { price: saved.price, photo: saved.photo }),
+        ...(saved && { price: saved.price, photo: saved.photo, recipe: saved.recipe }),
         selected: Boolean(saved)
       };
     }),

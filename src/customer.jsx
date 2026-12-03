@@ -1,6 +1,7 @@
 import React, { useId, useRef, useState } from 'react';
 import { ArrowRight, Bag, BowlFood, CaretDown, Coffee, Eye, EyeSlash, House, IceCream, MagnifyingGlass, Package, Plus, Popsicle, Receipt, Sliders, User, X } from '@phosphor-icons/react';
-import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, reservedQuantity, searchText, startingPrice, subtotal } from './store';
+import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, searchText, startingPrice, subtotal } from './store';
+import { availableLineStock, availableStock } from './recipe-stock.js';
 import { Basket, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
 import { ProductSelection } from './product-options';
 import { PaymentMethodPicker } from './payment-method-picker';
@@ -140,11 +141,11 @@ export function Catalog({ searching }) {
         <div className="product-copy"><h3>{product.name}</h3><p>{product.description}</p>
           <div className="row between product-actions">
             <strong>{product.sizes?.length ? <small>Desde</small> : null}{money(startingPrice(product))}</strong>
-            <button className="button primary motion-press" disabled={reservedQuantity(basket, product.id) >= product.stock} onClick={() => addProduct(product)}>
+            <button className="button primary motion-press" disabled={!availableStock(data, product, basket)} onClick={() => addProduct(product)}>
               {cartFeedback?.key === 'cart' && cartFeedback.productId === product.id && cartFeedback.version > initialFeedbackVersion.current
                 ? <Plus key={cartFeedback.version} size={16} className="motion-added" />
                 : <Plus size={16} />}
-              {product.stock ? 'Adicionar' : 'Esgotado'}
+              {availableStock(data, product) ? 'Adicionar' : 'Esgotado'}
             </button>
           </div>
         </div>
@@ -256,7 +257,7 @@ export function History() {
       const key = cartKeyFor(item.id, item.sizeId, item.addonIds);
       const [line] = cartLines(data.products, { [key]: 1 }, data.addons);
       if (!line?.active || !line.valid) continue;
-      const available = line.stock - reservedQuantity(cartLines(data.products, cart, data.addons), item.id);
+      const available = availableLineStock(data, line, cartLines(data.products, cart, data.addons));
       if (available <= 0) continue;
       const count = Math.min(available, item.qty);
       cart[key] = (cart[key] ?? 0) + count;

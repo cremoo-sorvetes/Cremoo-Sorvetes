@@ -1,5 +1,5 @@
 import { cartKeyFor, cartLines, methods, orderPayments, subtotal } from './store.js';
-import { receiveUnits } from './inventory-cost.js';
+import { applyStockUses, lastStockUses, stockPlan } from './recipe-stock.js';
 
 export function cashBalance(data) {
   if (!data.shift) return { expected: 0, withdrawn: 0, payments: new Map(), operations: [] };
@@ -61,25 +61,30 @@ export function registerExchange(data, { orderId, lineIndex, replacementKey, met
   const line = exchangeableLines(data, order).find(item => item.index === lineIndex);
   if (!line?.remaining) return { error: 'Esta unidade já foi trocada.' };
   const [replacement] = cartLines(data.products, { [replacementKey]: 1 }, data.addons);
-  if (!replacement?.active || !replacement.valid || replacement.stock < 1) return { error: 'O produto escolhido está indisponível.' };
+  const plan = replacement && stockPlan(data, [replacement]);
+  if (!replacement?.active || !replacement.valid || !plan) return { error: 'O produto escolhido está indisponível.' };
   const originalKey = line.item.key ?? cartKeyFor(line.item.id, line.item.sizeId, line.item.addonIds);
   if (replacementKey === originalKey) return { error: 'Escolha outro produto ou uma configuração diferente para a troca.' };
   const amount = replacement.price - line.credit;
   if (amount > 0 && !methods.includes(method)) return { error: 'Informe a forma de pagamento da diferença.' };
   if (amount < 0 && -amount > cashBalance(data).expected) return { error: 'O dinheiro disponível no caixa é insuficiente para o troco.' };
   const created = now.toISOString();
-  const returned = restock && data.products.some(product => product.id === line.item.id);
+  const returned = restock && canRestockExchange(data, line.item);
   const operation = {
     id: crypto.randomUUID(), type: 'exchange', shiftId: data.shift.id, operator: data.shift.operator,
     created, orderId, lineIndex, amount, method: amount < 0 ? 'Dinheiro' : amount > 0 ? method : null,
     returned, credit: line.credit, original: line.item,
     replacement: { id: replacement.id, name: replacement.name, price: replacement.price, choices: replacement.choices }
   };
-  const products = data.products.map(product => {
-    const remaining = product.id === replacement.id ? { ...product, stock: product.stock - 1 } : product;
-    return returned && product.id === line.item.id ? receiveUnits(remaining, 1, line.item.unitCost) : remaining;
-  });
-  const movements = [{ id: crypto.randomUUID(), product: replacement.name, qty: -1, note: `Troca · cupom #${orderId}`, created }];
-  if (returned) movements.push({ id: crypto.randomUUID(), product: line.item.name, qty: 1, note: `Retorno de troca · cupom #${orderId}`, created });
-  return { operation, data: { ...data, products, cashOperations: [operation, ...data.cashOperations], movements: [...movements, ...data.movements] } };
+  let stock = applyStockUses(data, plan, -1, `Troca · cupom #${orderId}`, created);
+  if (returned) {
+    const uses = lastStockUses(line.item).filter(use => use.kind === 'products');
+    stock = applyStockUses({ ...data, ...stock }, [{ uses, qty: 1 }], 1, `Retorno de troca · cupom #${orderId}`, created);
+  }
+  return { operation, data: { ...data, ...stock, cashOperations: [operation, ...data.cashOperations] } };
+}
+
+export function canRestockExchange(data, item) {
+  return lastStockUses(item).some(use => use.kind === 'products')
+    && data.products.some(product => product.id === item.id && product.stockMode !== 'recipe');
 }

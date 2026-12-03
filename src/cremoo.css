@@ -383,6 +383,8 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 .cup-size-editor { display: grid; gap: 6px; }
 .cup-size-editor .option-row > small { margin-inline-start: auto; font-weight: 600; }
 .cup-size-fields { display: grid; gap: 12px; padding: 12px; border-radius: 9px; background: #faefe4; }
+.recipe-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, 24%) auto; align-items: end; gap: 7px; }
+.recipe-row input { padding-inline: 8px; }
 .product-selection > .product-photo { width: 108px; height: 86px; border-radius: 10px; }
 .item-choices { font-weight: 700; }
 .admin-menu .section-heading { align-items: center; margin-bottom: 14px; }

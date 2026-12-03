@@ -3,6 +3,8 @@ import { MagnifyingGlass, PencilSimple, Plus } from '@phosphor-icons/react';
 import { PhotoField } from './product-options';
 import { cupSizeOptions, cupVolume } from './cup-sizes.js';
 import { CupSizeIcon } from './cup-size-icon';
+import { RecipeFields, validRecipe } from './recipe-fields';
+import { productRecipe } from './recipe-stock.js';
 import { categories, money, posCollections, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 
@@ -10,6 +12,8 @@ function ProductEditor({ product, close }) {
   const { data, setData, tell } = useShop();
   const [photo, setPhoto] = useState(product.photo ?? '');
   const [sizes, setSizes] = useState(() => cupSizeOptions(product.sizes ?? []));
+  const [stockMode, setStockMode] = useState(product.stockMode ?? (product.id ? 'unit' : 'recipe'));
+  const [recipe, setRecipe] = useState(product.recipe ?? []);
   const [error, setError] = useState('');
   const updateSize = (id, fields) => setSizes(current => current.map(size => size.id === id ? { ...size, ...fields } : size));
 
@@ -23,11 +27,19 @@ function ProductEditor({ product, close }) {
     const cleanSizes = sizes.filter(size => size.selected).map(({ selected, priceInput, ...size }) => ({
       ...size, price: priceInput === undefined ? size.price : Math.round(Number(priceInput) * 100)
     }));
+    if (stockMode === 'recipe') {
+      if (![recipe, ...cleanSizes.map(size => size.recipe ?? [])].every(rows => validRecipe(rows, data.ingredients))) {
+        return setError('Confira os insumos e as quantidades da receita.');
+      }
+      if (fields.has('active') && !(cleanSizes.length ? cleanSizes.every(size => productRecipe({ recipe }, size).length) : recipe.length)) {
+        return setError('Vincule insumos a cada tamanho oferecido ou cadastre uma receita padrão para ativar o produto.');
+      }
+    }
 
     const details = {
       name, sku, photo, category: fields.get('category'), description: fields.get('description').trim(),
       price: Math.round(Number(fields.get('price')) * 100), active: fields.has('active'),
-      featured: fields.has('featured'), sizes: cleanSizes, addonIds: fields.getAll('addon')
+      featured: fields.has('featured'), sizes: cleanSizes, addonIds: fields.getAll('addon'), stockMode, recipe
     };
     const newId = product.id ? null : crypto.randomUUID();
     setData(current => ({
@@ -37,7 +49,7 @@ function ProductEditor({ product, close }) {
         : [...current.products, { ...details, id: newId, stock: 0, minimum: 0 }]
     }));
     close();
-    tell(product.id ? 'Produto atualizado.' : 'Produto cadastrado. Registre a entrada em Estoque para iniciar as vendas.');
+    tell(product.id ? 'Produto atualizado.' : 'Produto cadastrado.');
   }
 
   return <Dialog title={product.id ? 'Editar produto' : 'Novo produto'} close={close}><form onSubmit={save}>
@@ -49,6 +61,12 @@ function ProductEditor({ product, close }) {
     <label>Preço base em reais<input name="price" type="number" min="0" step="0.01" defaultValue={(product.price ?? 0) / 100} required /><small>Usado quando o produto não tem tamanhos.</small></label>
     <label>Descrição<textarea name="description" defaultValue={product.description} /></label>
     <PhotoField label="Foto do produto" photo={photo} update={setPhoto} />
+    <label>Controle de estoque<select value={stockMode} onChange={event => setStockMode(event.target.value)}>
+      <option value="recipe">Produto montado com insumos</option>
+      <option value="unit">Item pronto com estoque por unidade</option>
+    </select></label>
+    {stockMode === 'recipe' && <RecipeFields legend="Receita padrão" recipe={recipe} ingredients={data.ingredients}
+      onChange={setRecipe} hint="Informe o consumo por porção. A receita padrão também vale para tamanhos sem receita própria." />}
     <fieldset className="option-group"><legend>Tamanhos dos copos</legend>
       <small>Marque os tamanhos oferecidos e informe o preço final de cada um. A escolha do tamanho é obrigatória na venda.</small>
       {sizes.map(size => <div className="cup-size-editor" key={size.id}>
@@ -65,6 +83,8 @@ function ProductEditor({ product, close }) {
               onChange={event => updateSize(size.id, { priceInput: event.currentTarget.value })} />
           </label>
           <PhotoField label={`Foto de ${size.name} (opcional)`} photo={size.photo} update={value => updateSize(size.id, { photo: value })} />
+          {stockMode === 'recipe' && <RecipeFields legend={`Receita de ${size.name}`} recipe={size.recipe} ingredients={data.ingredients}
+            onChange={value => updateSize(size.id, { recipe: value })} hint="Ao preencher esta receita, ela substitui a receita padrão para este tamanho." />}
         </div>}
       </div>)}
     </fieldset>
@@ -181,7 +201,7 @@ export function MenuAdmin() {
         const addons = data.addons.filter(addon => product.addonIds?.includes(addon.id));
         return <tr key={product.id} role="row">
         <td role="cell"><div className="stock-product"><ProductPhoto photo={product.photo} /><div><b>{product.name}</b>
-          <small>{product.sku} · {product.category}</small>
+          <small>{product.sku} · {product.category} · {product.stockMode === 'recipe' ? 'Montado' : 'Item pronto'}</small>
           {!sizes.length && !addons.length && <small className="menu-no-options">Sem tamanhos ou adicionais</small>}
         </div></div></td>
         <td role="cell"><span className="menu-cell-label" aria-hidden="true">Preço de venda</span>{product.sizes?.length ? 'Desde ' : ''}{money(startingPrice(product))}</td>

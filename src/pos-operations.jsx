@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { salesDay } from './daily-sales.js';
-import { cashBalance, exchangeableLines, registerExchange, registerWithdrawal } from './pos-operations.js';
+import { canRestockExchange, cashBalance, exchangeableLines, registerExchange, registerWithdrawal } from './pos-operations.js';
+import { availableStock } from './recipe-stock.js';
 import { ProductSelection } from './product-options';
 import { availableAddons, cartKeyFor, cartLines, date, methods, money, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ItemChoices, useShop } from './ui';
@@ -64,7 +65,7 @@ export function ProductExchange({ close }) {
   const availableCash = cashBalance(data).expected;
   const coupons = order ? [] : findCoupons(data.orders, query, new Date());
   const replacementProducts = line && !replacement ? data.products.filter(product =>
-    product.active && product.stock > 0 && searchText(`${product.name} ${product.sku}`).includes(searchText(productQuery))
+    product.active && availableStock(data, product) > 0 && searchText(`${product.name} ${product.sku}`).includes(searchText(productQuery))
   ) : [];
 
   function resetReplacement() {
@@ -136,7 +137,7 @@ export function ProductExchange({ close }) {
           <div className="row between total"><span>{amount > 0 ? 'Diferença a cobrar' : amount < 0 ? 'Troco em dinheiro' : 'Sem diferença'}</span><strong>{money(Math.abs(amount))}</strong></div>
           {amount > 0 && <label>Forma de pagamento da diferença<select name="method" required defaultValue=""><option value="">Selecione</option>{methods.map(method => <option key={method}>{method}</option>)}</select></label>}
           {amount < 0 && <small>Dinheiro disponível no caixa {money(availableCash)}</small>}
-          <label className="pos-restock"><input type="checkbox" name="restock" /> Devolver o item ao estoque se estiver próprio para revenda</label>
+          {canRestockExchange(data, line.item) && <label className="pos-restock"><input type="checkbox" name="restock" /> Devolver o item ao estoque se estiver próprio para revenda</label>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="row actions"><button type="button" className="button outline" onClick={resetReplacement}>Trocar substituto</button><button className="button primary">Confirmar troca</button></div>
         </form>}

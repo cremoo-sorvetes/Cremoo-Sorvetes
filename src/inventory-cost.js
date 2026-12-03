@@ -8,19 +8,21 @@ export function receiveUnits(product, qty, unitCost) {
   return { ...product, stock, unitCost: (product.stock * previous + qty * unitCost) / stock };
 }
 
-export function registerStockEntry(data, { productId, qty, totalCost, supplierId, note }, now = new Date()) {
-  const product = data.products.find(item => item.id === productId);
-  if (!product) return { error: 'Selecione um produto.' };
+export function registerStockEntry(data, { productId, ingredientId, qty, totalCost, supplierId, note }, now = new Date()) {
+  const field = ingredientId ? 'ingredients' : 'products';
+  const product = data[field].find(item => item.id === (ingredientId ?? productId));
+  if (!product || (!ingredientId && product.stockMode === 'recipe')) return { error: 'Selecione um item do estoque.' };
   if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isSafeInteger(product.stock + qty)) return { error: 'Informe uma quantidade inteira maior que zero.' };
   if (!Number.isSafeInteger(totalCost) || totalCost < 0) return { error: 'Informe um custo total válido.' };
   const supplier = data.suppliers.find(item => item.id === supplierId);
   const unitCost = totalCost / qty;
   const movement = {
-    id: crypto.randomUUID(), productId, product: product.name, qty, totalCost, unitCost,
+    id: crypto.randomUUID(), ...(ingredientId ? { ingredientId, unit: product.unit } : { productId }),
+    product: product.name, qty, totalCost, unitCost,
     note: [note || 'Entrada de estoque', supplier?.name].filter(Boolean).join(' · '), created: now.toISOString()
   };
   return { data: {
-    ...data, products: data.products.map(item => item === product ? receiveUnits(item, qty, unitCost) : item),
+    ...data, [field]: data[field].map(item => item === product ? receiveUnits(item, qty, unitCost) : item),
     movements: [movement, ...data.movements]
   } };
 }

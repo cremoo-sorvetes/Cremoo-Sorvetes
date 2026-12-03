@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, ShoppingCart, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
-import { availableAddons, cartLines, date, exportCsv, isPendingDelivery, money, orderPayments, posCollections, reservedQuantity, searchText, startingPrice, subtotal, visibleToStore } from './store';
+import { availableAddons, cartLines, date, exportCsv, isPendingDelivery, money, orderPayments, posCollections, searchText, startingPrice, subtotal, visibleToStore } from './store';
+import { availableStock } from './recipe-stock.js';
 import { Basket, Brand, Dialog, Empty, href, ItemChoices, ProductPhoto, useShop } from './ui';
 import { ProductSelection } from './product-options';
 import { PosCustomer } from './pos-customer';
@@ -93,8 +94,12 @@ export function Pos() {
           const item = data.products.find(product => product.active && searchText(product.sku) === searchText(query));
           if (item) { addProduct(item); setQuery(''); }
         }}><MagnifyingGlass size={21} /><input aria-label="Buscar produto ou SKU" value={query} onChange={event => setQuery(event.target.value)} placeholder="Produto ou SKU" /></form></div>
-        <div className="pos-grid">{products.map(item => <button key={item.id} className="pos-product motion-press" disabled={reservedQuantity(items, item.id) >= item.stock} onClick={() => addProduct(item)}>
-          <ProductPhoto photo={item.photo} /><b>{item.name}</b><span>{item.sizes?.length ? 'Desde ' : ''}{money(startingPrice(item))} · {item.stock} un.</span></button>)}</div>
+        <div className="pos-grid">{products.map(item => {
+          const stock = availableStock(data, item, items);
+          return <button key={item.id} className="pos-product motion-press" disabled={!stock} onClick={() => addProduct(item)}>
+            <ProductPhoto photo={item.photo} /><b>{item.name}</b><span>{item.sizes?.length ? 'Desde ' : ''}{money(startingPrice(item))} · {stock} un.</span>
+          </button>;
+        })}</div>
         {!products.length && <Empty>Nenhum produto corresponde à busca.</Empty>}
       </section>
       <section className="panel pos-basket"><h2>Pedido Atual</h2><PosCustomer /><Basket cartKey="posCart" />

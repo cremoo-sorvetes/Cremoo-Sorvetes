@@ -1,5 +1,6 @@
 import { onlineMethods } from './delivery-payment.js';
-import { hasCost, receiveUnits } from './inventory-cost.js';
+import { hasCost } from './inventory-cost.js';
+import { applyStockUses, lastStockUses, stockCost, stockPlan } from './recipe-stock.js';
 
 export const categories = ['Sorvetes', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
 export const posCollections = ['Todos', 'Favoritos', ...categories];
@@ -24,7 +25,7 @@ export function searchCustomers(customers, query) {
 }
 
 export const initialData = {
-  products: [],
+  products: [], ingredients: [],
   orders: [], shifts: [], cashMonths: {}, movements: [], cashOperations: [], suppliers: [], customers: [], addons: [], cart: {}, posCart: {},
   session: null, deliveryAddress: null, posCustomerId: null,
   hiddenPosCollections: [],
@@ -60,11 +61,10 @@ export const cartLines = (products, cart, addons = []) => Object.entries(cart).f
   }];
 });
 
-export const reservedQuantity = (lines, id) => lines.reduce((total, line) => line.id === id ? total + line.qty : total, 0);
-
 export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId }) {
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };
-  if (!items.length || items.some(item => !item.active || reservedQuantity(items, item.id) > item.stock)) return { error: 'Revise as quantidades disponíveis antes de continuar.' };
+  const plan = stockPlan(data, items);
+  if (!items.length || !plan || items.some(item => !item.active)) return { error: 'Algum produto ou insumo está indisponível. Revise os itens e as quantidades.' };
   const pos = channel === 'PDV';
   if (pos && !data.shift) return { error: 'Abra o caixa para registrar vendas.' };
   const total = subtotal(items) - discount + fee;
@@ -90,20 +90,16 @@ export function registerOrder(data, { channel, items, method, payments, discount
     total,
     ...(online && { onlinePayment: { id: onlineId, state: 'new' } }),
     ...(payments && { payments: payments.map(({ method, amount }) => ({ method, amount })) }),
-    items: items.map(({ id, key, name, qty, price, sizeId, addonIds, choices }) => {
-      const cost = data.products.find(product => product.id === id)?.unitCost;
-      return { id, key, name, qty, price, sizeId, addonIds, choices, ...(hasCost(cost) && { unitCost: cost }) };
+    items: items.map(({ id, key, name, qty, price, sizeId, addonIds, choices }, index) => {
+      const stockUses = plan[index].uses;
+      const cost = stockCost(stockUses);
+      return { id, key, name, qty, price, sizeId, addonIds, choices, stockUses, ...(hasCost(cost) && { unitCost: cost }) };
     })
   };
-  const products = data.products.map(product => {
-    const sold = reservedQuantity(items, product.id);
-    return sold ? { ...product, stock: product.stock - sold } : product;
-  });
-  const movements = items.map(item => ({ id: crypto.randomUUID(), product: item.name, qty: -item.qty, note: `Pedido #${id}`, created }));
   return {
     order,
     data: {
-      ...data, products, orders: [order, ...data.orders], movements: [...movements, ...data.movements],
+      ...data, ...applyStockUses(data, plan, -1, `Pedido #${id}`, created), orders: [order, ...data.orders],
       ...(pos ? { posCart: {}, posCustomerId: null } : { cart: {} })
     }
   };
@@ -117,12 +113,8 @@ export function applyOnlinePayment(data, id, payment) {
   const status = release ? 'Cancelado' : payment.state === 'paid' ? 'Recebido' : order.status;
   const orders = data.orders.map(item => item === order ? { ...item, status, onlinePayment: { ...payment, id } } : item);
   if (!release) return { ...data, orders };
-  const products = data.products.map(product => order.items.reduce((current, item) =>
-    item.id === product.id ? receiveUnits(current, item.qty, item.unitCost) : current, product));
-  const movements = order.items.map(item => ({
-    id: crypto.randomUUID(), product: item.name, qty: item.qty, note: `Reserva liberada · Pedido #${order.id}`, created: new Date().toISOString()
-  }));
-  return { ...data, orders, products, movements: [...movements, ...data.movements] };
+  const entries = order.items.map(item => ({ uses: lastStockUses(item), qty: item.qty }));
+  return { ...data, orders, ...applyStockUses(data, entries, 1, `Reserva liberada · Pedido #${order.id}`, new Date().toISOString()) };
 }
 
 export function exportCsv(filename, rows) {
