@@ -413,7 +413,7 @@ export function Profile() {
         onChange={update => setEditedAddress(previous => update(previous ?? addressDraft(deliveryAddress)))} />
       <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar perfil'}</button>
     </form>
-    <ProfilePartners account={data.myPartner} />
+    <ProfilePartners key={customer.id} initialAccount={data.myPartner} customerId={customer.id} />
     <button className="button outline" onClick={async () => {
       try { await signOut(); }
       catch (failure) { return tell(failure.message); }

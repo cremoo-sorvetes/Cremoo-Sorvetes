@@ -1,9 +1,24 @@
-import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, requireStaff } from '../server/cloud-store.js';
+import { createHmac } from 'node:crypto';
+import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, requireStaff } from '../server/cloud-store.js';
 import { failure } from '../server/cash-gateway.js';
 import { deliveryStatuses, isPartnerCode, parsePix, partnerAccount, partnerRoles } from '../src/partner-program.js';
 
 const paidDelivery = order => order.channel === 'Delivery' &&
   (order.onlinePayment ? order.onlinePayment.state === 'paid' : deliveryStatuses.includes(order.status));
+
+function partnerTopic(userId) {
+  return 'cremoo-partner-' + createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY)
+    .update('partner-profile:' + userId).digest('hex');
+}
+
+async function notifyPartner(db, userId) {
+  const channel = db.channel(partnerTopic(userId));
+  try {
+    // Only the authenticated profile endpoint returns the topic. Broadcast carries no customer data.
+    await channel.httpSend('changed', {}, { timeout: 2500 });
+  } catch { /* The profile also checks for changes if a broadcast is missed. */ }
+  finally { await db.removeChannel(channel).catch(() => {}); }
+}
 
 export function updatePartners(state, userId, body, now = new Date()) {
   const { action, customerId } = body;
@@ -67,9 +82,13 @@ export function updatePartners(state, userId, body, now = new Date()) {
 }
 
 export default jsonHandler(async req => {
-  if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
+  if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
   const db = cloudDatabase();
   const user = await identity(db, req);
+  if (req.method === 'GET') {
+    const { data, revision } = await loadShop(db);
+    return { revision, account: partnerAccount(data, user.id), topic: partnerTopic(user.id) };
+  }
   const body = req.body ?? {};
   if (body.action !== 'pix') requireStaff(user);
   if (body.action === 'configure') {
@@ -78,6 +97,9 @@ export default jsonHandler(async req => {
     if (error && error.status !== 404) throw failure(503, 'Não foi possível consultar o cliente.');
     if (!data?.user || data.user.is_anonymous || isStaff(data.user)) throw failure(404, 'Cliente não encontrado.');
   }
-  await changeShop(db, current => updatePartners(current, user.id, body));
+  const changed = await changeShop(db, current => updatePartners(current, user.id, body));
+  if (changed.data && (body.action === 'configure' || body.action === 'pix')) {
+    await notifyPartner(db, body.action === 'configure' ? body.customerId : user.id);
+  }
   return { ok: true };
 });

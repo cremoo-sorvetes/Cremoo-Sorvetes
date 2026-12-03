@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { MagnifyingGlass } from '@phosphor-icons/react';
-import { cloudRequest } from './cloud-client';
+import { cloudRequest, supabase } from './cloud-client';
 import { parseCash } from './cash-closing.js';
 import { partnerAccount } from './partner-program.js';
 import { date, money, searchCustomers } from './store';
@@ -61,8 +61,8 @@ function CourierSummary({ account }) {
   </div>;
 }
 
-function PixForm({ pix }) {
-  const { reload, tell } = useShop();
+function PixForm({ pix, refresh }) {
+  const { tell } = useShop();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   return <form className="partner-block" onSubmit={async event => {
@@ -73,7 +73,7 @@ function PixForm({ pix }) {
     setSaving(true);
     try {
       await partnerRequest({ action: 'pix', type: fields.get('type'), key: fields.get('key') });
-      await reload();
+      await refresh();
       tell('Chave Pix salva.');
     } catch (failure) { setError(failure.message); }
     finally { setSaving(false); }
@@ -87,12 +87,51 @@ function PixForm({ pix }) {
   </form>;
 }
 
-export function ProfilePartners({ account }) {
-  if (!account) return null;
+export function ProfilePartners({ initialAccount, customerId }) {
+  const [snapshot, setSnapshot] = useState(null);
+  const account = snapshot?.customerId === customerId ? snapshot.account : initialAccount;
+  const topic = snapshot?.customerId === customerId ? snapshot.topic : null;
+  const refresh = useCallback(async () => {
+    try {
+      const next = await partnerRequest();
+      setSnapshot(current => current?.customerId === customerId && current.revision > next.revision
+        ? current : { ...next, customerId });
+    } catch { /* Uma falha de rede não muda os cargos conhecidos. */ }
+  }, [customerId]);
+
+  useEffect(() => {
+    if (!supabase || !customerId) return;
+    let connected = false;
+    let checkedAt = 0;
+    const sync = () => {
+      checkedAt = Date.now();
+      void refresh();
+    };
+    const channel = topic && supabase.channel(topic)
+      .on('broadcast', { event: 'changed' }, sync)
+      .subscribe(status => {
+        connected = status === 'SUBSCRIBED';
+        if (connected) sync();
+      });
+    if (!topic) sync();
+    const fallback = window.setInterval(() => {
+      if (!connected || Date.now() - checkedAt >= 8000) sync();
+    }, 2500);
+    return () => {
+      window.clearInterval(fallback);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [customerId, refresh, topic]);
+
+  const influencer = account?.influencer?.active;
+  const courier = account?.courier?.active;
+  const pendingPayout = account && account.dueTotal + account.upcomingTotal > 0;
+  if (!influencer && !courier && !pendingPayout) return null;
   return <div className="profile-partners">
-    {account.influencer && <section className="partner-block"><h2>Influencer</h2><InfluencerSummary account={account} /></section>}
-    {account.courier && <section className="partner-block">
-      <h2>Entregas e repasses</h2><PixForm pix={account.pix} /><CourierSummary account={account} />
+    {influencer && <section className="partner-block"><h2>Influencer</h2><InfluencerSummary account={account} /></section>}
+    {(courier || pendingPayout) && <section className="partner-block">
+      <h2>{courier ? 'Entregas e repasses' : 'Repasses pendentes'}</h2>
+      <PixForm pix={account.pix} refresh={refresh} /><CourierSummary account={account} />
     </section>}
   </div>;
 }
