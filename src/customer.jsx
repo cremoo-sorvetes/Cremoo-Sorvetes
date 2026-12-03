@@ -354,19 +354,19 @@ export function Profile() {
   const [editedAddress, setEditedAddress] = useState(null);
   const [saving, setSaving] = useState(false);
   if (!customer) return <section className="panel narrow"><h1>Meu perfil</h1><p>Acesse sua conta para consultar seus pedidos e editar seus dados.</p><div className="row"><a className="button primary" href={href('login')}>Entrar</a><a className="button outline" href={href('signup')}>Criar conta</a></div></section>;
-  return <section className="panel narrow customer-profile"><h1>Meu perfil</h1>
+  return <section className="panel narrow profile-panel"><h1>Meu perfil</h1>
     <div className="customer-profile-header">
       <CustomerAvatar customer={customer} version={avatarVersion} />
-      <div>
+      <div className="profile-identity">
         <p className="muted">{customer.email}</p>
         {customer.code && <span className="badge customer-code">Meu ID <strong>{customer.code}</strong></span>}
-        <div className="row actions profile-avatar-actions">
-          <AvatarUpload customer={customer} onSaved={async () => {
-            await updateProfile({ avatar: 'photo' });
-            setAvatarVersion(version => version + 1);
-          }} />
-          <button className="button outline" type="button" onClick={() => setAvatarPickerOpen(true)}>Escolher avatar</button>
-        </div>
+      </div>
+      <div className="profile-avatar-actions">
+        <AvatarUpload customer={customer} onSaved={async () => {
+          await updateProfile({ avatar: 'photo' });
+          setAvatarVersion(version => version + 1);
+        }} />
+        <button className="button outline" type="button" onClick={() => setAvatarPickerOpen(true)}>Escolher avatar</button>
       </div>
     </div>
     <form onSubmit={async event => {

@@ -95,7 +95,7 @@ export function DeliveryAddressFields({ value, onChange, required = false }) {
     </div>
     <div className="delivery-address-short-row">
       {field('postalCode', 'CEP', { autoComplete: 'shipping postal-code', inputMode: 'numeric', placeholder: '00000-000', pattern: '[0-9]{5}-?[0-9]{3}' })}
-      {field('number', 'Número', { required, placeholder: 'Ex. 120 ou S/N' })}
+      {field('number', 'Número', { required, placeholder: '120 ou S/N' })}
     </div>
     {field('street', 'Rua ou avenida', { required, autoComplete: 'shipping address-line1' })}
     {field('complement', 'Complemento', { autoComplete: 'shipping address-line2', placeholder: 'Apartamento, bloco ou casa dos fundos' })}

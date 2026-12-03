@@ -58,7 +58,7 @@ export function AvatarUpload({ customer, onSaved }) {
   return <div className="avatar-upload">
     <label className="button outline">
       <Camera size={18} aria-hidden="true" />
-      {state.saving ? 'Salvando foto…' : 'Adicionar ou trocar foto'}
+      {state.saving ? 'Salvando foto…' : 'Enviar foto'}
       <input className="sr-only" type="file" accept={photoTypes.join(',')} onChange={upload} disabled={state.saving} />
     </label>
     {state.error && <small className="error" role="alert">{state.error}</small>}

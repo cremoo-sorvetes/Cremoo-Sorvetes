@@ -136,12 +136,15 @@
 .profile-avatar { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #ffdad7; border: 3px solid #edb6ac; color: #8f1b3b; font-size: 1.18rem; font-weight: 900; }
 .profile-avatar { overflow: hidden; flex: 0 0 auto; }
 .profile-avatar > img { width: 100%; height: 100%; object-fit: cover; }
-.customer-profile-header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-block: 8px 20px; }
-.customer-profile-header .profile-avatar { width: 76px; height: 76px; }
-.customer-profile-header p { margin: 0 0 5px; overflow-wrap: anywhere; }
+.customer-profile-header {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  gap: 10px 16px; padding-block: 8px 20px;
+}
+.customer-profile-header .profile-avatar { grid-row: span 2; width: 76px; height: 76px; }
+.profile-identity p { margin: 0 0 5px; overflow-wrap: anywhere; }
 .customer-code { font-variant-numeric: tabular-nums; }
 .customer-code strong { margin-inline-start: 4px; letter-spacing: .08em; }
-.profile-avatar-actions { align-items: start; flex-wrap: wrap; margin-top: 8px; }
+.profile-avatar-actions { display: flex; align-items: start; flex-wrap: wrap; gap: 8px; }
 .avatar-upload { display: grid; justify-items: start; gap: 4px; }
 .avatar-upload .button { cursor: pointer; position: relative; }
 .avatar-upload .button:focus-within { outline: 3px solid var(--brand); outline-offset: 2px; }
@@ -496,6 +499,19 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
   .shop-header .wrap { gap: 8px; padding-block: 6px; }
   .shop-header .brand img { width: clamp(92px, 27vw, 126px); }
   .delivery-address strong { font-size: .94rem; }
+  .profile-panel { margin-block: 4px 12px; }
+  .customer-profile-header { column-gap: 12px; row-gap: 12px; }
+  .customer-profile-header .profile-avatar { grid-row: auto; width: 64px; height: 64px; }
+  .profile-avatar-actions {
+    grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .profile-avatar-actions .avatar-upload { justify-items: stretch; }
+  .profile-avatar-actions .button { width: 100%; padding-inline: 6px; font-size: .94rem; }
+  .profile-panel .delivery-address-fields { padding: 0; border: 0; margin-top: 8px; }
+  .profile-panel .delivery-address-fields legend { padding: 0; margin-bottom: 10px; font-size: 1.05rem; }
+  .profile-panel .delivery-location > .button { width: 100%; min-height: 44px; text-align: center; }
+  .profile-panel > form > .button, .profile-panel > .button { width: 100%; }
+  .profile-panel > .outline { margin-top: 10px; }
   .category-rail { margin-block: 11px 12px; }
   .category-rail button { min-height: 60px; }
   .catalog-group h2 { margin-bottom: 10px; }
