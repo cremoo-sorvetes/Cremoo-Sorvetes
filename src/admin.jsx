@@ -104,7 +104,7 @@ export function Pos() {
           return <button key={item.id} className="pos-product motion-press" disabled={!stock && !configure}
             onClick={() => configure ? setSupplyId(item.id) : addProduct(item)}>
             <ProductPhoto photo={item.photo} /><b>{item.name}</b>
-            <span>{item.sizes?.length ? 'Desde ' : ''}{money(startingPrice(item))}{stock ? ` · ${stock} un.` : ''}</span>
+            <span>{item.sizes?.length ? 'Desde ' : ''}{money(startingPrice(item))}{Number.isFinite(stock) && stock > 0 ? ` · ${stock} un.` : ''}</span>
             {!stock && <small className="pos-product-status">{configure ? `${availability.label} · Configurar` : 'Limite no pedido'}</small>}
           </button>;
         })}</div>

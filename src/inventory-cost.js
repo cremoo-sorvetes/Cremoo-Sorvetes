@@ -1,5 +1,27 @@
 export const hasCost = value => Number.isFinite(value) && value >= 0;
 
+export function productStockMode(product) {
+  return product.stockMode ?? (product.stock > 0 || hasCost(product.unitCost) ? 'unit' : 'recipe');
+}
+
+export function packageUnits(item, format) {
+  if (format === 'unit') return 1;
+  if (item?.unit !== 'un.' || !Number.isSafeInteger(item.unitsPerPack) || item.unitsPerPack < 1) return null;
+  if (format === 'pack') return item.unitsPerPack;
+  if (format !== 'box' || !Number.isSafeInteger(item.packsPerBox) || item.packsPerBox < 1) return null;
+  const units = item.unitsPerPack * item.packsPerBox;
+  return Number.isSafeInteger(units) ? units : null;
+}
+
+export function unpackStock(item) {
+  const perPack = packageUnits(item, 'pack');
+  if (!perPack) return null;
+  const perBox = packageUnits(item, 'box');
+  const boxes = perBox ? Math.floor(item.stock / perBox) : 0;
+  const rest = perBox ? item.stock % perBox : item.stock;
+  return { boxes, packs: Math.floor(rest / perPack), units: rest % perPack };
+}
+
 // Values are in centavos. Keep fractional cents in the weighted average.
 export function receiveUnits(product, qty, unitCost) {
   const stock = product.stock + qty;
@@ -8,21 +30,40 @@ export function receiveUnits(product, qty, unitCost) {
   return { ...product, stock, unitCost: (product.stock * previous + qty * unitCost) / stock };
 }
 
-export function registerStockEntry(data, { productId, ingredientId, qty, totalCost, supplierId, note }, now = new Date()) {
+export function registerStockEntry(data, { productId, ingredientId, qty, format = 'unit', totalCost, supplierId, note }, now = new Date()) {
   const field = ingredientId ? 'ingredients' : 'products';
   const product = data[field].find(item => item.id === (ingredientId ?? productId));
-  if (!product || (!ingredientId && product.stockMode === 'recipe')) return { error: 'Selecione um item do estoque.' };
-  if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isSafeInteger(product.stock + qty)) return { error: 'Informe uma quantidade inteira maior que zero.' };
+  if (!product || (!ingredientId && productStockMode(product) !== 'unit')) return { error: 'Selecione um item do estoque.' };
+  const multiplier = packageUnits(product, format);
+  if (multiplier === null) return { error: 'Configure a embalagem antes de dar entrada neste formato.' };
+  const units = qty * multiplier;
+  if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isSafeInteger(units) || !Number.isSafeInteger(product.stock + units)) return { error: 'Informe uma quantidade inteira maior que zero.' };
   if (!Number.isSafeInteger(totalCost) || totalCost < 0) return { error: 'Informe um custo total válido.' };
   const supplier = data.suppliers.find(item => item.id === supplierId);
-  const unitCost = totalCost / qty;
+  const unitCost = totalCost / units;
   const movement = {
     id: crypto.randomUUID(), ...(ingredientId ? { ingredientId, unit: product.unit } : { productId }),
-    product: product.name, qty, totalCost, unitCost,
+    product: product.name, qty: units, totalCost, unitCost,
+    ...(format !== 'unit' && { packaging: { format, qty, multiplier } }),
     note: [note || 'Entrada de estoque', supplier?.name].filter(Boolean).join(' · '), created: now.toISOString()
   };
   return { data: {
-    ...data, [field]: data[field].map(item => item === product ? receiveUnits(item, qty, unitCost) : item),
+    ...data, [field]: data[field].map(item => item === product
+      ? receiveUnits(ingredientId ? item : { ...item, stockMode: 'unit' }, units, unitCost) : item),
+    movements: [movement, ...data.movements]
+  } };
+}
+
+export function registerIngredientWithdrawal(data, { ingredientId, qty, note }, now = new Date()) {
+  const item = data.ingredients.find(ingredient => ingredient.id === ingredientId);
+  if (!item || !Number.isSafeInteger(qty) || qty < 1 || !note.trim()) return { error: 'Informe a quantidade e o motivo da baixa.' };
+  if (qty > item.stock) return { error: 'A baixa excede o saldo atual do insumo.' };
+  const movement = {
+    id: crypto.randomUUID(), ingredientId, product: item.name, unit: item.unit, qty: -qty,
+    note: `Baixa manual · ${note.trim()}`, created: now.toISOString()
+  };
+  return { data: {
+    ...data, ingredients: data.ingredients.map(ingredient => ingredient === item ? { ...item, stock: item.stock - qty } : ingredient),
     movements: [movement, ...data.movements]
   } };
 }

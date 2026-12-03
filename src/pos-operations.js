@@ -1,5 +1,6 @@
 import { cartKeyFor, cartLines, methods, orderPayments, subtotal } from './store.js';
 import { applyStockUses, lastStockUses, stockPlan } from './recipe-stock.js';
+import { productStockMode } from './inventory-cost.js';
 
 export function cashBalance(data) {
   if (!data.shift) return { expected: 0, withdrawn: 0, payments: new Map(), operations: [] };
@@ -86,5 +87,5 @@ export function registerExchange(data, { orderId, lineIndex, replacementKey, met
 
 export function canRestockExchange(data, item) {
   return lastStockUses(item).some(use => use.kind === 'products')
-    && data.products.some(product => product.id === item.id && product.stockMode !== 'recipe');
+    && data.products.some(product => product.id === item.id && productStockMode(product) === 'unit');
 }

@@ -1,18 +1,21 @@
 import React, { useState } from 'react';
 import { RecipeFields, validRecipe } from './recipe-fields';
 import { saleAvailability } from './recipe-stock.js';
+import { productStockMode } from './inventory-cost.js';
 import { Dialog, href, useShop } from './ui';
 
 export function ProductSupply({ product, close }) {
   const { data, commitData, flushCloud, tell } = useShop();
-  const [mode, setMode] = useState(product.stockMode ?? (product.stock > 0 ? 'unit' : 'recipe'));
+  const [mode, setMode] = useState(() => productStockMode(product));
   const [recipe, setRecipe] = useState(product.recipe ?? []);
   const [sizeRecipes, setSizeRecipes] = useState({});
+  const [targetSizeId, setTargetSizeId] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const sizes = product.sizes?.map(size => ({ ...size, recipe: sizeRecipes[size.id] ?? size.recipe }));
   const draft = { ...product, stockMode: mode, recipe, sizes };
   const availability = saleAvailability(data, draft);
+  const targetSize = sizes?.find(size => size.id === targetSizeId);
 
   async function save(event) {
     event.preventDefault();
@@ -41,7 +44,7 @@ export function ProductSupply({ product, close }) {
   return <Dialog title={`Disponibilidade de ${product.name}`} close={() => { if (!saving) close(); }}>
     <form className="product-supply" onSubmit={save}>
       <div className="notice product-supply-status" aria-live="polite">
-        <b>{availability.stock ? `${availability.stock} porções disponíveis` : availability.label}</b>
+        <b>{Number.isFinite(availability.stock) && availability.stock > 0 ? `${availability.stock} porções disponíveis` : availability.label}</b>
         {availability.detail && <small>{availability.detail}</small>}
         {availability.shortages?.map(({ name, items }, index) => <div key={index}>
           {name && <b>{name}</b>}
@@ -55,14 +58,17 @@ export function ProductSupply({ product, close }) {
         <option value="unit">Item pronto por unidade</option>
       </select></label>
       {mode === 'recipe' ? <>
-        <RecipeFields legend="O que vai em uma porção?" recipe={recipe} ingredients={data.ingredients}
-          onChange={setRecipe} hint="Esta receita vale para todos os tamanhos, a menos que você defina uma diferente abaixo." />
-        {!!sizes?.length && <details className="product-supply-sizes" open={sizes.some(size => size.recipe?.length) || undefined}>
-          <summary>Quantidades diferentes por tamanho</summary>
-          {sizes.map(size => <RecipeFields key={size.id} legend={size.name} recipe={size.recipe} ingredients={data.ingredients}
-            onChange={value => setSizeRecipes(current => ({ ...current, [size.id]: value }))}
-            hint="Preencha apenas se este tamanho tiver uma receita diferente." />)}
-        </details>}
+        {!!sizes?.length && <label>Aplicar baixa automática em
+          <select value={targetSizeId} onChange={event => setTargetSizeId(event.target.value)}>
+            <option value="">Todos os tamanhos (padrão)</option>
+            {sizes.map(size => <option key={size.id} value={size.id}>{size.name}{size.recipe?.length ? ' · configurado' : ''}</option>)}
+          </select>
+        </label>}
+        {targetSize ? <RecipeFields legend={`Insumos por venda de ${targetSize.name}`} recipe={targetSize.recipe} ingredients={data.ingredients}
+          onChange={value => setSizeRecipes(current => ({ ...current, [targetSize.id]: value }))}
+          hint="Os insumos desta lista substituem a configuração padrão para este tamanho." />
+          : <RecipeFields legend="Insumos por venda" recipe={recipe} ingredients={data.ingredients} onChange={setRecipe}
+            hint="Vincule apenas os itens que devem ser baixados automaticamente. Com a lista vazia, você pode registrar as baixas no estoque." />}
       </> : <small>Registre as entradas deste produto em Estoque → Itens prontos.</small>}
       {error && <p role="alert" className="error">{error}</p>}
       <div className="row actions">

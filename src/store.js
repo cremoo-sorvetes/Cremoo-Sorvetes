@@ -92,7 +92,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
     ...(payments && { payments: payments.map(({ method, amount }) => ({ method, amount })) }),
     items: items.map(({ id, key, name, qty, price, sizeId, addonIds, choices }, index) => {
       const stockUses = plan[index].uses;
-      const cost = stockCost(stockUses);
+      const cost = stockCost(items[index], stockUses);
       return { id, key, name, qty, price, sizeId, addonIds, choices, stockUses, ...(hasCost(cost) && { unitCost: cost }) };
     })
   };

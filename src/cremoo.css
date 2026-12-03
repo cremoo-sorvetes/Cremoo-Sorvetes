@@ -341,9 +341,6 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 .pos-product-status { color: var(--brand-deep); font-size: .82rem; margin-top: 3px; }
 .product-supply-status small { margin-top: 3px; }
 .product-supply-status ul { margin: 3px 0 6px; padding-left: 19px; }
-.product-supply-sizes { min-width: 0; }
-.product-supply-sizes summary { cursor: pointer; color: var(--brand-deep); font-weight: 800; padding-block: 8px; }
-.product-supply-sizes .recipe-fields { margin-top: 6px; }
 .menu-product-actions { gap: 5px; }
 .menu-product-actions .button { padding-inline: 9px; }
 .pos-basket { border-radius: 12px; background: #fff; padding: 17px; }

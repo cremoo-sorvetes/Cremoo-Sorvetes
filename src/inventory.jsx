@@ -3,7 +3,7 @@ import { GatewaySettings } from './cash-gateway';
 import { MagnifyingGlass, PencilSimple, Plus } from '@phosphor-icons/react';
 import { categories, date, exportCsv, money, searchText } from './store';
 import { parseCash } from './cash-closing.js';
-import { hasCost, registerStockEntry } from './inventory-cost.js';
+import { hasCost, productStockMode, registerStockEntry } from './inventory-cost.js';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 import { IngredientInventory } from './ingredient-inventory';
 
@@ -21,7 +21,7 @@ export function Inventory({ alerts = false }) {
 
 function UnitInventory({ alerts }) {
   const { data, setData, commitData, tell } = useShop();
-  const stockedProducts = data.products.filter(product => product.stockMode !== 'recipe');
+  const stockedProducts = data.products.filter(product => productStockMode(product) === 'unit');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState(alerts ? 'low' : '');

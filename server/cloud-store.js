@@ -4,6 +4,7 @@ import { findProfileAvatar } from '../src/profile-avatars.js';
 import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-address.js';
 import { failure } from './cash-gateway.js';
 import { availableAddonStock, availableStock, ingredientUnits } from '../src/recipe-stock.js';
+import { packageUnits, productStockMode } from '../src/inventory-cost.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 
@@ -78,10 +79,14 @@ export function customerShop(state, user, code) {
   return {
     ingredients: null,
     products: state.products.filter(item => item.active).map(({ unitCost, minimum, recipe, sizes, ...item }) => {
-      const product = { ...item, recipe, sizes };
+      const product = { ...item, unitCost, recipe, sizes };
+      const stock = availableStock(state, product);
       return {
-        ...item, stock: availableStock(state, product),
-        ...(sizes && { sizes: sizes.map(({ recipe, ...size }) => ({ ...size, stock: availableStock(state, product, [], { ...size, recipe }) })) })
+        ...item, stockMode: productStockMode(product), stock: stock === Infinity ? null : stock,
+        ...(sizes && { sizes: sizes.map(({ recipe, ...size }) => {
+          const stock = availableStock(state, product, [], { ...size, recipe });
+          return { ...size, stock: stock === Infinity ? null : stock };
+        }) })
       };
     }),
     addons: state.addons.filter(item => item.active).map(({ recipe, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
@@ -97,7 +102,8 @@ export function updateAdminState(current, patch) {
   if (Object.hasOwn(fields, 'ingredients')) {
     const rows = fields.ingredients;
     if (!Array.isArray(rows) || rows.some(item => !item?.id || !item.name || !ingredientUnits.includes(item.unit)
-      || !Number.isSafeInteger(item.stock) || item.stock < 0 || !Number.isSafeInteger(item.minimum) || item.minimum < 0)
+      || !Number.isSafeInteger(item.stock) || item.stock < 0 || !Number.isSafeInteger(item.minimum) || item.minimum < 0
+      || (item.unitsPerPack != null && !packageUnits(item, 'pack')) || (item.packsPerBox != null && !packageUnits(item, 'box')))
       || new Set(rows.map(item => item.id)).size !== rows.length) {
       throw failure(400, 'Confira as unidades e os saldos dos insumos.');
     }

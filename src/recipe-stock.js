@@ -1,4 +1,4 @@
-import { hasCost, receiveUnits } from './inventory-cost.js';
+import { hasCost, productStockMode, receiveUnits } from './inventory-cost.js';
 
 export const ingredientUnits = ['ml', 'g', 'un.'];
 
@@ -8,8 +8,7 @@ export function productRecipe(product, size) {
 
 function usesForItem(data, product, size, addons) {
   const recipe = productRecipe(product, size);
-  const assembled = product.stockMode === 'recipe';
-  if (assembled && !recipe.length) return null;
+  const assembled = productStockMode(product) === 'recipe';
   const uses = assembled ? [] : [{ kind: 'products', id: product.id, qty: 1, unitCost: product.unitCost }];
   for (const { ingredientId, qty } of [...(assembled ? recipe : []), ...addons.flatMap(addon => addon.recipe ?? [])]) {
     const ingredient = data.ingredients?.find(item => item.id === ingredientId);
@@ -51,8 +50,10 @@ export function lastStockUses(item) {
   return item.stockUses ?? [{ kind: 'products', id: item.id, qty: 1, unitCost: item.unitCost }];
 }
 
-export function stockCost(uses) {
-  return uses?.every(use => hasCost(use.unitCost)) ? uses.reduce((sum, use) => sum + use.qty * use.unitCost, 0) : undefined;
+export function stockCost(line, uses) {
+  const size = line.sizes?.find(item => item.id === line.sizeId);
+  const tracksBase = productStockMode(line) === 'unit' || productRecipe(line, size).length > 0;
+  if (tracksBase && uses.every(use => hasCost(use.unitCost))) return uses.reduce((sum, use) => sum + use.qty * use.unitCost, 0);
 }
 
 export function applyStockUses(data, entries, direction, note, created) {
@@ -63,9 +64,11 @@ export function applyStockUses(data, entries, direction, note, created) {
     const item = list.find(item => item.id === use.id);
     if (!item) continue;
     const qty = direction * use.qty;
-    const updated = list.map(entry => entry === item
-      ? direction > 0 ? receiveUnits(entry, qty, use.unitCost) : { ...entry, stock: entry.stock + qty }
-      : entry);
+    const updated = list.map(entry => {
+      if (entry !== item) return entry;
+      const stocked = use.kind === 'products' && !entry.stockMode ? { ...entry, stockMode: 'unit' } : entry;
+      return direction > 0 ? receiveUnits(stocked, qty, use.unitCost) : { ...stocked, stock: stocked.stock + qty };
+    });
     if (use.kind === 'products') products = updated;
     else ingredients = updated;
     movements.push({
@@ -77,7 +80,7 @@ export function applyStockUses(data, entries, direction, note, created) {
 }
 
 function availableFromUses(data, uses, reserved) {
-  if (!uses?.length) return 0;
+  if (!uses) return 0;
   return Math.max(0, Math.min(...Array.from(totalUses([{ uses, qty: 1 }]), ([key, use]) => {
     const stock = data[use.kind].find(item => item.id === use.id)?.stock ?? 0;
     return Math.floor((stock - (reserved.get(key)?.qty ?? 0)) / use.qty);
@@ -87,9 +90,9 @@ function availableFromUses(data, uses, reserved) {
 function publicAvailability(data, product, held, size, addons) {
   const count = predicate => held.reduce((sum, line) => sum + (predicate(line) ? line.qty : 0), 0);
   const sameProduct = line => line.id === product.id;
-  const base = product.stockMode === 'recipe' && size
-    ? (size.stock ?? 0) - count(line => sameProduct(line) && line.sizeId === size.id)
-    : (product.stock ?? 0) - count(sameProduct);
+  const stock = product.stockMode === 'recipe' && size ? size.stock : product.stock;
+  const base = stock === null ? Infinity : (stock ?? 0) - count(line =>
+    sameProduct(line) && (product.stockMode !== 'recipe' || !size || line.sizeId === size.id));
   return Math.max(0, Math.min(base, ...addons.map(addon =>
     Number.isFinite(addon.stock) ? addon.stock - count(line => line.addonIds?.includes(addon.id)) : Infinity)));
 }
@@ -116,15 +119,10 @@ export function availableAddonStock(data, addon) {
 export function saleAvailability(data, product) {
   if (!product.active) return { stock: 0, label: 'Oculto', detail: 'Ative a opção de exibir o produto no cadastro.' };
   const stock = availableStock(data, product);
-  if (stock) return { stock, label: 'À venda' };
-  if (product.stockMode !== 'recipe') {
-    return product.stockMode === 'unit'
-      ? { stock, label: 'Sem unidades', detail: 'Registre uma entrada em Estoque → Itens prontos.' }
-      : { stock, label: 'Defina como vende', detail: 'Escolha se o produto é montado na hora ou vendido como item pronto.' };
-  }
+  if (stock) return { stock, label: 'À venda', ...(stock === Infinity && { detail: 'Os tamanhos sem insumo vinculado ficam disponíveis para venda com baixa manual.' }) };
+  if (productStockMode(product) === 'unit') return { stock, label: 'Sem unidades', detail: 'Registre uma entrada em Estoque → Itens prontos.' };
   const options = product.sizes?.length ? product.sizes : [null];
   const recipes = options.map(size => ({ size, rows: productRecipe(product, size) })).filter(({ rows }) => rows.length);
-  if (!recipes.length) return { stock, label: 'Receita pendente', detail: 'Vincule os insumos utilizados em uma porção.' };
   const shortages = recipes.map(({ size, rows }) => ({
     name: size?.name,
     items: rows.flatMap(row => {

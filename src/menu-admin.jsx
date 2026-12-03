@@ -8,7 +8,7 @@ import { saleAvailability } from './recipe-stock.js';
 import { categories, money, posCollections, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 
-function ProductEditor({ product, close, onCreated }) {
+function ProductEditor({ product, close }) {
   const { data, commitData, flushCloud, tell } = useShop();
   const [photo, setPhoto] = useState(product.photo ?? '');
   const [sizes, setSizes] = useState(() => cupSizeOptions(product.sizes ?? []));
@@ -46,8 +46,7 @@ function ProductEditor({ product, close, onCreated }) {
           : [...current.products, { ...details, id: newId, stock: 0, minimum: 0, stockMode: 'recipe' }]
       }), { optimistic: false });
       if (!queued || !await flushCloud()) return setError('Não foi possível confirmar a gravação. Tente novamente.');
-      if (newId) onCreated(newId);
-      else close();
+      close();
       tell(product.id ? 'Produto atualizado.' : 'Produto cadastrado.');
     } finally { setSaving(false); }
   }
@@ -87,7 +86,7 @@ function ProductEditor({ product, close, onCreated }) {
     <label className="check"><input type="checkbox" name="active" defaultChecked={product.active ?? true} /> Exibir no cardápio e PDV</label>
     <label className="check"><input type="checkbox" name="featured" defaultChecked={product.featured} /> Marcar como destaque</label>
     {error && <p role="alert" className="error">{error}</p>}
-    <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : product.id ? 'Salvar produto' : 'Salvar e configurar venda'}</button>
+    <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar produto'}</button>
   </form></Dialog>;
 }
 
@@ -210,8 +209,7 @@ export function MenuAdmin() {
       </tr>;
       })}</tbody>
     </table></div> : <Empty>Nenhum produto encontrado com esses filtros.</Empty>}
-    {editing && <ProductEditor product={editing} close={() => setEditing(null)}
-      onCreated={id => { setEditing(null); setSupplyId(id); }} />}
+    {editing && <ProductEditor product={editing} close={() => setEditing(null)} />}
     {supply && <ProductSupply product={supply} close={() => setSupplyId(null)} />}
   </>;
 }
