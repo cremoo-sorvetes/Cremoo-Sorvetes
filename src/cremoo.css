@@ -369,7 +369,7 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 .option-group legend { padding: 0 4px; font-weight: 900; }
 .option-group legend small { display: inline; margin-left: 4px; font-weight: 700; }
 .option-group > small, .option-group > p { margin: 0; }
-.option-group > .button, .size-editor > .button { justify-self: start; }
+.option-group > .button { justify-self: start; }
 .option-row, .photo-field { display: flex; align-items: center; gap: 9px; }
 .option-row { min-height: 46px; padding: 7px; border: 1px solid var(--border); border-radius: 9px; cursor: pointer; }
 .option-row:has(input:checked) { border-color: var(--brand); background: var(--pink); }
@@ -380,7 +380,9 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 .photo-field > label { flex: 1 1 160px; min-width: 0; }
 .photo-field > small { flex-basis: 100%; }
 .photo-field .placeholder svg { width: 24px; }
-.size-editor { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: #faefe4; }
+.cup-size-editor { display: grid; gap: 6px; }
+.cup-size-editor .option-row > small { margin-inline-start: auto; font-weight: 600; }
+.cup-size-fields { display: grid; gap: 12px; padding: 12px; border-radius: 9px; background: #faefe4; }
 .product-selection > .product-photo { width: 108px; height: 86px; border-radius: 10px; }
 .item-choices { font-weight: 700; }
 .admin-menu .section-heading { align-items: center; margin-bottom: 14px; }
@@ -421,7 +423,7 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 .menu-cell-label, .menu-no-options { display: none; }
 .catalog-option-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
 .catalog-option-list li { display: flex; align-items: center; gap: 6px; font-size: .9rem; line-height: 1.3; }
-.catalog-option-list li .product-photo { width: 25px; height: 25px; flex: 0 0 25px; border-radius: 4px; }
+.catalog-option-list li :is(.product-photo, .cup-size-icon) { width: 25px; height: 25px; flex: 0 0 25px; border-radius: 4px; }
 .catalog-option-price { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 930px) {

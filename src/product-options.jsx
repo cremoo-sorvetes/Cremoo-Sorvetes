@@ -3,6 +3,8 @@ import { Plus } from '@phosphor-icons/react';
 import { availableAddons, cartKeyFor, money } from './store';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 import { photoTypes, resizePhoto } from './image-upload';
+import { cupVolume } from './cup-sizes.js';
+import { CupSizeIcon } from './cup-size-icon';
 
 export function PhotoField({ label, photo, update }) {
   const revision = useRef(0);
@@ -114,7 +116,7 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
       {step === 'size' ? <fieldset key="size" className="option-group motion-step"><legend>Tamanho do copo <small>Obrigatório</small></legend>
         {sizes.map(item => <label className="option-row" key={item.id}>
           <input type="radio" name="cup-size" value={item.id} checked={item.id === sizeId} onChange={() => { setSizeId(item.id); setError(''); }} />
-          {item.photo && <ProductPhoto photo={item.photo} />}
+          {cupVolume(item) ? <CupSizeIcon volume={cupVolume(item)} /> : item.photo && <ProductPhoto photo={item.photo} />}
           <span>{item.name}</span><b>{money(item.price)}</b>
         </label>)}
       </fieldset> : <fieldset key="extras" className="option-group motion-step"><legend>Acompanhamentos <small>Opcional</small></legend>

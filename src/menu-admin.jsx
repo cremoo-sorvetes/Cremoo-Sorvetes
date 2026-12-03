@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { MagnifyingGlass, PencilSimple, Plus } from '@phosphor-icons/react';
 import { PhotoField } from './product-options';
+import { cupSizeOptions, cupVolume } from './cup-sizes.js';
+import { CupSizeIcon } from './cup-size-icon';
 import { categories, money, posCollections, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 
 function ProductEditor({ product, close }) {
   const { data, setData, tell } = useShop();
   const [photo, setPhoto] = useState(product.photo ?? '');
-  const [sizes, setSizes] = useState(product.sizes ?? []);
+  const [sizes, setSizes] = useState(() => cupSizeOptions(product.sizes ?? []));
   const [error, setError] = useState('');
   const updateSize = (id, fields) => setSizes(current => current.map(size => size.id === id ? { ...size, ...fields } : size));
 
@@ -18,9 +20,9 @@ function ProductEditor({ product, close }) {
     const sku = fields.get('sku').trim().toUpperCase();
     if (!name || !sku) return setError('Preencha o nome e o SKU.');
     if (data.products.some(item => item.sku === sku && item.id !== product.id)) return setError('Já existe um produto com este SKU.');
-    const cleanSizes = sizes.map(size => ({ ...size, name: size.name.trim(), price: Math.round(Number(fields.get(`size-price-${size.id}`)) * 100) }));
-    if (cleanSizes.some(size => !size.name)) return setError('Dê um nome a cada tamanho.');
-    if (new Set(cleanSizes.map(size => searchText(size.name))).size !== cleanSizes.length) return setError('Use nomes diferentes para os tamanhos.');
+    const cleanSizes = sizes.filter(size => size.selected).map(({ selected, priceInput, ...size }) => ({
+      ...size, price: priceInput === undefined ? size.price : Math.round(Number(priceInput) * 100)
+    }));
 
     const details = {
       name, sku, photo, category: fields.get('category'), description: fields.get('description').trim(),
@@ -48,16 +50,23 @@ function ProductEditor({ product, close }) {
     <label>Descrição<textarea name="description" defaultValue={product.description} /></label>
     <PhotoField label="Foto do produto" photo={photo} update={setPhoto} />
     <fieldset className="option-group"><legend>Tamanhos dos copos</legend>
-      <small>Ao cadastrar tamanhos, a escolha passa a ser obrigatória. Informe o preço final de cada copo.</small>
-      {sizes.map((size, index) => <div className="size-editor" key={size.id}>
-        <div className="form-grid">
-          <label>Nome do tamanho {index + 1}<input required placeholder="Ex.: 300 ml" value={size.name} onChange={event => updateSize(size.id, { name: event.target.value })} /></label>
-          <label>Preço do tamanho {index + 1} em reais<input name={`size-price-${size.id}`} type="number" min="0" step="0.01" defaultValue={size.price / 100} required /></label>
-        </div>
-        <PhotoField label={`Foto do tamanho ${index + 1}`} photo={size.photo} update={value => updateSize(size.id, { photo: value })} />
-        <button className="button outline" type="button" onClick={() => setSizes(current => current.filter(item => item.id !== size.id))}>Remover tamanho {index + 1}</button>
+      <small>Marque os tamanhos oferecidos e informe o preço final de cada um. A escolha do tamanho é obrigatória na venda.</small>
+      {sizes.map(size => <div className="cup-size-editor" key={size.id}>
+        <label className="option-row">
+          <input type="checkbox" checked={size.selected} onChange={event => updateSize(size.id, { selected: event.currentTarget.checked })} />
+          <CupSizeIcon volume={cupVolume(size)} />
+          <span>{size.name}</span>
+          {!size.volumeMl && <small>Tamanho anterior</small>}
+        </label>
+        {size.selected && <div className="cup-size-fields">
+          <label>Preço de {size.name} em reais
+            <input name={`size-price-${size.id}`} type="number" min="0" step="0.01" required
+              value={size.priceInput ?? (size.price == null ? '' : size.price / 100)}
+              onChange={event => updateSize(size.id, { priceInput: event.currentTarget.value })} />
+          </label>
+          <PhotoField label={`Foto de ${size.name} (opcional)`} photo={size.photo} update={value => updateSize(size.id, { photo: value })} />
+        </div>}
       </div>)}
-      <button type="button" className="button outline" onClick={() => setSizes(current => [...current, { id: crypto.randomUUID(), name: '', price: 0, photo: '' }])}>Adicionar tamanho</button>
     </fieldset>
     <fieldset className="option-group"><legend>Acompanhamentos oferecidos</legend>
       {!data.addons.length && <small>Cadastre opções no submenu Acompanhamentos para vinculá-las a este produto.</small>}
@@ -73,7 +82,7 @@ function ProductEditor({ product, close }) {
 function ProductOptionList({ items, empty, extra = false }) {
   if (!items.length) return <span className="muted">{empty}</span>;
   return <ul className="catalog-option-list">{items.map(item => <li key={item.id}>
-    {item.photo && <ProductPhoto photo={item.photo} />}
+    {!extra && cupVolume(item) ? <CupSizeIcon volume={cupVolume(item)} /> : item.photo && <ProductPhoto photo={item.photo} />}
     <span><b>{item.name}</b>{item.active === false && <small>Desativado</small>}</span>
     <span className="catalog-option-price">{extra ? '+ ' : ''}{money(item.price)}</span>
   </li>)}</ul>;
