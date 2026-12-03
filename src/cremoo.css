@@ -51,6 +51,10 @@
 .delivery-location .button { min-height: 42px; background: var(--surface); border-color: #c98e99; color: var(--brand-deep); text-align: left; }
 .delivery-location .button:hover { border-color: var(--brand-deep); }
 .delivery-location p { flex-basis: 100%; margin: 0; font-size: .9rem; }
+.delivery-location-status { flex-basis: 100%; }
+.delivery-location-status:empty { display: none; }
+.delivery-location-status p + p { margin-top: 4px; }
+.delivery-location-status a { text-decoration: underline; }
 .delivery-location p svg { vertical-align: text-bottom; margin-right: 4px; }
 .delivery-location-dialog { background: var(--cream); }
 .delivery-location-dialog h2 { color: var(--brand-deep); }
