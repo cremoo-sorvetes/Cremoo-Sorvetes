@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { IceCream, Minus, Plus, X } from '@phosphor-icons/react';
 import { cartLines, initialData, money, quantity, registerOrder, reservedQuantity, subtotal } from './store';
-import { cloudRequest, supabase } from './cloud-client';
+import { cloudRequest, signOutFromDevice, supabase } from './cloud-client';
 import { deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
 
 const Context = createContext(null);
@@ -26,9 +26,11 @@ export function ShopProvider({ children, staff }) {
   const inFlight = useRef(0);
   const queue = useRef(Promise.resolve(true));
   const epoch = useRef(0);
+  const activeUser = useRef(null);
   const admin = session?.user?.app_metadata?.cremoo_role === 'admin';
   const staffView = Boolean(staff && admin);
-  const viewKey = (session?.user.id ?? '') + (staffView ? ':staff' : ':customer');
+  const userId = session?.user.id ?? null;
+  const viewKey = (userId ?? '') + (staffView ? ':staff' : ':customer');
 
   const apply = useCallback(next => {
     current.current = next;
@@ -36,27 +38,49 @@ export function ShopProvider({ children, staff }) {
   }, []);
 
   const reload = useCallback(async () => {
-    if (!supabase || inFlight.current) return;
+    if (!supabase || inFlight.current || activeUser.current !== userId) return;
     const before = epoch.current;
     try {
       const next = await cloudRequest('/api/shop' + (staffView ? '?view=staff' : ''));
       if (before !== epoch.current || inFlight.current) return;
       revision.current = next.revision ?? 0;
       apply({ ...initialData, ...next.data, cart: current.current.cart, posCart: current.current.posCart,
-        posCustomerId: current.current.posCustomerId, deliveryAddress: current.current.deliveryAddress, session: session?.user.id ?? null });
+        posCustomerId: current.current.posCustomerId, deliveryAddress: current.current.deliveryAddress, session: userId });
       setLoaded(viewKey);
       setError('');
     } catch (failure) { if (before === epoch.current) setError(failure.message); }
-  }, [apply, session?.user.id, staffView, viewKey]);
+  }, [apply, staffView, userId, viewKey]);
 
   useEffect(() => {
     if (!supabase) return;
+    const timeout = window.setTimeout(() => {
+      setError('O login demorou para responder. Tente novamente.');
+      setStarting(false);
+    }, 12000);
     const { data: auth } = supabase.auth.onAuthStateChange((_event, session) => {
+      window.clearTimeout(timeout);
+      const userId = session?.user.id ?? null;
+      if (userId !== activeUser.current) {
+        const previousUser = activeUser.current;
+        activeUser.current = userId;
+        epoch.current++;
+        setLoaded(null);
+        setError('');
+        apply({
+          ...initialData,
+          cart: current.current.cart,
+          deliveryAddress: previousUser ? null : current.current.deliveryAddress,
+          session: userId
+        });
+      }
       setSession(session);
       setStarting(false);
     });
-    return () => auth.subscription.unsubscribe();
-  }, []);
+    return () => {
+      window.clearTimeout(timeout);
+      auth.subscription.unsubscribe();
+    };
+  }, [apply]);
 
   useEffect(() => {
     if (starting) return;
@@ -164,9 +188,14 @@ export function ShopProvider({ children, staff }) {
     if (session) await updateProfile({ address: deliveryAddressText(deliveryAddress), deliveryAddress });
     else setData(previous => ({ ...previous, deliveryAddress }));
   }
+  async function signOut() {
+    await signOutFromDevice();
+    commitData(previous => ({ ...previous, deliveryAddress: null, cart: {} }));
+  }
 
   return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, deliveryAddress, saveAddress, cartFeedback,
-    admin, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey), error, reload, flushCloud, updateProfile }}>
+    admin, signedIn: Boolean(session), starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
+    error, reload, flushCloud, updateProfile, signOut }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>
   </Context.Provider>;

@@ -9,7 +9,7 @@ import { DeliveryChime } from './delivery-chime';
 import { DeliveryPaymentSync } from './delivery-payment.jsx';
 import { Addons } from './product-options';
 import { MenuAdmin } from './menu-admin';
-import { ShopProvider, href, useShop } from './ui';
+import { ShopProvider, go, href, useShop } from './ui';
 import { LoadingScreen } from './loading-screen';
 import './app.css';
 import './cremoo.css';
@@ -48,10 +48,11 @@ function App() {
 }
 
 function ShopScreen({ page, isAdmin }) {
-  const { data, admin: authorized, starting, error } = useShop();
+  const { data, admin: authorized, signedIn, starting, error, reload, signOut, tell } = useShop();
   const [opening, setOpening] = useState(true);
   const [deliveryOpened, setDeliveryOpened] = useState(false);
   const isDelivery = Object.hasOwn(customer, page);
+  const accountPage = ['login', 'signup'].includes(page) || (isAdmin && !authorized);
   const finishOpening = useCallback(() => setOpening(false), []);
   const finishDelivery = useCallback(() => {
     setDeliveryOpened(true);
@@ -65,7 +66,7 @@ function ShopScreen({ page, isAdmin }) {
   if (isDelivery && !deliveryOpened) {
     return <LoadingScreen key="delivery-opening" settings={data.settings} interactive onComplete={finishDelivery} />;
   }
-  if (starting || opening) {
+  if ((starting && !accountPage) || (opening && !isDelivery)) {
     return <LoadingScreen key="loading" settings={data.settings} staticOnly={isDelivery} onComplete={finishOpening} />;
   }
   const Shell = isAdmin && authorized ? AdminShell : CustomerShell;
@@ -76,8 +77,21 @@ function ShopScreen({ page, isAdmin }) {
     <DeliveryPaymentSync />
     {isAdmin && authorized && <DeliveryChime />}
     <Shell page={page} key={page}>
-      {error ? <section className="panel narrow"><h1>Loja temporariamente indisponível</h1><p>{error}</p></section>
-          : isAdmin && !authorized ? <Account staff /> : content}
+      {isAdmin && !authorized ? <Account staff /> : accountPage || !error ? content
+        : <section className="panel narrow">
+          <h1>Não foi possível carregar a loja</h1>
+          <p role="alert">{error}</p>
+          <div className="row actions">
+            <button className="button primary" type="button" onClick={reload}>Tentar novamente</button>
+            {!isAdmin && <a className="button outline" href={href('login')}>Entrar na conta</a>}
+            {signedIn && <button className="button outline" type="button" onClick={async () => {
+              try {
+                await signOut();
+                if (!isAdmin) go('login');
+              } catch (failure) { tell(failure.message); }
+            }}>Sair deste dispositivo</button>}
+          </div>
+        </section>}
     </Shell>
   </>;
 }

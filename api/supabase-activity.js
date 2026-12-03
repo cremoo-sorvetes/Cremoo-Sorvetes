@@ -1,0 +1,18 @@
+import { timingSafeEqual } from 'node:crypto';
+import { failure } from '../server/cash-gateway.js';
+import { cloudDatabase, jsonHandler } from '../server/cloud-store.js';
+
+export default jsonHandler(async req => {
+  if (req.method !== 'GET') throw failure(405, 'Método não permitido.');
+  if (!process.env.CRON_SECRET) throw failure(503, 'Agendamento ainda não configurado.');
+  const expected = Buffer.from('Bearer ' + process.env.CRON_SECRET);
+  const received = Buffer.from(req.headers.authorization ?? '');
+  if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+    throw failure(401, 'Agendamento não autorizado.');
+  }
+
+  const { error } = await cloudDatabase().from('cremoo_shop').select('id').eq('id', 1)
+    .abortSignal(AbortSignal.timeout(10000)).single();
+  if (error) throw failure(503, 'Supabase indisponível.');
+  return { ok: true };
+});

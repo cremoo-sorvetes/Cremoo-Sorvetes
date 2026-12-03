@@ -16,7 +16,10 @@ export async function identity(db, req, required = true) {
   if (!token && !required) return null;
   if (!token) throw failure(401, 'Entre na sua conta para continuar.');
   const { data, error } = await db.auth.getUser(token);
-  if (error || !data.user) throw failure(401, 'Sua sessão expirou. Entre novamente.');
+  if (error && ![400, 401, 403, 404, 422].includes(error.status)) {
+    throw failure(503, 'O serviço de login está temporariamente indisponível.');
+  }
+  if (error || !data?.user) throw failure(401, 'Sua sessão expirou. Entre novamente.');
   return data.user;
 }
 

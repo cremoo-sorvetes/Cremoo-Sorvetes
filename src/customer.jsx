@@ -313,7 +313,9 @@ function AccountForm({ signup, onSuccess, defaults = {} }) {
         if (!response.data.session) return tell('Confira seu e-mail para confirmar a conta e entrar.');
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) return setError('Confira o e-mail, a senha e a confirmação da conta.');
+        if (error) return setError(error.name === 'AuthRetryableFetchError' || error.status >= 500
+          ? 'O serviço de login está indisponível. Tente novamente em instantes.'
+          : 'Confira o e-mail, a senha e a confirmação da conta.');
       }
       onSuccess();
       tell(signup ? 'Conta criada.' : 'Você entrou na sua conta.');
@@ -348,7 +350,7 @@ export function Account({ signup, staff }) {
 }
 
 export function Profile() {
-  const { setData, tell, customer, deliveryAddress, updateProfile } = useShop();
+  const { signOut, tell, customer, deliveryAddress, updateProfile } = useShop();
   const [avatarVersion, setAvatarVersion] = useState(0);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [editedAddress, setEditedAddress] = useState(null);
@@ -397,8 +399,8 @@ export function Profile() {
       <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar perfil'}</button>
     </form>
     <button className="button outline" onClick={async () => {
-      if ((await supabase.auth.signOut()).error) return tell('Não foi possível sair da conta.');
-      setData(current => ({ ...current, session: null, deliveryAddress: null, cart: {} }));
+      try { await signOut(); }
+      catch (failure) { return tell(failure.message); }
       go('delivery');
     }}>Sair da conta</button>
     {avatarPickerOpen && <AvatarPicker customer={customer} close={() => setAvatarPickerOpen(false)}

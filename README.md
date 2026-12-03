@@ -29,8 +29,13 @@ Importe `cremoo-sorvetes/Cremoo-Sorvetes` com a branch `main` e a raiz padrão. 
 | `SUPABASE_SERVICE_ROLE_KEY` | Chave de servidor `secret` ou `service_role` |
 | `CREMOO_DELIVERY_RETURN_URL` | URL HTTPS do delivery. Se omitida, usa o domínio de produção exposto pela Vercel |
 | `CREMOO_ASAAS_WEBHOOK_TOKEN` | Token dedicado, compartilhado entre o webhook do Asaas e o servidor |
+| `CRON_SECRET` | Segredo aleatório exclusivo do agendamento diário, com pelo menos 32 caracteres |
 
 As variáveis com prefixo `VITE_` são públicas. Mantenha as demais somente nas configurações da Vercel.
+
+## Atividade diária no Supabase
+
+O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação de produção. Ele usa `CRON_SECRET`, configurado no ambiente **Production** da Vercel. O agendamento reduz o risco de pausa no plano Free. A garantia contra pausa por inatividade depende de um [plano pago do Supabase](https://supabase.com/docs/guides/platform/free-project-pausing). Se o projeto estiver pausado, retome-o pelo painel do Supabase.
 
 ## Pagamentos e dados
 
