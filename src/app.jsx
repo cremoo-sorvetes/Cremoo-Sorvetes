@@ -49,19 +49,15 @@ function App() {
 
 function ShopScreen({ page, isAdmin }) {
   const { data, admin: authorized, starting, error } = useShop();
-  const [animateLoading] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [opening, setOpening] = useState(() => starting && animateLoading);
+  const [opening, setOpening] = useState(starting);
   const finishOpening = useCallback(() => setOpening(false), []);
 
   useEffect(() => {
-    if (!opening) return;
-    if (error) return finishOpening();
-    const timeout = window.setTimeout(finishOpening, 5000);
-    return () => window.clearTimeout(timeout);
-  }, [opening, error, finishOpening]);
+    if (starting) setOpening(true);
+  }, [starting]);
 
-  if (starting || (opening && !error)) {
-    return <LoadingScreen settings={data.settings} animate={animateLoading} onComplete={finishOpening} />;
+  if (starting || opening) {
+    return <LoadingScreen settings={data.settings} onComplete={finishOpening} />;
   }
   const Shell = isAdmin && authorized ? AdminShell : CustomerShell;
   const content = isAdmin ? admin[page] : Object.hasOwn(customer, page) ? customer[page] : (

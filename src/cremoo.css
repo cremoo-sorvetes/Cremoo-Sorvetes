@@ -34,8 +34,7 @@
   opacity: 0; pointer-events: none;
 }
 .shop-loading-video[data-visible] { opacity: 1; }
-.shop-loading-feedback { display: grid; justify-items: center; align-content: start; gap: 8px; min-height: 78px; }
-.shop-loading-feedback p { margin: 0; color: var(--muted); font-weight: 800; }
+.shop-loading-feedback { margin: 0; color: var(--muted); font-weight: 800; }
 
 /* Customer storefront */
 .customer-shell { background: radial-gradient(ellipse at 50% 8%, #fff8e7 0%, #f8efdb 80%); }
