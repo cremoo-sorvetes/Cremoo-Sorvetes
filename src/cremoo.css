@@ -583,7 +583,7 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 }
 
 @media (any-pointer: fine) and (forced-colors: none) {
-  :root { --cremoo-cursor: url('/art/cursor-sorvete.png') 1 1; }
+  :root { --cremoo-cursor: url('/art/cursor-sorvete.png?v=2') 1 1; }
   body, dialog::backdrop { cursor: var(--cremoo-cursor), auto; }
   a[href], button:enabled, select:enabled, summary,
   input:is([type="checkbox"], [type="radio"], [type="submit"]):enabled,
