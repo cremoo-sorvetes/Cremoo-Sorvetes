@@ -7,7 +7,7 @@ import { PaymentMethodPicker } from './payment-method-picker';
 import { onlineMethods } from './delivery-payment.js';
 import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
 import { supabase } from './cloud-client';
-import { AvatarUpload, CustomerAvatar } from './customer-avatar';
+import { AvatarPicker, AvatarUpload, CustomerAvatar } from './customer-avatar';
 
 const customerLinks = [
   ['delivery', 'Cardápio', House], ['search', 'Buscar', MagnifyingGlass],
@@ -333,6 +333,7 @@ export function Account({ signup, staff }) {
 export function Profile() {
   const { setData, tell, customer, address, updateProfile } = useShop();
   const [avatarVersion, setAvatarVersion] = useState(0);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   if (!customer) return <section className="panel narrow"><h1>Meu perfil</h1><p>Acesse sua conta para consultar seus pedidos e editar seus dados.</p><div className="row"><a className="button primary" href={href('login')}>Entrar</a><a className="button outline" href={href('signup')}>Criar conta</a></div></section>;
   return <section className="panel narrow customer-profile"><h1>Meu perfil</h1>
     <div className="customer-profile-header">
@@ -340,7 +341,13 @@ export function Profile() {
       <div>
         <p className="muted">{customer.email}</p>
         {customer.code && <span className="badge customer-code">Meu ID <strong>{customer.code}</strong></span>}
-        <AvatarUpload customer={customer} onSaved={() => setAvatarVersion(version => version + 1)} />
+        <div className="row actions profile-avatar-actions">
+          <AvatarUpload customer={customer} onSaved={async () => {
+            await updateProfile({ avatar: 'photo' });
+            setAvatarVersion(version => version + 1);
+          }} />
+          <button className="button outline" type="button" onClick={() => setAvatarPickerOpen(true)}>Escolher avatar</button>
+        </div>
       </div>
     </div>
     <form onSubmit={async event => {
@@ -359,5 +366,7 @@ export function Profile() {
       setData(current => ({ ...current, session: null, address: '', cart: {} }));
       go('delivery');
     }}>Sair da conta</button>
+    {avatarPickerOpen && <AvatarPicker customer={customer} close={() => setAvatarPickerOpen(false)}
+      onChoose={avatar => updateProfile({ avatar })} />}
   </section>;
 }

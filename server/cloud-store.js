@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { initialData } from '../src/store.js';
+import { findProfileAvatar } from '../src/profile-avatars.js';
 import { failure } from './cash-gateway.js';
 
 const adminFields = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings'];
@@ -58,7 +59,8 @@ export function customerProfile(user, code) {
   if (!user) return null;
   const fields = user.user_metadata ?? {};
   const field = (key, length) => typeof fields[key] === 'string' ? fields[key].slice(0, length) : '';
-  return { id: user.id, code, email: user.email, name: field('name', 120) || user.email || 'Cliente', phone: field('phone', 30), address: field('address', 300) };
+  const avatar = fields.avatar === 'photo' ? 'photo' : findProfileAvatar(fields.avatar)?.id;
+  return { id: user.id, code, email: user.email, name: field('name', 120) || user.email || 'Cliente', phone: field('phone', 30), address: field('address', 300), avatar };
 }
 
 export function customerShop(state, user, code) {

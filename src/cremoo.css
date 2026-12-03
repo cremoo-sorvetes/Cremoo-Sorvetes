@@ -114,9 +114,16 @@
 .customer-profile-header p { margin: 0 0 5px; overflow-wrap: anywhere; }
 .customer-code { font-variant-numeric: tabular-nums; }
 .customer-code strong { margin-inline-start: 4px; letter-spacing: .08em; }
-.avatar-upload { display: grid; justify-items: start; gap: 4px; margin-top: 8px; }
+.profile-avatar-actions { align-items: start; flex-wrap: wrap; margin-top: 8px; }
+.avatar-upload { display: grid; justify-items: start; gap: 4px; }
 .avatar-upload .button { cursor: pointer; position: relative; }
 .avatar-upload .button:focus-within { outline: 3px solid var(--brand); outline-offset: 2px; }
+.avatar-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.avatar-option { position: relative; display: grid; justify-items: center; gap: 6px; padding: 10px 6px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); font-weight: 800; }
+.avatar-option:is(:hover, [aria-pressed="true"]) { background: var(--pink); border-color: var(--brand); }
+.avatar-option :is(img, .avatar-option-photo) { width: 72px; height: 72px; border-radius: 50%; }
+.avatar-option-photo { display: grid; place-items: center; color: var(--brand-deep); background: var(--cream); }
+.avatar-selected-mark { position: absolute; top: 8px; right: 8px; color: var(--brand-deep); }
 .history-content .order-list { grid-template-columns: 1fr; }
 .history-card, .history-empty { box-shadow: var(--soft-shadow); border: 0; border-radius: 20px; }
 .history-empty { display: grid; justify-items: start; gap: 10px; }
