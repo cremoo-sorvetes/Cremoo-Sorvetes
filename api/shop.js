@@ -1,4 +1,5 @@
 import { cartLines, registerOrder } from '../src/store.js';
+import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-address.js';
 import { failure } from '../server/cash-gateway.js';
 import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop, identity, isStaff, jsonHandler, loadShop, requireStaff, saveShop, updateAdminState } from '../server/cloud-store.js';
 
@@ -38,10 +39,13 @@ export default jsonHandler(async req => {
     return { revision: body.revision + 1 };
   }
   if (body.action !== 'checkout') throw failure(400, 'Operação inválida.');
-  const { cart, method, address, contact, onlineId } = body;
+  const { cart, method, contact, onlineId } = body;
+  const deliveryAddress = normalizeDeliveryAddress(body.deliveryAddress);
+  const address = deliveryAddress ? deliveryAddressText(deliveryAddress) : typeof body.address === 'string' ? body.address.trim() : '';
   const entries = Object.entries(cart ?? {});
   if (typeof onlineId !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(onlineId)
-    || typeof address !== 'string' || !address.trim() || address.length > 300
+    || (Object.hasOwn(body, 'deliveryAddress') && !deliveryAddress)
+    || (!deliveryAddress && (!address || address.length > 300))
     || typeof contact?.name !== 'string' || !contact.name.trim() || contact.name.length > 120
     || typeof contact?.phone !== 'string' || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))
     || !entries.length || entries.length > 40 || entries.some(([key, qty]) => key.length > 2048 || !Number.isSafeInteger(qty) || qty < 1 || qty > 100)) {
@@ -57,7 +61,7 @@ export default jsonHandler(async req => {
     try { items = cartLines(current.products, cart, current.addons); }
     catch { return { error: 'Revise as opções dos itens da sacola.' }; }
     if (items.length !== entries.length) return { error: 'Alguns produtos da sacola saíram do cardápio.' };
-    return registerOrder(current, { channel: 'Delivery', method, items, address, contact, onlineId, customerId: user.id, fee: current.settings.fee });
+    return registerOrder(current, { channel: 'Delivery', method, items, address, deliveryAddress, contact, onlineId, customerId: user.id, fee: current.settings.fee });
   });
   if (result.error) throw failure(409, result.error);
   return { order: customerShop({ orders: [result.order], products: [], addons: [], settings: {} }, user).orders[0] };

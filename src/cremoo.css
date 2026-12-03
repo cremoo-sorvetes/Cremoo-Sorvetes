@@ -31,8 +31,31 @@
   display: grid; gap: 0; flex: 1; min-width: 124px; min-height: 44px; padding: 3px 4px;
   background: none; border: 0; text-align: left; color: inherit;
 }
-.delivery-address span { font-size: .82rem; }
+.delivery-address > span { font-size: .82rem; }
 .delivery-address strong { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: .99rem; line-height: 1.2; overflow-wrap: anywhere; }
+.delivery-address strong span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.delivery-address strong svg { flex: none; }
+.delivery-address-fields {
+  display: grid; gap: 12px; min-inline-size: 0; margin: 4px 0 0;
+  padding: 14px clamp(10px, 2vw, 16px) 16px; border: 1px solid var(--border); border-radius: 15px;
+}
+.delivery-address-fields legend { padding: 0 6px; color: var(--brand-deep); font-weight: 850; }
+.delivery-address-short-row, .delivery-address-city-row { display: grid; gap: 10px; }
+.delivery-address-short-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.delivery-address-city-row { grid-template-columns: minmax(0, 1fr) minmax(74px, 25%); }
+.delivery-address-fields :is(input, select) { min-width: 0; }
+.delivery-location {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 10px; border-radius: 12px; background: var(--pink); color: var(--brand-deep);
+}
+.delivery-location .button { min-height: 42px; background: var(--surface); border-color: #c98e99; color: var(--brand-deep); text-align: left; }
+.delivery-location .button:hover { border-color: var(--brand-deep); }
+.delivery-location p { flex-basis: 100%; margin: 0; font-size: .9rem; }
+.delivery-location p svg { vertical-align: text-bottom; margin-right: 4px; }
+.delivery-location-dialog { background: var(--cream); }
+.delivery-location-dialog h2 { color: var(--brand-deep); }
+.delivery-location-dialog .brand img { width: min(144px, 48vw); }
+.delivery-location-dialog p { margin-block: 14px; }
 .customer-nav a { border-radius: 24px; padding-inline: 11px; font-size: .91rem; }
 .shop-header .bag { border: 1px solid #ffffff50; border-radius: 99px; color: inherit; background: #ffffff19; }
 .shop-header .bag:hover { background: #ffffff35; }

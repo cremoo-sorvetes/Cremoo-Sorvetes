@@ -9,6 +9,7 @@ import { CashWithdrawal, ProductExchange } from './pos-operations.jsx';
 import { CashOperations } from './cash';
 import { PosPayment } from './pos-payment';
 import { ProductProfit } from './product-profit';
+import { normalizeLocation } from './delivery-address.js';
 
 export const adminLinks = [
   ['finance', 'Visão geral', ChartBar], ['pos', 'PDV / Vendas', ShoppingCart],
@@ -123,6 +124,7 @@ export function Orders({ initialChannel = '' }) {
   const [selected, setSelected] = useState(null);
   const orders = data.orders.filter(order => visibleToStore(order) && (!channel || order.channel === channel));
   const order = data.orders.find(item => item.id === selected);
+  const deliveryLocation = normalizeLocation(order?.deliveryAddress?.location);
   const orderCustomer = order?.customerId ? data.customers.find(person => person.id === order.customerId) : null;
   const customerCode = order?.customerCode ?? orderCustomer?.code;
   const exchanges = order ? data.cashOperations.filter(operation => operation.type === 'exchange' && operation.orderId === order.id) : [];
@@ -137,6 +139,9 @@ export function Orders({ initialChannel = '' }) {
       <ul className="plain-list">{order.items.map(item => <li className="row between" key={item.key ?? item.id}><span>{item.qty}× {item.name}<ItemChoices choices={item.choices} /></span><b>{money(item.qty * item.price)}</b></li>)}</ul>
       {order.contact && <p>{order.contact.name} · {order.contact.phone}</p>}
       {order.address && <p>{order.address}</p>}
+      {deliveryLocation && <p><a className="button outline"
+        href={`https://www.google.com/maps/search/?api=1&query=${deliveryLocation.latitude}%2C${deliveryLocation.longitude}`}
+        target="_blank" rel="noopener noreferrer">Ver localização no mapa</a></p>}
       {orderPayments(order).map(({ method, amount }) => <p key={method}>{method} · {money(amount)}</p>)}
       {exchanges.length > 0 && <><h3>Trocas deste cupom</h3><CashOperations operations={exchanges} /></>}
       {order.channel === 'Delivery' && order.status !== 'Entregue' && <form onSubmit={event => {

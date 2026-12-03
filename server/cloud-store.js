@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { initialData } from '../src/store.js';
 import { findProfileAvatar } from '../src/profile-avatars.js';
+import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-address.js';
 import { failure } from './cash-gateway.js';
 
 const adminFields = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings'];
@@ -55,16 +56,20 @@ export async function customerCodes(db, ids) {
   return new Map(data.map(({ user_id, code }) => [user_id, String(code).padStart(4, '0')]));
 }
 
-export function customerProfile(user, code) {
+export function customerProfile(user, code, includeDeliveryAddress = false) {
   if (!user) return null;
   const fields = user.user_metadata ?? {};
   const field = (key, length) => typeof fields[key] === 'string' ? fields[key].slice(0, length) : '';
   const avatar = fields.avatar === 'photo' ? 'photo' : findProfileAvatar(fields.avatar)?.id;
-  return { id: user.id, code, email: user.email, name: field('name', 120) || user.email || 'Cliente', phone: field('phone', 30), address: field('address', 300), avatar };
+  const deliveryAddress = includeDeliveryAddress ? normalizeDeliveryAddress(fields.deliveryAddress) : null;
+  return {
+    id: user.id, code, email: user.email, name: field('name', 120) || user.email || 'Cliente', phone: field('phone', 30),
+    address: deliveryAddress ? deliveryAddressText(deliveryAddress) : field('address', 300), deliveryAddress, avatar
+  };
 }
 
 export function customerShop(state, user, code) {
-  const profile = customerProfile(user, code);
+  const profile = customerProfile(user, code, true);
   const settings = state.settings;
   return {
     products: state.products.filter(item => item.active).map(({ unitCost, minimum, ...item }) => item),

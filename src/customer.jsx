@@ -8,6 +8,8 @@ import { onlineMethods } from './delivery-payment.js';
 import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
 import { supabase } from './cloud-client';
 import { AvatarPicker, AvatarUpload, CustomerAvatar } from './customer-avatar';
+import { addressDraft, deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
+import { DeliveryAddressFields } from './delivery-address-fields';
 
 const customerLinks = [
   ['delivery', 'Cardápio', House], ['search', 'Buscar', MagnifyingGlass],
@@ -39,8 +41,29 @@ function CartDrawer({ drawer, items, onClose }) {
   </dialog>;
 }
 
+function AddressDialog({ close }) {
+  const { deliveryAddress, saveAddress } = useShop();
+  const [draft, setDraft] = useState(() => addressDraft(deliveryAddress));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  return <Dialog title="Atualizar endereço" close={close}>
+    <form onSubmit={async event => {
+      event.preventDefault();
+      if (saving) return;
+      setError('');
+      setSaving(true);
+      try { await saveAddress(draft); close(); }
+      catch (failure) { setError(failure.message); setSaving(false); }
+    }}>
+      <DeliveryAddressFields value={draft} onChange={setDraft} required />
+      {error && <p role="alert" className="error">{error}</p>}
+      <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar endereço'}</button>
+    </form>
+  </Dialog>;
+}
+
 export function CustomerShell({ page, children }) {
-  const { data, address, saveAddress, cartFeedback } = useShop();
+  const { data, deliveryAddress, cartFeedback } = useShop();
   const [addressOpen, setAddressOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const drawer = useRef(null);
@@ -48,6 +71,8 @@ export function CustomerShell({ page, children }) {
   const auth = ['login', 'signup'].includes(page);
   const items = cartLines(data.products, data.cart, data.addons);
   const count = quantity(items);
+  const addressLabel = typeof deliveryAddress === 'string' ? deliveryAddress
+    : deliveryAddress && `${deliveryAddress.street}, ${deliveryAddress.number}`;
   const added = cartFeedback?.key === 'cart' && cartFeedback.version > initialFeedbackVersion.current
     ? cartFeedback.version : 0;
   return <div className={`customer-shell customer-${page}`}>
@@ -55,7 +80,7 @@ export function CustomerShell({ page, children }) {
       <div className="wrap row between">
         <Brand settings={data.settings} />
         <button className="delivery-address" onClick={() => setAddressOpen(true)}>
-          <span>Entregar em</span><strong>{address || 'Escolher endereço'} <CaretDown size={15} /></strong>
+          <span>Entregar em</span><strong><span>{addressLabel || 'Escolher endereço'}</span> <CaretDown size={15} /></strong>
         </button>
         <nav className="customer-nav" aria-label="Loja">
           {customerLinks.map(([key, label, Icon]) => <a key={key} href={href(key)} aria-current={page === key ? 'page' : undefined}><Icon size={21} />{label}</a>)}
@@ -69,18 +94,7 @@ export function CustomerShell({ page, children }) {
     </header>}
     <main className="wrap shop-main page-motion" id="content">{children}</main>
     {!auth && <CartDrawer drawer={drawer} items={items} onClose={() => setCartOpen(false)} />}
-    {addressOpen && <Dialog title="Endereço de entrega" close={() => setAddressOpen(false)}><form onSubmit={event => {
-      event.preventDefault();
-      const input = event.currentTarget.elements.address;
-      const value = input.value.trim();
-      if (!value) {
-        input.setCustomValidity('Informe o endereço de entrega.');
-        input.reportValidity();
-        return;
-      }
-      saveAddress(value);
-      setAddressOpen(false);
-    }}><label>Rua, número e bairro<input required name="address" autoComplete="street-address" defaultValue={address} onInput={event => event.currentTarget.setCustomValidity('')} /></label><button className="button primary">Salvar endereço</button></form></Dialog>}
+    {addressOpen && <AddressDialog close={() => setAddressOpen(false)} />}
   </div>;
 }
 
@@ -147,10 +161,12 @@ export function Catalog({ searching }) {
 }
 
 export function Cart({ paying }) {
-  const { data, checkout, tell, customer, address, saveAddress, reload } = useShop();
+  const { data, checkout, tell, customer, deliveryAddress, saveAddress, reload } = useShop();
   const [method, setMethod] = useState('Pix');
   const [accountMode, setAccountMode] = useState(null);
   const [draft, setDraft] = useState({});
+  const [editedAddress, setEditedAddress] = useState(null);
+  const destinationDraft = editedAddress ?? addressDraft(deliveryAddress);
   const [placing, setPlacing] = useState(false);
   const checkoutAttempt = useRef(null);
   const accountHeading = useRef(null);
@@ -158,8 +174,7 @@ export function Cart({ paying }) {
   const fee = items.length ? data.settings.fee : 0;
   const fields = [
     { name: 'name', label: 'Nome de quem recebe', autoComplete: 'name', fallback: customer?.name },
-    { name: 'phone', label: 'Telefone com DDD', autoComplete: 'tel', type: 'tel', fallback: customer?.phone },
-    { name: 'address', label: 'Rua, número e bairro', autoComplete: 'street-address', fallback: address }
+    { name: 'phone', label: 'Telefone com DDD', autoComplete: 'tel', type: 'tel', fallback: customer?.phone }
   ];
   return <><h1>{paying ? 'Finalizar pedido' : 'Sua sacola'}</h1>
     {paying && <section className="panel checkout-account" aria-labelledby="checkout-account-title">
@@ -184,18 +199,18 @@ export function Cart({ paying }) {
           if (placing) return;
           if (!customer) return setAccountMode('login');
           const form = new FormData(event.currentTarget);
-          const destination = form.get('address').trim();
+          const destination = normalizeDeliveryAddress(destinationDraft);
           const contact = { name: form.get('name').trim(), phone: form.get('phone').trim() };
           if (!contact.name || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))) return tell('Informe seu nome e um telefone com DDD.');
-          if (!destination) return tell('Informe o endereço de entrega.');
+          if (!destination) return tell('Confira os campos do endereço de entrega.');
           const signature = JSON.stringify([data.session, data.cart, method, destination, contact]);
           if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, id: crypto.randomUUID() };
           const onlineId = checkoutAttempt.current.id;
           setPlacing(true);
           try {
-            const result = await checkout('cart', { channel: 'Delivery', fee, address: destination, contact, method, customerId: data.session, onlineId });
+            const result = await checkout('cart', { channel: 'Delivery', deliveryAddress: destination, contact, method, onlineId });
             if (!result) return;
-            saveAddress(destination);
+            void saveAddress(destination).catch(failure => tell(failure.message));
             go('history');
             await requestDeliveryPayment('start', result);
             await reload();
@@ -206,6 +221,8 @@ export function Cart({ paying }) {
             <input required name={name} type={type} autoComplete={autoComplete} value={draft[name] ?? fallback ?? ''}
               onChange={event => setDraft(current => ({ ...current, [name]: event.target.value }))} />
           </label>)}
+          <DeliveryAddressFields value={destinationDraft}
+            onChange={update => setEditedAddress(previous => update(previous ?? addressDraft(deliveryAddress)))} required />
           <PaymentMethodPicker label="Forma de pagamento online" method={method} onChange={setMethod} options={Object.keys(onlineMethods)} />
           <button className="button primary" disabled={placing}>{placing ? 'Preparando pedido…' : 'Continuar para pagamento'}</button>
         </form> : <a className="button primary" href={href('checkout')}>Continuar para entrega <ArrowRight size={18} /></a>}
@@ -331,9 +348,11 @@ export function Account({ signup, staff }) {
 }
 
 export function Profile() {
-  const { setData, tell, customer, address, updateProfile } = useShop();
+  const { setData, tell, customer, deliveryAddress, updateProfile } = useShop();
   const [avatarVersion, setAvatarVersion] = useState(0);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [editedAddress, setEditedAddress] = useState(null);
+  const [saving, setSaving] = useState(false);
   if (!customer) return <section className="panel narrow"><h1>Meu perfil</h1><p>Acesse sua conta para consultar seus pedidos e editar seus dados.</p><div className="row"><a className="button primary" href={href('login')}>Entrar</a><a className="button outline" href={href('signup')}>Criar conta</a></div></section>;
   return <section className="panel narrow customer-profile"><h1>Meu perfil</h1>
     <div className="customer-profile-header">
@@ -352,18 +371,34 @@ export function Profile() {
     </div>
     <form onSubmit={async event => {
       event.preventDefault();
+      if (saving) return;
       const form = new FormData(event.currentTarget);
       const name = form.get('name').trim();
       const phone = form.get('phone').trim();
       if (!name || phone.replace(/\D/g, '').length < 10) return tell('Informe seu nome e um telefone com DDD.');
-      const fields = { name, phone, address: form.get('address').trim() };
-      try { await updateProfile(fields); }
+      const fields = { name, phone };
+      if (editedAddress) {
+        const address = normalizeDeliveryAddress(editedAddress);
+        const started = Object.values(editedAddress).some(value => typeof value === 'string' ? value.trim() : value);
+        if (started && !address) return tell('Confira a rua, o número, o bairro, a cidade, a UF e o CEP informado.');
+        fields.address = address ? deliveryAddressText(address) : '';
+        fields.deliveryAddress = address;
+      }
+      setSaving(true);
+      try { await updateProfile(fields); setEditedAddress(null); }
       catch (failure) { return tell(failure.message); }
+      finally { setSaving(false); }
       tell('Perfil atualizado.');
-    }}><label>Nome completo<input name="name" defaultValue={customer.name} required /></label><label>Telefone com DDD<input name="phone" type="tel" defaultValue={customer.phone} required /></label><label>Endereço de entrega<input name="address" defaultValue={address} /></label><button className="button primary">Salvar perfil</button></form>
+    }}>
+      <label>Nome completo<input name="name" defaultValue={customer.name} autoComplete="name" required /></label>
+      <label>Telefone com DDD<input name="phone" type="tel" defaultValue={customer.phone} autoComplete="tel" required /></label>
+      <DeliveryAddressFields value={editedAddress ?? addressDraft(deliveryAddress)}
+        onChange={update => setEditedAddress(previous => update(previous ?? addressDraft(deliveryAddress)))} />
+      <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar perfil'}</button>
+    </form>
     <button className="button outline" onClick={async () => {
       if ((await supabase.auth.signOut()).error) return tell('Não foi possível sair da conta.');
-      setData(current => ({ ...current, session: null, address: '', cart: {} }));
+      setData(current => ({ ...current, session: null, deliveryAddress: null, cart: {} }));
       go('delivery');
     }}>Sair da conta</button>
     {avatarPickerOpen && <AvatarPicker customer={customer} close={() => setAvatarPickerOpen(false)}

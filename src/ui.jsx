@@ -1,7 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { IceCream, Minus, Plus, X } from '@phosphor-icons/react';
 import { cartLines, initialData, money, quantity, registerOrder, reservedQuantity, subtotal } from './store';
 import { cloudRequest, supabase } from './cloud-client';
+import { deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
 
 const Context = createContext(null);
 export const useShop = () => useContext(Context);
@@ -42,7 +43,7 @@ export function ShopProvider({ children, staff }) {
       if (before !== epoch.current || inFlight.current) return;
       revision.current = next.revision ?? 0;
       apply({ ...initialData, ...next.data, cart: current.current.cart, posCart: current.current.posCart,
-        posCustomerId: current.current.posCustomerId, address: current.current.address, session: session?.user.id ?? null });
+        posCustomerId: current.current.posCustomerId, deliveryAddress: current.current.deliveryAddress, session: session?.user.id ?? null });
       setLoaded(viewKey);
       setError('');
     } catch (failure) { if (before === epoch.current) setError(failure.message); }
@@ -150,18 +151,21 @@ export function ShopProvider({ children, staff }) {
   }
 
   const customer = data.customers.find(person => person.id === data.session);
-  const address = customer?.address || data.address;
+  const deliveryAddress = customer?.deliveryAddress ?? (customer?.address || data.deliveryAddress);
   async function updateProfile(fields) {
     const { error } = await supabase.auth.updateUser({ data: fields });
     if (error) throw new Error('Não foi possível salvar o perfil.');
+    if (Object.hasOwn(fields, 'deliveryAddress')) setData(previous => ({ ...previous, deliveryAddress: null }));
     await reload();
   }
-  function saveAddress(value) {
-    if (session) void updateProfile({ address: value }).catch(failure => tell(failure.message));
-    else commitData(previous => ({ ...previous, address: value }));
+  async function saveAddress(value) {
+    const deliveryAddress = normalizeDeliveryAddress(value);
+    if (!deliveryAddress) throw new Error('Confira a rua, o número, o bairro, a cidade, a UF e o CEP informado.');
+    if (session) await updateProfile({ address: deliveryAddressText(deliveryAddress), deliveryAddress });
+    else setData(previous => ({ ...previous, deliveryAddress }));
   }
 
-  return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, address, saveAddress, cartFeedback,
+  return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, deliveryAddress, saveAddress, cartFeedback,
     admin, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey), error, reload, flushCloud, updateProfile }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>
@@ -187,10 +191,11 @@ export function Empty({ children }) {
 
 export function Dialog({ title, close, children, wide, className = '' }) {
   const { message } = useShop();
+  const titleId = useId();
   const ref = useRef(null);
   useEffect(() => { ref.current.showModal(); }, []);
-  return <dialog className={`motion-dialog${wide ? ' dialog-wide' : ''} ${className}`} ref={ref} aria-labelledby="dialog-title" onCancel={close}>
-    <header className="row between"><h2 id="dialog-title">{title}</h2><button className="icon" type="button" aria-label="Fechar" onClick={close}><X size={21} /></button></header>
+  return <dialog className={`motion-dialog${wide ? ' dialog-wide' : ''} ${className}`} ref={ref} aria-labelledby={titleId} onCancel={close}>
+    <header className="row between"><h2 id={titleId}>{title}</h2><button className="icon" type="button" aria-label="Fechar" onClick={close}><X size={21} /></button></header>
     {children}
     {message && <p className="dialog-feedback" role="status">{message}</p>}
   </dialog>;

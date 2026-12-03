@@ -25,7 +25,7 @@ export function searchCustomers(customers, query) {
 export const initialData = {
   products: [],
   orders: [], shifts: [], cashMonths: {}, movements: [], cashOperations: [], suppliers: [], customers: [], addons: [], cart: {}, posCart: {},
-  session: null, address: '', posCustomerId: null,
+  session: null, deliveryAddress: null, posCustomerId: null,
   settings: { name: 'CREMOO', unit: '', operator: '', fee: 0 },
   shift: null
 };
@@ -60,7 +60,7 @@ export const cartLines = (products, cart, addons = []) => Object.entries(cart).f
 
 export const reservedQuantity = (lines, id) => lines.reduce((total, line) => line.id === id ? total + line.qty : total, 0);
 
-export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', customerId = null, contact = null, onlineId }) {
+export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId }) {
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };
   if (!items.length || items.some(item => !item.active || reservedQuantity(items, item.id) > item.stock)) return { error: 'Revise as quantidades disponíveis antes de continuar.' };
   const pos = channel === 'PDV';
@@ -81,6 +81,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
   const id = (data.orders[0]?.id ?? 4800) + 1;
   const order = {
     id, created, channel, method, address, customerId, contact, fee, discount,
+    ...(deliveryAddress && { deliveryAddress }),
     ...(customer && { customerName: customer.name, customerCode: customer.code }),
     shiftId: pos ? data.shift.id : null,
     status: pos ? 'Concluído' : online ? 'Aguardando pagamento' : 'Recebido',
