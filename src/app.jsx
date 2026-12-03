@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { Account, Cart, Catalog, CustomerShell, History, Profile } from './customer';
@@ -10,6 +10,7 @@ import { DeliveryPaymentSync } from './delivery-payment.jsx';
 import { Addons } from './product-options';
 import { MenuAdmin } from './menu-admin';
 import { ShopProvider, href, useShop } from './ui';
+import { LoadingScreen } from './loading-screen';
 import './app.css';
 import './cremoo.css';
 import './motion.css';
@@ -47,7 +48,21 @@ function App() {
 }
 
 function ShopScreen({ page, isAdmin }) {
-  const { admin: authorized, starting, error } = useShop();
+  const { data, admin: authorized, starting, error } = useShop();
+  const [animateLoading] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [opening, setOpening] = useState(() => starting && animateLoading);
+  const finishOpening = useCallback(() => setOpening(false), []);
+
+  useEffect(() => {
+    if (!opening) return;
+    if (error) return finishOpening();
+    const timeout = window.setTimeout(finishOpening, 5000);
+    return () => window.clearTimeout(timeout);
+  }, [opening, error, finishOpening]);
+
+  if (starting || (opening && !error)) {
+    return <LoadingScreen settings={data.settings} animate={animateLoading} onComplete={finishOpening} />;
+  }
   const Shell = isAdmin && authorized ? AdminShell : CustomerShell;
   const content = isAdmin ? admin[page] : Object.hasOwn(customer, page) ? customer[page] : (
     <section className="panel"><h1>Página não encontrada</h1><a href={href('delivery')}>Voltar ao cardápio</a></section>
@@ -56,8 +71,7 @@ function ShopScreen({ page, isAdmin }) {
     <DeliveryPaymentSync />
     {isAdmin && authorized && <DeliveryChime />}
     <Shell page={page} key={page}>
-      {starting ? <p role="status">Carregando a loja…</p>
-        : error ? <section className="panel narrow"><h1>Loja temporariamente indisponível</h1><p>{error}</p></section>
+      {error ? <section className="panel narrow"><h1>Loja temporariamente indisponível</h1><p>{error}</p></section>
           : isAdmin && !authorized ? <Account staff /> : content}
     </Shell>
   </>;
