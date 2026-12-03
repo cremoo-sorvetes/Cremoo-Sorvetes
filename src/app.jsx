@@ -11,6 +11,7 @@ import { Addons } from './product-options';
 import { MenuAdmin, PosCollections } from './menu-admin';
 import { ShopProvider, go, href, useShop } from './ui';
 import { LoadingScreen } from './loading-screen';
+import { Clients } from './partners-ui';
 import './app.css';
 import './cremoo.css';
 import './motion.css';
@@ -21,7 +22,7 @@ const customer = {
 };
 const admin = {
   finance: <Reports dashboard />, reports: <Reports />, orders: <Orders />, 'delivery-orders': <Orders initialChannel="Delivery" />, cash: <Cash />,
-  pos: <Pos />, menu: <MenuAdmin />, inventory: <Inventory />, alerts: <Inventory alerts />,
+  pos: <Pos />, clients: <Clients />, menu: <MenuAdmin />, inventory: <Inventory />, alerts: <Inventory alerts />,
   suppliers: <Suppliers />, settings: <Settings />, addons: <Addons />, 'pos-collections': <PosCollections />
 };
 const currentPage = () => location.hash.replace(/^#\/?/, '') || 'delivery';

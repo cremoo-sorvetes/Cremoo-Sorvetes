@@ -61,7 +61,8 @@ export default jsonHandler(async req => {
     try { items = cartLines(current.products, cart, current.addons); }
     catch { return { error: 'Revise as opções dos itens da sacola.' }; }
     if (items.length !== entries.length) return { error: 'Alguns produtos da sacola saíram do cardápio.' };
-    return registerOrder(current, { channel: 'Delivery', method, items, address, deliveryAddress, contact, onlineId, customerId: user.id, fee: current.settings.fee });
+    return registerOrder(current, { channel: 'Delivery', method, items, address, deliveryAddress, contact, onlineId,
+      customerId: user.id, fee: current.settings.fee, referralCode: body.referralCode });
   });
   if (result.error) throw failure(409, result.error);
   return { order: customerShop({ orders: [result.order], products: [], addons: [], settings: {} }, user).orders[0] };

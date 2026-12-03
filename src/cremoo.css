@@ -96,6 +96,16 @@
 }
 .category-rail button[aria-pressed="true"] { background: var(--brand); color: white; }
 .category-rail button:hover:not([aria-pressed="true"]) { background: #f9e4de; }
+.partner-block { display: grid; gap: 10px; margin-block: 12px; min-width: 0; }
+.partner-block > :is(p, h2, h3), .profile-partners form p { margin: 0; }
+.profile-partners { margin-top: 18px; border-top: 1px solid var(--border); }
+.profile-partners > section + section { padding-top: 12px; border-top: 1px solid var(--border); }
+.partner-copy { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.partner-copy label { flex: 1 1 160px; min-width: 0; }
+.partner-balances { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; }
+.partner-balances > div { padding: 8px 9px; background: var(--cream); border-radius: 9px; }
+.partner-list { margin: 0; }
+.partner-list li > b { flex-shrink: 0; }
 .catalog-group + .catalog-group { margin-top: 28px; }
 .catalog-group h2 { font-size: clamp(1.55rem, 3vw, 2.15rem); margin: 0 0 13px; color: #2b170f; }
 .shop-grid { gap: 16px; }

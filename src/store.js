@@ -1,6 +1,7 @@
 import { onlineMethods } from './delivery-payment.js';
 import { hasCost } from './inventory-cost.js';
 import { applyStockUses, lastStockUses, stockCost, stockPlan } from './recipe-stock.js';
+import { orderReferral } from './partner-program.js';
 
 export const categories = ['Sorvetes', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
 export const posCollections = ['Todos', 'Favoritos', ...categories];
@@ -29,6 +30,7 @@ export const initialData = {
   orders: [], shifts: [], cashMonths: {}, movements: [], cashOperations: [], suppliers: [], customers: [], addons: [], cart: {}, posCart: {},
   session: null, deliveryAddress: null, posCustomerId: null,
   hiddenPosCollections: [],
+  partners: {}, courierPayouts: [],
   settings: { name: 'CREMOO', unit: '', operator: '', fee: 0 },
   shift: null
 };
@@ -61,7 +63,7 @@ export const cartLines = (products, cart, addons = []) => Object.entries(cart).f
   }];
 });
 
-export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId }) {
+export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode }) {
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };
   const plan = stockPlan(data, items);
   if (!items.length || !plan || items.some(item => !item.active)) return { error: 'Algum produto ou insumo está indisponível. Revise os itens e as quantidades.' };
@@ -70,6 +72,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
   const total = subtotal(items) - discount + fee;
   const online = channel === 'Delivery' && Boolean(onlineId);
   if (online && (!Object.hasOwn(onlineMethods, method) || !Number.isSafeInteger(total) || total <= 0)) return { error: 'Confira a forma de pagamento e o total do pedido.' };
+  const referral = online && orderReferral(data, referralCode, customerId, total - fee);
   if (pos && !methods.includes(method) && !externalMethods.includes(method)) return { error: 'Selecione uma forma de pagamento válida.' };
   if (payments != null && (!pos || method === 'Dinheiro' || !Array.isArray(payments) || payments.length !== 2
     || payments.some(payment => !Number.isSafeInteger(payment?.amount) || payment.amount <= 0)
@@ -84,6 +87,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
   const order = {
     id, created, channel, method, address, customerId, contact, fee, discount,
     ...(deliveryAddress && { deliveryAddress }),
+    ...(referral && { referral }),
     ...(customer && { customerName: customer.name, customerCode: customer.code }),
     shiftId: pos ? data.shift.id : null,
     status: pos ? 'Concluído' : online ? 'Aguardando pagamento' : 'Recebido',

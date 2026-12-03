@@ -12,6 +12,13 @@ import { AvatarPicker, AvatarUpload, CustomerAvatar } from './customer-avatar';
 import { addressDraft, deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
 import { DeliveryAddressFields } from './delivery-address-fields';
 import { CollectionIcon } from './collection-icon';
+import { isPartnerCode } from './partner-program.js';
+import { ProfilePartners } from './partners-ui';
+
+function referralCode() {
+  const code = new URLSearchParams(location.search).get('ref');
+  return isPartnerCode(code) ? code : undefined;
+}
 
 const customerLinks = [
   ['delivery', 'Cardápio', House], ['search', 'Buscar', MagnifyingGlass],
@@ -208,12 +215,13 @@ export function Cart({ paying }) {
           const contact = { name: form.get('name').trim(), phone: form.get('phone').trim() };
           if (!contact.name || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))) return tell('Informe seu nome e um telefone com DDD.');
           if (!destination) return tell('Confira os campos do endereço de entrega.');
-          const signature = JSON.stringify([data.session, data.cart, method, destination, contact]);
+          const ref = referralCode();
+          const signature = JSON.stringify([data.session, data.cart, method, destination, contact, ref]);
           if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, id: crypto.randomUUID() };
           const onlineId = checkoutAttempt.current.id;
           setPlacing(true);
           try {
-            const result = await checkout('cart', { channel: 'Delivery', deliveryAddress: destination, contact, method, onlineId });
+            const result = await checkout('cart', { channel: 'Delivery', deliveryAddress: destination, contact, method, onlineId, referralCode: ref });
             if (!result) return;
             void saveAddress(destination).catch(failure => tell(failure.message));
             go('history');
@@ -313,6 +321,8 @@ function AccountForm({ signup, onSuccess, defaults = {} }) {
         if (!name || phone.replace(/\D/g, '').length < 10) return setError('Informe seu nome e um telefone com DDD.');
         const back = new URL(location.href);
         back.search = '';
+        const ref = referralCode();
+        if (ref) back.searchParams.set('ref', ref);
         const response = await supabase.auth.signUp({ email, password, options: { data: { name, phone }, emailRedirectTo: back.href } });
         if (response.error) return setError('Não foi possível criar a conta com esses dados.');
         if (!response.data.session) return tell('Confira seu e-mail para confirmar a conta e entrar.');
@@ -355,7 +365,7 @@ export function Account({ signup, staff }) {
 }
 
 export function Profile() {
-  const { signOut, tell, customer, deliveryAddress, updateProfile } = useShop();
+  const { data, signOut, tell, customer, deliveryAddress, updateProfile } = useShop();
   const [avatarVersion, setAvatarVersion] = useState(0);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [editedAddress, setEditedAddress] = useState(null);
@@ -403,6 +413,7 @@ export function Profile() {
         onChange={update => setEditedAddress(previous => update(previous ?? addressDraft(deliveryAddress)))} />
       <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar perfil'}</button>
     </form>
+    <ProfilePartners account={data.myPartner} />
     <button className="button outline" onClick={async () => {
       try { await signOut(); }
       catch (failure) { return tell(failure.message); }

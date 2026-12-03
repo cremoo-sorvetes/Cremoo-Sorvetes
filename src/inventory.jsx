@@ -176,6 +176,8 @@ export function Settings() {
   }}><label>Nome da loja<input name="name" defaultValue={data.settings.name} required /></label>
     <label>Unidade<input name="unit" defaultValue={data.settings.unit} required /></label>
     <label>Operador do caixa<input name="operator" defaultValue={data.settings.operator} required /></label>
-    <label>Taxa de entrega em reais<input name="fee" type="number" min="0" step="0.01" required defaultValue={data.settings.fee / 100} /></label>
+    <label>Taxa de entrega em reais<input name="fee" type="number" min="0" step="0.01" required defaultValue={data.settings.fee / 100} />
+      <small>Valor cobrado no delivery e repassado ao entregador vinculado quando a entrega for concluída.</small>
+    </label>
     <button className="button primary">Salvar configurações</button></form></section><GatewaySettings /></>;
 }

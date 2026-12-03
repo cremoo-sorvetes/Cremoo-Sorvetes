@@ -5,8 +5,10 @@ import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-a
 import { failure } from './cash-gateway.js';
 import { availableAddonStock, availableStock, ingredientUnits } from '../src/recipe-stock.js';
 import { packageUnits, productStockMode } from '../src/inventory-cost.js';
+import { partnerAccount } from '../src/partner-program.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
+const storedFields = [...adminFields, 'partners', 'courierPayouts'];
 
 export function cloudDatabase(env = process.env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw failure(503, 'A conexão com o banco da loja ainda não foi configurada.');
@@ -38,7 +40,7 @@ export async function loadShop(db) {
 }
 
 export async function saveShop(db, revision, data) {
-  const state = Object.fromEntries(adminFields.map(key => [key, data[key]]));
+  const state = Object.fromEntries(storedFields.map(key => [key, data[key]]));
   const response = await db.from('cremoo_shop').update({ revision: revision + 1, data: state })
     .eq('id', 1).eq('revision', revision).select('revision').maybeSingle();
   if (response.error) throw failure(503, 'O banco da loja não confirmou a gravação.');
@@ -92,8 +94,9 @@ export function customerShop(state, user, code) {
     }),
     addons: state.addons.filter(item => item.active).map(({ recipe, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
     orders: user ? state.orders.filter(order => order.channel === 'Delivery' && order.customerId === user.id)
-      .map(({ items, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, ...item }) => item) })) : [],
+      .map(({ items, referral, courier, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, ...item }) => item) })) : [],
     customers: profile ? [profile] : [],
+    myPartner: user ? partnerAccount(state, user.id) : null,
     settings: { name: settings.name, unit: settings.unit, fee: settings.fee }
   };
 }

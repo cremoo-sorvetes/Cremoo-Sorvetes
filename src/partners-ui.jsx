@@ -1,0 +1,185 @@
+import React, { useState } from 'react';
+import { MagnifyingGlass } from '@phosphor-icons/react';
+import { cloudRequest } from './cloud-client';
+import { parseCash } from './cash-closing.js';
+import { partnerAccount } from './partner-program.js';
+import { date, money, searchCustomers } from './store';
+import { Dialog, Empty, useShop } from './ui';
+
+export const partnerRequest = body => cloudRequest('/api/partners', body);
+
+const pixTypes = { CPF: 'CPF', CNPJ: 'CNPJ', PHONE: 'Telefone (+55)', EMAIL: 'E-mail', EVP: 'Chave aleatória' };
+const displayDay = day => day.split('-').reverse().join('/');
+
+function CopyValue({ label, value }) {
+  const { tell } = useShop();
+  return <div className="partner-copy">
+    <label>{label}<input readOnly value={value} onFocus={event => event.currentTarget.select()} /></label>
+    <button className="button outline" type="button" onClick={async () => {
+      try { await navigator.clipboard.writeText(value); tell('Copiado.'); }
+      catch { tell('Selecione e copie o valor no campo.'); }
+    }}>Copiar</button>
+  </div>;
+}
+
+function InfluencerSummary({ account }) {
+  const { influencer, commissions, commissionTotal } = account;
+  const url = new URL('/', location.origin);
+  if (influencer.code) url.searchParams.set('ref', influencer.code);
+  return <div className="partner-block">
+    {influencer.active && influencer.code && <CopyValue label="Link de divulgação" value={url.href} />}
+    {influencer.mode && <p className="muted">{influencer.mode === 'fixed' ? money(influencer.value) : `${(influencer.value / 100).toLocaleString('pt-BR')}%`} por venda confirmada</p>}
+    <div className="row between"><b>Comissões acumuladas</b><strong>{money(commissionTotal)}</strong></div>
+    {!commissions.length ? <small>Nenhuma venda paga pelo link.</small>
+      : <ul className="plain-list partner-list">{commissions.map(item => <li className="row between" key={item.orderId}>
+        <span>Pedido #{item.orderId}<small>{date(item.created)}</small></span><b>{money(item.amount)}</b>
+      </li>)}</ul>}
+  </div>;
+}
+
+function CourierSummary({ account }) {
+  return <div className="partner-block">
+    <div className="partner-balances">
+      <div><small>A pagar</small><b>{money(account.dueTotal)}</b></div>
+      <div><small>Próximo domingo</small><b>{money(account.upcomingTotal)}</b></div>
+      <div><small>Já recebido</small><b>{money(account.paidTotal)}</b></div>
+    </div>
+    <h3>Histórico de entregas</h3>
+    {!account.deliveries.length ? <small>Nenhuma entrega concluída.</small>
+      : <ul className="plain-list partner-list">{account.deliveries.map(item => <li className="row between" key={item.orderId}>
+        <span>Pedido #{item.orderId}<small>{date(item.deliveredAt)}</small>
+          <small>{item.paidAt ? `Pago em ${date(item.paidAt)}` : `Repasse em ${displayDay(item.dueDate)}`}</small></span>
+        <b>{money(item.amount)}</b>
+      </li>)}</ul>}
+  </div>;
+}
+
+function PixForm({ pix }) {
+  const { reload, tell } = useShop();
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  return <form className="partner-block" onSubmit={async event => {
+    event.preventDefault();
+    if (saving) return;
+    const fields = new FormData(event.currentTarget);
+    setError('');
+    setSaving(true);
+    try {
+      await partnerRequest({ action: 'pix', type: fields.get('type'), key: fields.get('key') });
+      await reload();
+      tell('Chave Pix salva.');
+    } catch (failure) { setError(failure.message); }
+    finally { setSaving(false); }
+  }}>
+    <label>Tipo de chave Pix<select name="type" defaultValue={pix?.type ?? 'CPF'}>
+      {Object.entries(pixTypes).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+    </select></label>
+    <label>Chave Pix<input name="key" defaultValue={pix?.key ?? ''} maxLength={150} required /></label>
+    {error && <p className="error" role="alert">{error}</p>}
+    <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar chave Pix'}</button>
+  </form>;
+}
+
+export function ProfilePartners({ account }) {
+  if (!account) return null;
+  return <div className="profile-partners">
+    {account.influencer && <section className="partner-block"><h2>Influencer</h2><InfluencerSummary account={account} /></section>}
+    {account.courier && <section className="partner-block">
+      <h2>Entregas e repasses</h2><PixForm pix={account.pix} /><CourierSummary account={account} />
+    </section>}
+  </div>;
+}
+
+function PartnerRoleEditor({ customer, role, close }) {
+  const { data, reload, tell } = useShop();
+  const account = partnerAccount(data, customer.id);
+  const profile = account?.[role];
+  const [active, setActive] = useState(profile?.active ?? true);
+  const [mode, setMode] = useState(profile?.mode ?? 'fixed');
+  const [value, setValue] = useState(profile?.value == null ? '' : (profile.value / 100).toFixed(2).replace('.', ','));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [payoutId, setPayoutId] = useState(null);
+  const influencer = role === 'influencer';
+
+  async function save(body, message) {
+    setSaving(true);
+    setError('');
+    try {
+      await partnerRequest({ ...body, customerId: customer.id });
+      await reload();
+      tell(message);
+      return true;
+    } catch (failure) { setError(failure.message); return false; }
+    finally { setSaving(false); }
+  }
+
+  return <Dialog title={`${influencer ? 'Influencer' : 'Entregador'} · ${customer.name}`} close={close}>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (!saving) void save({ action: 'configure', role, active, mode, value: parseCash(value) }, 'Cargo atualizado.');
+    }}>
+      <label className="check"><input type="checkbox" checked={active} onChange={event => setActive(event.target.checked)} /> Cargo ativo</label>
+      {influencer && active && <div className="form-grid">
+        <label>Comissão<select value={mode} onChange={event => setMode(event.target.value)}>
+          <option value="fixed">Valor fixo por venda</option><option value="percent">Porcentagem da venda</option>
+        </select></label>
+        <label>{mode === 'fixed' ? 'Valor em reais' : 'Percentual (%)'}<input required value={value}
+          inputMode="decimal" onChange={event => setValue(event.target.value)} /></label>
+      </div>}
+      <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar cargo'}</button>
+    </form>
+    {influencer && profile && <InfluencerSummary account={account} />}
+    {!influencer && profile && <div className="partner-block">
+      <p className="muted">Cada entrega concluída usa a taxa registrada no pedido. O repasse vence no domingo seguinte.</p>
+      {account.pix ? <CopyValue label={`Chave Pix · ${pixTypes[account.pix.type]}`} value={account.pix.key} />
+        : <p className="notice">O entregador ainda precisa cadastrar sua chave Pix no perfil.</p>}
+      <CourierSummary account={account} />
+      {account.dueTotal > 0 && account.pix && <form onSubmit={async event => {
+        event.preventDefault();
+        if (saving) return;
+        const id = payoutId ?? crypto.randomUUID();
+        const form = event.currentTarget;
+        setPayoutId(id);
+        if (await save({ action: 'payout', payoutId: id, reference: new FormData(form).get('reference'),
+          amount: account.dueTotal, orderIds: account.due.map(item => item.orderId) }, 'Pagamento confirmado.')) {
+          setPayoutId(null);
+          form.reset();
+        }
+      }}>
+        <h3>Confirmar Pix realizado</h3>
+        <label>Referência do comprovante<input name="reference" maxLength={120} required /></label>
+        <button className="button outline" disabled={saving}>Registrar pagamento de {money(account.dueTotal)}</button>
+      </form>}
+    </div>}
+    {error && <p className="error" role="alert">{error}</p>}
+  </Dialog>;
+}
+
+export function Clients() {
+  const { data } = useShop();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const [editing, setEditing] = useState(null);
+  const customers = searchCustomers(data.customers, query).filter(item => !filter || data.partners[item.id]?.[filter]?.active);
+  const customer = data.customers.find(item => item.id === editing?.id);
+  return <>
+    <div className="section-heading"><h1>Clientes</h1></div>
+    <div className="filter-row"><label className="search"><MagnifyingGlass size={20} />
+      <input placeholder="Nome ou ID do cliente" aria-label="Buscar cliente por nome ou ID" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <select aria-label="Filtrar por cargo" value={filter} onChange={event => setFilter(event.target.value)}>
+        <option value="">Todos os clientes</option><option value="influencer">Influencers ativos</option><option value="courier">Entregadores ativos</option>
+      </select>
+    </div>
+    {!customers.length ? <Empty>Nenhum cliente encontrado.</Empty> : <div className="table-wrap"><table>
+      <thead><tr><th scope="col">Cliente</th><th scope="col">ID</th><th scope="col">Cargos</th></tr></thead>
+      <tbody>{customers.map(item => <tr key={item.id}><td><b>{item.name}</b><small>{item.email}</small></td><td>{item.code ?? '—'}</td>
+        <td><div className="row actions">{Object.entries({ influencer: 'Influencer', courier: 'Entregador' }).map(([role, label]) => <button
+          type="button" key={role} className={data.partners[item.id]?.[role]?.active ? 'button primary' : 'button outline'}
+          aria-label={`${label} de ${item.name}`}
+          onClick={() => setEditing({ id: item.id, role })}>{label}</button>)}</div></td>
+      </tr>)}</tbody>
+    </table></div>}
+    {customer && editing && <PartnerRoleEditor key={`${editing.id}:${editing.role}`} customer={customer} role={editing.role} close={() => setEditing(null)} />}
+  </>;
+}

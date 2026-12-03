@@ -12,10 +12,12 @@ import { CashOperations } from './cash';
 import { PosPayment } from './pos-payment';
 import { ProductProfit } from './product-profit';
 import { normalizeLocation } from './delivery-address.js';
+import { deliveryStatuses } from './partner-program.js';
+import { partnerRequest } from './partners-ui';
 
 export const adminLinks = [
   ['finance', 'Visão geral', ChartBar], ['pos', 'PDV / Vendas', ShoppingCart],
-  ['orders', 'Pedidos', ClipboardText], ['cash', 'Caixa', Wallet], ['menu', 'Cardápio', IceCream],
+  ['orders', 'Pedidos', ClipboardText], ['clients', 'Clientes', Users], ['cash', 'Caixa', Wallet], ['menu', 'Cardápio', IceCream],
   ['inventory', 'Estoque', Package],
   ['suppliers', 'Fornecedores', Users], ['reports', 'Relatórios', ChartBar], ['settings', 'Configurações', Gear]
 ];
@@ -138,16 +140,62 @@ export function Pos() {
   </>;
 }
 
-const statuses = ['Recebido', 'Em preparo', 'Saiu para entrega', 'Entregue'];
+function DeliveryAssignment({ order }) {
+  const { data, reload, tell } = useShop();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const couriers = data.customers.filter(customer => data.partners[customer.id]?.courier?.active);
+  const assigned = data.customers.find(customer => customer.id === order.courier?.userId);
+  const nextStatus = deliveryStatuses[deliveryStatuses.indexOf(order.status) + 1];
+  const canChange = deliveryStatuses.includes(order.status) && order.status !== 'Entregue';
+
+  async function update(body, message) {
+    if (saving) return;
+    setError('');
+    setSaving(true);
+    try {
+      await partnerRequest({ ...body, orderId: order.id });
+      await reload();
+      tell(message);
+    } catch (failure) { setError(failure.message); }
+    finally { setSaving(false); }
+  }
+
+  return <section className="partner-block">
+    {order.courier && <p>Entregador <b>{assigned?.name ?? 'Cadastro indisponível'}</b> · {money(order.courier.amount)}</p>}
+    {canChange && <>
+      {!!(couriers.length || order.courier) && <form onSubmit={event => {
+        event.preventDefault();
+        const customerId = new FormData(event.currentTarget).get('courier') || null;
+        void update({ action: 'assign', customerId }, customerId ? 'Entregador vinculado.' : 'Vínculo removido.');
+      }}>
+        <label>Entregador<select name="courier" key={order.courier?.userId ?? 'none'} defaultValue={order.courier?.userId ?? ''}>
+          <option value="">Sem entregador vinculado</option>
+          {order.courier && !couriers.some(item => item.id === order.courier.userId)
+            && <option value={order.courier.userId} disabled>{assigned?.name ?? 'Entregador atual'} (inativo)</option>}
+          {couriers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        <button className="button outline" disabled={saving}>Salvar entregador</button>
+      </form>}
+      <div className="row actions"><span>Status atual <b>{order.status}</b></span>
+        <button className="button primary" type="button" disabled={saving}
+          onClick={() => update({ action: 'advance', fromStatus: order.status }, 'Status do pedido atualizado.')}>
+          Marcar como {nextStatus.toLowerCase()}
+        </button></div>
+    </>}
+    {error && <p className="error" role="alert">{error}</p>}
+  </section>;
+}
 
 export function Orders({ initialChannel = '' }) {
-  const { data, setData, tell } = useShop();
+  const { data } = useShop();
   const [channel, setChannel] = useState(initialChannel);
   const [selected, setSelected] = useState(null);
   const orders = data.orders.filter(order => visibleToStore(order) && (!channel || order.channel === channel));
   const order = data.orders.find(item => item.id === selected);
   const deliveryLocation = normalizeLocation(order?.deliveryAddress?.location);
   const orderCustomer = order?.customerId ? data.customers.find(person => person.id === order.customerId) : null;
+  const influencer = order?.referral && data.customers.find(person => person.id === order.referral.userId);
   const customerCode = order?.customerCode ?? orderCustomer?.code;
   const exchanges = order ? data.cashOperations.filter(operation => operation.type === 'exchange' && operation.orderId === order.id) : [];
   return <><div className="section-heading"><h1>Pedidos e vendas</h1><label>Canal<select value={channel} onChange={event => setChannel(event.target.value)}><option value="">Todos</option><option>Delivery</option><option>PDV</option></select></label></div>
@@ -165,13 +213,9 @@ export function Orders({ initialChannel = '' }) {
         href={`https://www.google.com/maps/search/?api=1&query=${deliveryLocation.latitude}%2C${deliveryLocation.longitude}`}
         target="_blank" rel="noopener noreferrer">Ver localização no mapa</a></p>}
       {orderPayments(order).map(({ method, amount }) => <p key={method}>{method} · {money(amount)}</p>)}
+      {order.referral && <p>Influencer <b>{influencer?.name ?? 'Cadastro indisponível'}</b> · {money(order.referral.amount)}</p>}
       {exchanges.length > 0 && <><h3>Trocas deste cupom</h3><CashOperations operations={exchanges} /></>}
-      {order.channel === 'Delivery' && order.status !== 'Entregue' && <form onSubmit={event => {
-        event.preventDefault();
-        const status = statuses[statuses.indexOf(order.status) + 1];
-        setData(current => ({ ...current, orders: current.orders.map(item => item.id === order.id ? { ...item, status } : item) }));
-        tell('Status do pedido atualizado.');
-      }}><p>Status atual <b>{order.status}</b></p><button className="button primary">Marcar como {statuses[statuses.indexOf(order.status) + 1].toLowerCase()}</button></form>}
+      {order.channel === 'Delivery' && <DeliveryAssignment key={order.id} order={order} />}
     </Dialog>}
   </>;
 }
