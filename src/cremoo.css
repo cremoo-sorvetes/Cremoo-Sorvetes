@@ -31,9 +31,9 @@
 .shop-loading-frame .brand img { width: min(260px, 60vw); }
 .shop-loading-video {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
-  opacity: 0; pointer-events: none;
+  pointer-events: none;
 }
-.shop-loading-video[data-visible] { opacity: 1; }
+.shop-loading-placeholder { position: absolute; inset: 0; display: grid; place-items: center; background: #faeedf; pointer-events: none; }
 .shop-loading-feedback { margin: 0; color: var(--muted); font-weight: 800; }
 
 /* Customer storefront */

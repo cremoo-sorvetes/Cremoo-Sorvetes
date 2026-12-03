@@ -47,9 +47,10 @@ export function LoadingScreen({ settings, onComplete }) {
     }
 
     function playWithSound() {
+      video.muted = false;
       void video.play().catch(error => {
-        if (signal.aborted || error.name === 'AbortError') return;
-        if (error.name !== 'NotAllowedError') return mediaFailed();
+        if (signal.aborted) return;
+        if (!['NotAllowedError', 'AbortError'].includes(error.name)) return mediaFailed();
         soundBlocked = true;
         playMuted();
       });
@@ -59,7 +60,6 @@ export function LoadingScreen({ settings, onComplete }) {
       if (!soundBlocked || !event.isTrusted || video.ended) return;
       soundBlocked = false;
       video.currentTime = 0;
-      video.muted = false;
       watchProgress();
       playWithSound();
     }
@@ -73,6 +73,7 @@ export function LoadingScreen({ settings, onComplete }) {
     video.addEventListener('error', mediaFailed, { signal });
     window.addEventListener('click', useInteraction, { signal });
     window.addEventListener('keydown', useInteraction, { signal });
+    video.defaultMuted = true;
     watchProgress();
     playWithSound();
 
@@ -84,11 +85,13 @@ export function LoadingScreen({ settings, onComplete }) {
 
   return <main id="content" className="shop-loading">
     <div className="shop-loading-frame">
-      {(!hasFrame || failed) && <Brand settings={settings} linked={false} />}
-      {!failed && <video className="shop-loading-video" data-visible={hasFrame || undefined}
+      {!failed && <video className="shop-loading-video"
         ref={videoRef} src="/art/carregamento-cremoo.mp4" width="1920" height="1080"
-        playsInline preload="auto" disablePictureInPicture disableRemotePlayback aria-hidden="true"
+        autoPlay muted playsInline preload="auto" disablePictureInPicture disableRemotePlayback aria-hidden="true"
         onPlaying={() => setHasFrame(true)} />}
+      {(!hasFrame || failed) && <div className="shop-loading-placeholder">
+        <Brand settings={settings} linked={false} />
+      </div>}
     </div>
     <p className="shop-loading-feedback" role="status">Carregando a Cremoo…</p>
   </main>;

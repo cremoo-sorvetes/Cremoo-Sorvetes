@@ -49,7 +49,7 @@ function App() {
 
 function ShopScreen({ page, isAdmin }) {
   const { data, admin: authorized, starting, error } = useShop();
-  const [opening, setOpening] = useState(starting);
+  const [opening, setOpening] = useState(true);
   const finishOpening = useCallback(() => setOpening(false), []);
 
   useEffect(() => {
