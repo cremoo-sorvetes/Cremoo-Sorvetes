@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { MagnifyingGlass, PencilSimple, Plus } from '@phosphor-icons/react';
 import { PhotoField } from './product-options';
-import { categories, money, searchText, startingPrice } from './store';
+import { categories, money, posCollections, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 
 function ProductEditor({ product, close }) {
@@ -77,6 +77,58 @@ function ProductOptionList({ items, empty, extra = false }) {
     <span><b>{item.name}</b>{item.active === false && <small>Desativado</small>}</span>
     <span className="catalog-option-price">{extra ? '+ ' : ''}{money(item.price)}</span>
   </li>)}</ul>;
+}
+
+export function PosCollections() {
+  const { data, commitData, flushCloud, tell } = useShop();
+  const [draft, setDraft] = useState({});
+  const [saving, setSaving] = useState(false);
+  const changed = posCollections.some(name => Object.hasOwn(draft, name)
+    && draft[name] !== data.hiddenPosCollections.includes(name));
+
+  async function save(event) {
+    event.preventDefault();
+    if (!changed || saving) return;
+    setSaving(true);
+    try {
+      const queued = commitData(current => ({
+        ...current,
+        hiddenPosCollections: posCollections.filter(name => draft[name] ?? current.hiddenPosCollections.includes(name))
+      }));
+      if (queued && await flushCloud()) {
+        setDraft({});
+        tell('Coleções do PDV atualizadas.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <>
+    <h1>Coleções do PDV</h1>
+    <p className="muted">Escolha quais abas aparecem na tela de vendas. Os produtos continuam disponíveis pela busca.</p>
+    <form className="panel pos-collections" onSubmit={save}>
+      <fieldset disabled={saving}>
+        <legend className="sr-only">Abas da tela de vendas</legend>
+        {posCollections.map(name => {
+          const active = !(draft[name] ?? data.hiddenPosCollections.includes(name));
+          return <label className="pos-collection" key={name}>
+            <span>{name}</span>
+            <span className="pos-collection-control">
+              <span aria-hidden="true" className="muted">{active ? 'Ativa' : 'Inativa'}</span>
+              <input type="checkbox" className="sr-only" role="switch" checked={active}
+                onChange={event => {
+                  const hidden = !event.target.checked;
+                  setDraft(current => ({ ...current, [name]: hidden }));
+                }} />
+              <span className="pos-collection-switch" aria-hidden="true" />
+            </span>
+          </label>;
+        })}
+      </fieldset>
+      <button className="button primary" disabled={saving || !changed}>{saving ? 'Salvando…' : 'Salvar coleções'}</button>
+    </form>
+  </>;
 }
 
 export function MenuAdmin() {

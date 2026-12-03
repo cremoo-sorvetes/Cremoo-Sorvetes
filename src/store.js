@@ -2,6 +2,7 @@ import { onlineMethods } from './delivery-payment.js';
 import { hasCost, receiveUnits } from './inventory-cost.js';
 
 export const categories = ['Sorvetes', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
+export const posCollections = ['Todos', 'Favoritos', ...categories];
 export const methods = ['Pix', 'Cartão', 'Dinheiro'];
 export const externalMethods = ['PIX Externo', 'Crédito Externo', 'Débito Externo'];
 export const orderPayments = order => order.payments ?? [{ method: order.method || 'Não informado', amount: order.total }];
@@ -26,6 +27,7 @@ export const initialData = {
   products: [],
   orders: [], shifts: [], cashMonths: {}, movements: [], cashOperations: [], suppliers: [], customers: [], addons: [], cart: {}, posCart: {},
   session: null, deliveryAddress: null, posCustomerId: null,
+  hiddenPosCollections: [],
   settings: { name: 'CREMOO', unit: '', operator: '', fee: 0 },
   shift: null
 };

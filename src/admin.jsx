@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, ShoppingCart, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
-import { availableAddons, cartLines, categories, date, exportCsv, isPendingDelivery, money, orderPayments, reservedQuantity, searchText, startingPrice, subtotal, visibleToStore } from './store';
+import { availableAddons, cartLines, date, exportCsv, isPendingDelivery, money, orderPayments, posCollections, reservedQuantity, searchText, startingPrice, subtotal, visibleToStore } from './store';
 import { Basket, Brand, Dialog, Empty, href, ItemChoices, ProductPhoto, useShop } from './ui';
 import { ProductSelection } from './product-options';
 import { PosCustomer } from './pos-customer';
@@ -22,6 +22,7 @@ export function AdminShell({ page, children }) {
   const { data } = useShop();
   const pendingDeliveries = data.orders.filter(isPendingDelivery).length;
   const pointOfSale = page === 'pos';
+  const menuSection = ['menu', 'addons', 'pos-collections'].includes(page);
   const financial = page === 'finance' || page === 'cash' || page === 'reports';
   return <div className={`admin-shell admin-${page}`}>
     <header className="admin-header row between">
@@ -37,11 +38,12 @@ export function AdminShell({ page, children }) {
     </header>
     <aside className="sidebar">
       <nav aria-label="Gestão">{adminLinks.map(([key, label, Icon]) => <React.Fragment key={key}>
-        <a href={href(key)} className={key === 'menu' && ['menu', 'addons'].includes(page) ? 'active-section' : undefined}
+        <a href={href(key)} className={key === 'menu' && menuSection ? 'active-section' : undefined}
           aria-current={key !== 'menu' && (page === key || (page === 'delivery-orders' && key === 'orders')) ? 'page' : undefined}><Icon size={21} />{label}</a>
-        {key === 'menu' && ['menu', 'addons'].includes(page) && <div className="admin-submenu-group" role="group" aria-label="Submenus do Cardápio">
+        {key === 'menu' && menuSection && <div className="admin-submenu-group" role="group" aria-label="Submenus do Cardápio">
           <a href={href('menu')} aria-current={page === 'menu' ? 'page' : undefined}>Produtos</a>
           <a href={href('addons')} aria-current={page === 'addons' ? 'page' : undefined}>Acompanhamentos</a>
+          <a href={href('pos-collections')} aria-current={page === 'pos-collections' ? 'page' : undefined}>Coleções do PDV</a>
         </div>}
       </React.Fragment>)}</nav>
       <a className="back-shop" href={href('delivery')}><ArrowLeft size={18} /> Loja online</a>
@@ -53,7 +55,7 @@ export function AdminShell({ page, children }) {
 export function Pos() {
   const { data, setData, changeCart, checkout, tell } = useShop();
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState('Todos');
   const [discount, setDiscount] = useState(0);
   const [modal, setModal] = useState('');
   const [selected, setSelected] = useState(null);
@@ -66,9 +68,12 @@ export function Pos() {
   }
   const base = subtotal(items);
   const applied = Math.min(base, discount);
+  const collections = posCollections.filter(name => !data.hiddenPosCollections.includes(name));
+  const selectedCollection = collections.includes(category) ? category : 'Todos';
+  const search = searchText(query);
   const products = data.products.filter(item => item.active
-    && (category === 'Favoritos' ? item.featured : !category || item.category === category)
-    && searchText(item.name + ' ' + item.sku).includes(searchText(query)))
+    && (selectedCollection === 'Favoritos' ? item.featured : selectedCollection === 'Todos' || item.category === selectedCollection)
+    && searchText(item.name + ' ' + item.sku).includes(search))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   return <><h1 className="sr-only">PDV / Vendas</h1>
     <div className="row between pos-controls">
@@ -79,7 +84,10 @@ export function Pos() {
       </div>
     </div>
     <div className="split pos-layout">
-      <section><div className="pos-toolbar"><div className="chips">{['', 'Favoritos', ...categories].map(name => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name || 'Todos'}</button>)}</div>
+      <section><div className="pos-toolbar">{collections.length > 0 && <div className="chips" role="group" aria-label="Coleções do PDV">
+        {collections.map(name => <button key={name} aria-pressed={selectedCollection === name}
+          onClick={() => setCategory(name === selectedCollection && !collections.includes('Todos') ? 'Todos' : name)}>{name}</button>)}
+      </div>}
         <form className="search" onSubmit={event => {
           event.preventDefault();
           const item = data.products.find(product => product.active && searchText(product.sku) === searchText(query));

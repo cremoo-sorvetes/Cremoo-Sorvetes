@@ -107,7 +107,7 @@ export function ShopProvider({ children, staff }) {
     const previous = current.current;
     const next = update(previous);
     if (!next) return false;
-    const shared = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings'];
+    const shared = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
     const patch = Object.fromEntries(shared.filter(key => next[key] !== previous[key]).map(key => [key, next[key]]));
     if (Object.keys(patch).length && !staffView) return false;
     apply(next);

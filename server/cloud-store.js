@@ -1,10 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
-import { initialData } from '../src/store.js';
+import { initialData, posCollections } from '../src/store.js';
 import { findProfileAvatar } from '../src/profile-avatars.js';
 import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-address.js';
 import { failure } from './cash-gateway.js';
 
-const adminFields = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings'];
+const adminFields = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 
 export function cloudDatabase(env = process.env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw failure(503, 'A conexão com o banco da loja ainda não foi configurada.');
@@ -85,7 +85,12 @@ export function customerShop(state, user, code) {
 }
 
 export function updateAdminState(current, patch) {
-  return { ...current, ...Object.fromEntries(adminFields.filter(key => Object.hasOwn(patch, key)).map(key => [key, patch[key]])) };
+  const fields = Object.fromEntries(adminFields.filter(key => Object.hasOwn(patch, key)).map(key => [key, patch[key]]));
+  if (Object.hasOwn(fields, 'hiddenPosCollections')) {
+    if (!Array.isArray(fields.hiddenPosCollections)) throw failure(400, 'Configuração de coleções inválida.');
+    fields.hiddenPosCollections = posCollections.filter(name => fields.hiddenPosCollections.includes(name));
+  }
+  return { ...current, ...fields };
 }
 
 export async function readGateway(db, kind, id) {
