@@ -393,6 +393,7 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 }
 .menu-products-table td { vertical-align: top; }
 .pos-collections { max-width: 560px; }
+.pos-collections > p { margin: 0; }
 .pos-collections fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .pos-collection {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;

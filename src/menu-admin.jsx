@@ -80,24 +80,27 @@ function ProductOptionList({ items, empty, extra = false }) {
 }
 
 export function PosCollections() {
-  const { data, commitData, flushCloud, tell } = useShop();
+  const { data, commitData, flushCloud } = useShop();
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
-  const changed = posCollections.some(name => Object.hasOwn(draft, name)
-    && draft[name] !== data.hiddenPosCollections.includes(name));
+  const [feedback, setFeedback] = useState('');
+  const changed = Object.keys(draft).length > 0;
 
   async function save(event) {
     event.preventDefault();
     if (!changed || saving) return;
     setSaving(true);
+    setFeedback('');
     try {
       const queued = commitData(current => ({
         ...current,
         hiddenPosCollections: posCollections.filter(name => draft[name] ?? current.hiddenPosCollections.includes(name))
-      }));
+      }), { optimistic: false });
       if (queued && await flushCloud()) {
         setDraft({});
-        tell('Coleções do PDV atualizadas.');
+        setFeedback('success');
+      } else {
+        setFeedback('error');
       }
     } finally {
       setSaving(false);
@@ -119,7 +122,13 @@ export function PosCollections() {
               <input type="checkbox" className="sr-only" role="switch" checked={active}
                 onChange={event => {
                   const hidden = !event.target.checked;
-                  setDraft(current => ({ ...current, [name]: hidden }));
+                  setFeedback('');
+                  setDraft(current => {
+                    const next = { ...current };
+                    if (hidden === data.hiddenPosCollections.includes(name)) delete next[name];
+                    else next[name] = hidden;
+                    return next;
+                  });
                 }} />
               <span className="pos-collection-switch" aria-hidden="true" />
             </span>
@@ -127,6 +136,8 @@ export function PosCollections() {
         })}
       </fieldset>
       <button className="button primary" disabled={saving || !changed}>{saving ? 'Salvando…' : 'Salvar coleções'}</button>
+      {feedback === 'error' && <p role="alert" className="error">Não foi possível confirmar o salvamento. Tente novamente.</p>}
+      {feedback === 'success' && <p role="status" className="muted">Coleções do PDV salvas.</p>}
     </form>
   </>;
 }

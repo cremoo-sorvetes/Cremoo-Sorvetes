@@ -42,7 +42,7 @@ export function ShopProvider({ children, staff }) {
     const before = epoch.current;
     try {
       const next = await cloudRequest('/api/shop' + (staffView ? '?view=staff' : ''));
-      if (before !== epoch.current || inFlight.current) return;
+      if (before !== epoch.current || inFlight.current || (staffView && next.revision < revision.current)) return;
       revision.current = next.revision ?? 0;
       apply({ ...initialData, ...next.data, cart: current.current.cart, posCart: current.current.posCart,
         posCustomerId: current.current.posCustomerId, deliveryAddress: current.current.deliveryAddress, session: userId });
@@ -103,22 +103,27 @@ export function ShopProvider({ children, staff }) {
     return () => clearTimeout(timer);
   }, [message]);
 
-  const commitData = useCallback(update => {
+  const commitData = useCallback((update, { optimistic = true } = {}) => {
     const previous = current.current;
     const next = update(previous);
     if (!next) return false;
     const shared = ['products', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
     const patch = Object.fromEntries(shared.filter(key => next[key] !== previous[key]).map(key => [key, next[key]]));
     if (Object.keys(patch).length && !staffView) return false;
-    apply(next);
-    if (!Object.keys(patch).length) return true;
+    if (!Object.keys(patch).length) {
+      apply(next);
+      return true;
+    }
+    if (optimistic) apply(next);
     const ticket = epoch.current;
     inFlight.current++;
     queue.current = queue.current.then(async () => {
       try {
         if (ticket !== epoch.current) return false;
         const saved = await cloudRequest('/api/shop', { action: 'admin', revision: revision.current, patch });
+        if (ticket !== epoch.current) return false;
         revision.current = saved.revision;
+        if (!optimistic) apply({ ...current.current, ...patch });
         return true;
       } catch (failure) {
         epoch.current++;
