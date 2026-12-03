@@ -315,6 +315,8 @@
 .client-role-picker .option-picker-options {
   position: absolute; top: calc(100% + 6px); inset-inline: 0; z-index: 2; box-shadow: var(--soft-shadow);
 }
+.client-identity { display: flex; align-items: center; gap: 9px; min-width: 120px; overflow-wrap: anywhere; }
+.client-identity .profile-avatar { width: 40px; height: 40px; font-size: .85rem; border-width: 2px; }
 .delivery-payment-actions .actions { flex-wrap: wrap; }
 .pos-split-option { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; }
 .pos-split-option input { flex: 0 0 auto; margin: 0; }

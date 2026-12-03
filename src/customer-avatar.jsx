@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Check, User } from '@phosphor-icons/react';
-import { supabase } from './cloud-client';
+import { cloudRequest, supabase } from './cloud-client';
 import { photoTypes, resizePhoto } from './image-upload';
 import { findProfileAvatar, profileAvatars, profileAvatarUrl } from './profile-avatars';
 import { Dialog } from './ui';
@@ -8,29 +8,56 @@ import { Dialog } from './ui';
 const bucket = () => supabase.storage.from('cremoo-avatars');
 const path = id => id + '/avatar.jpg';
 
-export function CustomerAvatar({ customer, version = 0 }) {
+export function CustomerAvatar({ customer, version = 0, staff = false, decorative = false }) {
   const [photo, setPhoto] = useState(null);
+  const [visible, setVisible] = useState(!staff);
+  const avatarRef = useRef(null);
   const id = customer?.id;
   const illustrated = findProfileAvatar(customer?.avatar);
+  const photoVersion = staff ? customer?.photoVersion : version;
+
   useEffect(() => {
-    if (!id || illustrated) return;
+    if (visible || illustrated || !avatarRef.current) return;
+    if (!globalThis.IntersectionObserver) {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setVisible(true);
+    });
+    observer.observe(avatarRef.current);
+    return () => observer.disconnect();
+  }, [illustrated, visible]);
+
+  useEffect(() => {
+    if (!visible || !id || illustrated) return;
     const controller = new AbortController();
-    let url;
-    bucket().download(path(id), {}, { signal: controller.signal, cache: 'no-store' }).then(({ data }) => {
-      if (!data || controller.signal.aborted) return;
-      url = URL.createObjectURL(data);
-      setPhoto({ id, version, url });
-    }).catch(() => {});
+    let localUrl;
+    async function load() {
+      try {
+        if (staff) {
+          const { url } = await cloudRequest('/api/customer-avatar?id=' + encodeURIComponent(id));
+          if (url && !controller.signal.aborted) setPhoto({ id, version: photoVersion, url });
+          return;
+        }
+        const { data } = await bucket().download(path(id), {}, { signal: controller.signal, cache: 'no-store' });
+        if (!data || controller.signal.aborted) return;
+        localUrl = URL.createObjectURL(data);
+        setPhoto({ id, version: photoVersion, url: localUrl });
+      } catch { /* As iniciais continuam disponíveis sem a foto. */ }
+    }
+    void load();
     return () => {
       controller.abort();
-      if (url) URL.revokeObjectURL(url);
+      if (localUrl) URL.revokeObjectURL(localUrl);
     };
-  }, [id, version, illustrated]);
+  }, [id, photoVersion, illustrated, visible, staff]);
 
   const initials = customer?.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase();
-  return <span className="profile-avatar">
-    {illustrated ? <img src={profileAvatarUrl(illustrated.id)} alt={`Avatar de ${illustrated.label}`} />
-      : photo?.id === id && photo?.version === version ? <img src={photo.url} alt="Foto de perfil" />
+  return <span className="profile-avatar" ref={avatarRef} aria-hidden={decorative || undefined}>
+    {illustrated ? <img src={profileAvatarUrl(illustrated.id)} alt={decorative ? '' : `Avatar de ${illustrated.label}`} />
+      : photo && photo.id === id && photo.version === photoVersion ? <img src={photo.url} alt={decorative ? '' : 'Foto de perfil'}
+        onError={() => setPhoto(current => current?.url === photo.url ? null : current)} />
       : <span aria-hidden="true">{initials || <User size={28} />}</span>}
   </span>;
 }

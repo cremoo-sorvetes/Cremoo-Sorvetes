@@ -6,6 +6,7 @@ import { partnerAccount } from './partner-program.js';
 import { date, money, searchCustomers } from './store';
 import { Dialog, Empty, useShop } from './ui';
 import { OptionPicker } from './option-picker';
+import { CustomerAvatar } from './customer-avatar';
 
 export const partnerRequest = body => cloudRequest('/api/partners', body);
 
@@ -177,7 +178,10 @@ export function Clients() {
     </div>
     {!customers.length ? <Empty>Nenhum cliente encontrado.</Empty> : <div className="table-wrap"><table>
       <thead><tr><th scope="col">Cliente</th><th scope="col">ID</th><th scope="col">Cargos</th></tr></thead>
-      <tbody>{customers.map(item => <tr key={item.id}><td><b>{item.name}</b><small>{item.email}</small></td><td>{item.code ?? '—'}</td>
+      <tbody>{customers.map(item => <tr key={item.id}><td><div className="client-identity">
+        <CustomerAvatar customer={item} staff decorative />
+        <div><b>{item.name}</b><small>{item.email}</small></div>
+      </div></td><td>{item.code ?? '—'}</td>
         <td><div className="row actions">{Object.entries({ influencer: 'Influencer', courier: 'Entregador' }).map(([role, label]) => <button
           type="button" key={role} className={data.partners[item.id]?.[role]?.active ? 'button primary' : 'button outline'}
           aria-label={`${label} de ${item.name}`}

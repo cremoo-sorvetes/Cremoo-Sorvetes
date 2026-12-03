@@ -10,7 +10,7 @@ async function customers(db) {
     if (result.error) throw failure(503, 'Não foi possível consultar os clientes.');
     const users = result.data.users.filter(user => !user.is_anonymous && !isStaff(user));
     const codes = await customerCodes(db, users.map(user => user.id));
-    profiles.push(...users.map(user => customerProfile(user, codes.get(user.id))));
+    profiles.push(...users.map(user => ({ ...customerProfile(user, codes.get(user.id)), photoVersion: user.updated_at })));
     if (!result.data.nextPage || result.data.users.length < 100) return profiles;
   }
 }
