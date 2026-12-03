@@ -45,7 +45,7 @@ export function AdminShell({ page, children }) {
         {key === 'menu' && menuSection && <div className="admin-submenu-group" role="group" aria-label="Submenus do Cardápio">
           <a href={href('menu')} aria-current={page === 'menu' ? 'page' : undefined}>Produtos</a>
           <a href={href('addons')} aria-current={page === 'addons' ? 'page' : undefined}>Acompanhamentos</a>
-          <a href={href('pos-collections')} aria-current={page === 'pos-collections' ? 'page' : undefined}>Coleções do PDV</a>
+          <a href={href('pos-collections')} aria-current={page === 'pos-collections' ? 'page' : undefined}>Coleções</a>
         </div>}
       </React.Fragment>)}</nav>
       <a className="back-shop" href={href('delivery')}><ArrowLeft size={18} /> Loja online</a>

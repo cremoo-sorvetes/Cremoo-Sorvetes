@@ -128,8 +128,8 @@ export function PosCollections() {
   }
 
   return <>
-    <h1>Coleções do PDV</h1>
-    <p className="muted">Escolha quais abas aparecem na tela de vendas. Os produtos continuam disponíveis pela busca.</p>
+    <h1>Coleções</h1>
+    <p className="muted">Escolha quais abas aparecem no PDV e no delivery. A aba Favoritos é exclusiva do PDV.</p>
     <form className="panel pos-collections" onSubmit={save}>
       <fieldset disabled={saving}>
         <legend className="sr-only">Abas da tela de vendas</legend>
@@ -157,7 +157,7 @@ export function PosCollections() {
       </fieldset>
       <button className="button primary" disabled={saving || !changed}>{saving ? 'Salvando…' : 'Salvar coleções'}</button>
       {feedback === 'error' && <p role="alert" className="error">Não foi possível confirmar o salvamento. Tente novamente.</p>}
-      {feedback === 'success' && <p role="status" className="muted">Coleções do PDV salvas.</p>}
+      {feedback === 'success' && <p role="status" className="muted">Coleções salvas.</p>}
     </form>
   </>;
 }

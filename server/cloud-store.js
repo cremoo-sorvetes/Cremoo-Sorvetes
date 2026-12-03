@@ -78,6 +78,7 @@ export function customerShop(state, user, code) {
   const settings = state.settings;
   return {
     ingredients: null,
+    hiddenPosCollections: state.hiddenPosCollections ?? [],
     products: state.products.filter(item => item.active).map(({ unitCost, minimum, recipe, sizes, ...item }) => {
       const product = { ...item, unitCost, recipe, sizes };
       const stock = availableStock(state, product);

@@ -106,12 +106,14 @@ export function Catalog({ searching }) {
   const { data, changeCart, tell, cartFeedback } = useShop();
   const initialFeedbackVersion = useRef(cartFeedback?.version ?? 0);
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState('Todos');
   const [order, setOrder] = useState('featured');
   const [sorting, setSorting] = useState(false);
   const [selected, setSelected] = useState(null);
   const basket = cartLines(data.products, data.cart, data.addons);
-  const products = data.products.filter(item => item.active && (!category || item.category === category)
+  const visibleCategories = ['Todos', ...categoryOrder].filter(name => !data.hiddenPosCollections.includes(name));
+  const activeCategory = visibleCategories.includes(category) ? category : 'Todos';
+  const products = data.products.filter(item => item.active && (activeCategory === 'Todos' || item.category === activeCategory)
     && searchText(item.name + ' ' + item.description).includes(searchText(query)));
   products.sort((a, b) => order === 'asc' ? startingPrice(a) - startingPrice(b)
     : order === 'desc' ? startingPrice(b) - startingPrice(a) : Number(b.featured) - Number(a.featured));
@@ -120,20 +122,23 @@ export function Catalog({ searching }) {
     else if (changeCart('cart', product.id, 1)) tell('Adicionado à sacola.');
   }
   const selectedProduct = data.products.find(product => product.id === selected);
-  const showHighlights = !searching && !category && !query && order === 'featured' && products.some(product => product.featured);
+  const showHighlights = !searching && activeCategory === 'Todos' && !query && order === 'featured' && products.some(product => product.featured);
   const groups = showHighlights
     ? [['Destaques da Semana', products.filter(product => product.featured)], ['Cardápio completo', products.filter(product => !product.featured)]]
-    : [[category || (searching || query ? 'Resultados da busca' : 'Cardápio'), products]];
+    : [[activeCategory === 'Todos' ? (searching || query ? 'Resultados da busca' : 'Cardápio') : activeCategory, products]];
   return <section className="catalog-section">
     {searching && <h1>Buscar sabores</h1>}
     <div className="search catalog-search">
       <MagnifyingGlass size={23} /><input aria-label="Buscar no cardápio" autoFocus={searching} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar no CREMOO..." />
       <button className="icon" aria-label="Ordenar produtos" onClick={() => setSorting(true)}><Sliders size={23} /></button>
     </div>
-    <div className="category-rail" aria-label="Categorias">{['', ...categoryOrder].map(name => {
+    {visibleCategories.length > 0 && <div className="category-rail" aria-label="Categorias">{visibleCategories.map(name => {
       const Icon = categoryIcons[name] ?? IceCream;
-      return <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}><Icon size={30} />{name || 'Todos'}</button>;
-    })}</div>
+      return <button key={name} aria-pressed={activeCategory === name}
+        onClick={() => setCategory(name === activeCategory && !visibleCategories.includes('Todos') ? 'Todos' : name)}>
+        <Icon size={30} />{name}
+      </button>;
+    })}</div>}
     {groups.filter(([, items]) => items.length).map(([title, items], index) => <section className="catalog-group" key={title}>
       <h2>{title}</h2>
       <div className={`shop-grid${showHighlights && index === 0 ? ' highlight-grid' : ''}`}>{items.map(product => <article className="shop-product" key={product.id}>
