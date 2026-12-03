@@ -338,6 +338,14 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 .pos-product > .product-photo { aspect-ratio: 1.18; border-radius: 6px; margin-bottom: 5px; }
 .pos-product > b { font-size: clamp(.9rem, 1.5vw, 1.15rem); line-height: 1.21; }
 .pos-product > span { margin-top: auto; padding-top: 3px; }
+.pos-product-status { color: var(--brand-deep); font-size: .82rem; margin-top: 3px; }
+.product-supply-status small { margin-top: 3px; }
+.product-supply-status ul { margin: 3px 0 6px; padding-left: 19px; }
+.product-supply-sizes { min-width: 0; }
+.product-supply-sizes summary { cursor: pointer; color: var(--brand-deep); font-weight: 800; padding-block: 8px; }
+.product-supply-sizes .recipe-fields { margin-top: 6px; }
+.menu-product-actions { gap: 5px; }
+.menu-product-actions .button { padding-inline: 9px; }
 .pos-basket { border-radius: 12px; background: #fff; padding: 17px; }
 .pos-basket h2 { margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid var(--border); }
 .pos-customer, .pos-order-customer { padding: 9px 10px; margin-bottom: 12px; border-radius: 9px; background: #faefe4; }

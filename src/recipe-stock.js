@@ -112,3 +112,27 @@ export function availableAddonStock(data, addon) {
   if (!addon.recipe?.length) return undefined;
   return availableFromUses(data, usesForItem(data, { stockMode: 'recipe', recipe: addon.recipe }, null, []), new Map());
 }
+
+export function saleAvailability(data, product) {
+  if (!product.active) return { stock: 0, label: 'Oculto', detail: 'Ative a opção de exibir o produto no cadastro.' };
+  const stock = availableStock(data, product);
+  if (stock) return { stock, label: 'À venda' };
+  if (product.stockMode !== 'recipe') {
+    return product.stockMode === 'unit'
+      ? { stock, label: 'Sem unidades', detail: 'Registre uma entrada em Estoque → Itens prontos.' }
+      : { stock, label: 'Defina como vende', detail: 'Escolha se o produto é montado na hora ou vendido como item pronto.' };
+  }
+  const options = product.sizes?.length ? product.sizes : [null];
+  const recipes = options.map(size => ({ size, rows: productRecipe(product, size) })).filter(({ rows }) => rows.length);
+  if (!recipes.length) return { stock, label: 'Receita pendente', detail: 'Vincule os insumos utilizados em uma porção.' };
+  const shortages = recipes.map(({ size, rows }) => ({
+    name: size?.name,
+    items: rows.flatMap(row => {
+      const ingredient = data.ingredients.find(item => item.id === row.ingredientId);
+      return !ingredient || ingredient.stock < row.qty
+        ? [{ name: ingredient?.name ?? 'Insumo não disponível', stock: ingredient?.stock ?? 0, unit: ingredient?.unit, required: row.qty }]
+        : [];
+    })
+  })).filter(({ items }) => items.length);
+  return { stock, label: 'Faltam insumos', detail: 'Registre a entrada dos insumos necessários para liberar a venda.', shortages };
+}

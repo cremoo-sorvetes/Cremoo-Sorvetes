@@ -3,22 +3,22 @@ import { MagnifyingGlass, PencilSimple, Plus } from '@phosphor-icons/react';
 import { PhotoField } from './product-options';
 import { cupSizeOptions, cupVolume } from './cup-sizes.js';
 import { CupSizeIcon } from './cup-size-icon';
-import { RecipeFields, validRecipe } from './recipe-fields';
-import { productRecipe } from './recipe-stock.js';
+import { ProductSupply } from './product-supply';
+import { saleAvailability } from './recipe-stock.js';
 import { categories, money, posCollections, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 
-function ProductEditor({ product, close }) {
-  const { data, setData, tell } = useShop();
+function ProductEditor({ product, close, onCreated }) {
+  const { data, commitData, flushCloud, tell } = useShop();
   const [photo, setPhoto] = useState(product.photo ?? '');
   const [sizes, setSizes] = useState(() => cupSizeOptions(product.sizes ?? []));
-  const [stockMode, setStockMode] = useState(product.stockMode ?? (product.id ? 'unit' : 'recipe'));
-  const [recipe, setRecipe] = useState(product.recipe ?? []);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const updateSize = (id, fields) => setSizes(current => current.map(size => size.id === id ? { ...size, ...fields } : size));
 
-  function save(event) {
+  async function save(event) {
     event.preventDefault();
+    if (saving) return;
     const fields = new FormData(event.currentTarget);
     const name = fields.get('name').trim();
     const sku = fields.get('sku').trim().toUpperCase();
@@ -27,32 +27,32 @@ function ProductEditor({ product, close }) {
     const cleanSizes = sizes.filter(size => size.selected).map(({ selected, priceInput, ...size }) => ({
       ...size, price: priceInput === undefined ? size.price : Math.round(Number(priceInput) * 100)
     }));
-    if (stockMode === 'recipe') {
-      if (![recipe, ...cleanSizes.map(size => size.recipe ?? [])].every(rows => validRecipe(rows, data.ingredients))) {
-        return setError('Confira os insumos e as quantidades da receita.');
-      }
-      if (fields.has('active') && !(cleanSizes.length ? cleanSizes.every(size => productRecipe({ recipe }, size).length) : recipe.length)) {
-        return setError('Vincule insumos a cada tamanho oferecido ou cadastre uma receita padrão para ativar o produto.');
-      }
-    }
-
     const details = {
       name, sku, photo, category: fields.get('category'), description: fields.get('description').trim(),
       price: Math.round(Number(fields.get('price')) * 100), active: fields.has('active'),
-      featured: fields.has('featured'), sizes: cleanSizes, addonIds: fields.getAll('addon'), stockMode, recipe
+      featured: fields.has('featured'), sizes: cleanSizes, addonIds: fields.getAll('addon')
     };
     const newId = product.id ? null : crypto.randomUUID();
-    setData(current => ({
-      ...current,
-      products: product.id
-        ? current.products.map(item => item.id === product.id ? { ...item, ...details } : item)
-        : [...current.products, { ...details, id: newId, stock: 0, minimum: 0 }]
-    }));
-    close();
-    tell(product.id ? 'Produto atualizado.' : 'Produto cadastrado.');
+    setSaving(true);
+    setError('');
+    try {
+      const queued = commitData(current => ({
+        ...current,
+        products: product.id
+          ? current.products.map(item => item.id === product.id ? {
+            ...item, ...details,
+            sizes: cleanSizes.map(size => ({ ...size, recipe: item.sizes?.find(saved => saved.id === size.id)?.recipe ?? size.recipe }))
+          } : item)
+          : [...current.products, { ...details, id: newId, stock: 0, minimum: 0, stockMode: 'recipe' }]
+      }), { optimistic: false });
+      if (!queued || !await flushCloud()) return setError('Não foi possível confirmar a gravação. Tente novamente.');
+      if (newId) onCreated(newId);
+      else close();
+      tell(product.id ? 'Produto atualizado.' : 'Produto cadastrado.');
+    } finally { setSaving(false); }
   }
 
-  return <Dialog title={product.id ? 'Editar produto' : 'Novo produto'} close={close}><form onSubmit={save}>
+  return <Dialog title={product.id ? 'Editar produto' : 'Novo produto'} close={() => { if (!saving) close(); }}><form onSubmit={save}>
     <label>Nome do produto<input name="name" defaultValue={product.name} required /></label>
     <div className="form-grid">
       <label>SKU<input name="sku" defaultValue={product.sku} required /></label>
@@ -61,12 +61,6 @@ function ProductEditor({ product, close }) {
     <label>Preço base em reais<input name="price" type="number" min="0" step="0.01" defaultValue={(product.price ?? 0) / 100} required /><small>Usado quando o produto não tem tamanhos.</small></label>
     <label>Descrição<textarea name="description" defaultValue={product.description} /></label>
     <PhotoField label="Foto do produto" photo={photo} update={setPhoto} />
-    <label>Controle de estoque<select value={stockMode} onChange={event => setStockMode(event.target.value)}>
-      <option value="recipe">Produto montado com insumos</option>
-      <option value="unit">Item pronto com estoque por unidade</option>
-    </select></label>
-    {stockMode === 'recipe' && <RecipeFields legend="Receita padrão" recipe={recipe} ingredients={data.ingredients}
-      onChange={setRecipe} hint="Informe o consumo por porção. A receita padrão também vale para tamanhos sem receita própria." />}
     <fieldset className="option-group"><legend>Tamanhos dos copos</legend>
       <small>Marque os tamanhos oferecidos e informe o preço final de cada um. A escolha do tamanho é obrigatória na venda.</small>
       {sizes.map(size => <div className="cup-size-editor" key={size.id}>
@@ -83,8 +77,6 @@ function ProductEditor({ product, close }) {
               onChange={event => updateSize(size.id, { priceInput: event.currentTarget.value })} />
           </label>
           <PhotoField label={`Foto de ${size.name} (opcional)`} photo={size.photo} update={value => updateSize(size.id, { photo: value })} />
-          {stockMode === 'recipe' && <RecipeFields legend={`Receita de ${size.name}`} recipe={size.recipe} ingredients={data.ingredients}
-            onChange={value => updateSize(size.id, { recipe: value })} hint="Ao preencher esta receita, ela substitui a receita padrão para este tamanho." />}
         </div>}
       </div>)}
     </fieldset>
@@ -95,7 +87,7 @@ function ProductEditor({ product, close }) {
     <label className="check"><input type="checkbox" name="active" defaultChecked={product.active ?? true} /> Exibir no cardápio e PDV</label>
     <label className="check"><input type="checkbox" name="featured" defaultChecked={product.featured} /> Marcar como destaque</label>
     {error && <p role="alert" className="error">{error}</p>}
-    <button className="button primary">Salvar produto</button>
+    <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : product.id ? 'Salvar produto' : 'Salvar e configurar venda'}</button>
   </form></Dialog>;
 }
 
@@ -177,6 +169,8 @@ export function MenuAdmin() {
   const [category, setCategory] = useState('');
   const [visibility, setVisibility] = useState('');
   const [editing, setEditing] = useState(null);
+  const [supplyId, setSupplyId] = useState(null);
+  const supply = data.products.find(product => product.id === supplyId);
   const products = data.products.filter(product =>
     (!category || category === product.category)
     && (!visibility || product.active === (visibility === 'visible'))
@@ -195,23 +189,29 @@ export function MenuAdmin() {
       <select aria-label="Visibilidade no cardápio" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="">Todos os produtos</option><option value="visible">Visíveis</option><option value="hidden">Ocultos</option></select>
     </div>
     {products.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label="Produtos do cardápio"><table className="menu-products-table" role="table">
-      <thead role="rowgroup"><tr role="row">{['Produto', 'Preço de venda', 'Tamanhos dos copos', 'Acompanhamentos vinculados', 'Cardápio', 'Ações'].map(label => <th key={label} role="columnheader" scope="col">{label}</th>)}</tr></thead>
+      <thead role="rowgroup"><tr role="row">{['Produto', 'Preço de venda', 'Tamanhos dos copos', 'Acompanhamentos vinculados', 'Venda', 'Ações'].map(label => <th key={label} role="columnheader" scope="col">{label}</th>)}</tr></thead>
       <tbody role="rowgroup">{products.map(product => {
         const sizes = product.sizes ?? [];
         const addons = data.addons.filter(addon => product.addonIds?.includes(addon.id));
+        const availability = saleAvailability(data, product);
         return <tr key={product.id} role="row">
         <td role="cell"><div className="stock-product"><ProductPhoto photo={product.photo} /><div><b>{product.name}</b>
-          <small>{product.sku} · {product.category} · {product.stockMode === 'recipe' ? 'Montado' : 'Item pronto'}</small>
+          <small>{product.sku} · {product.category}</small>
           {!sizes.length && !addons.length && <small className="menu-no-options">Sem tamanhos ou adicionais</small>}
         </div></div></td>
         <td role="cell"><span className="menu-cell-label" aria-hidden="true">Preço de venda</span>{product.sizes?.length ? 'Desde ' : ''}{money(startingPrice(product))}</td>
         <td role="cell" className={!sizes.length ? 'menu-empty-options' : undefined}><span className="menu-cell-label" aria-hidden="true">Tamanhos dos copos</span><ProductOptionList items={sizes} empty="Sem tamanhos cadastrados" /></td>
         <td role="cell" className={!addons.length ? 'menu-empty-options' : undefined}><span className="menu-cell-label" aria-hidden="true">Acompanhamentos</span><ProductOptionList items={addons} empty="Nenhum vinculado" extra /></td>
-        <td role="cell"><span className={product.active ? 'badge good' : 'badge'}>{product.active ? 'Visível' : 'Oculto'}</span></td>
-        <td role="cell"><button className="button outline" aria-label={`Editar ${product.name}`} onClick={() => setEditing(product)}><PencilSimple size={17} />Editar</button></td>
+        <td role="cell"><span className={availability.stock ? 'badge good' : 'badge warn'}>{availability.label}</span></td>
+        <td role="cell"><div className="row actions menu-product-actions">
+          <button className="button outline" aria-label={`Editar ${product.name}`} onClick={() => setEditing(product)}><PencilSimple size={17} />Editar</button>
+          <button className="button outline" aria-label={`Configurar venda de ${product.name}`} onClick={() => setSupplyId(product.id)}>Disponibilidade</button>
+        </div></td>
       </tr>;
       })}</tbody>
     </table></div> : <Empty>Nenhum produto encontrado com esses filtros.</Empty>}
-    {editing && <ProductEditor product={editing} close={() => setEditing(null)} />}
+    {editing && <ProductEditor product={editing} close={() => setEditing(null)}
+      onCreated={id => { setEditing(null); setSupplyId(id); }} />}
+    {supply && <ProductSupply product={supply} close={() => setSupplyId(null)} />}
   </>;
 }
