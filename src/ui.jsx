@@ -208,8 +208,11 @@ export function ProductPhoto({ photo }) {
   return <img className="product-photo" src={photo} alt="" />;
 }
 
-export function Brand({ settings, linked = true }) {
-  const logo = settings.name === 'CREMOO' ? <img src="/art/cremoo-logo-v2.png" width="2280" height="686" alt="CREMOO" /> : settings.name;
+export function Brand({ settings, linked = true, onRed = false }) {
+  const asset = onRed
+    ? { src: '/art/cremoo-logo-fundo-vermelho.png', width: 2171, height: 724 }
+    : { src: '/art/cremoo-logo-fundo-creme.png', width: 1280, height: 427 };
+  const logo = settings.name === 'CREMOO' ? <img {...asset} alt="CREMOO" /> : settings.name;
   return linked ? <a className="brand" href={href('delivery')} aria-label={`${settings.name} · Loja online`}>{logo}</a>
     : <span className="brand">{logo}</span>;
 }

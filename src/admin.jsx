@@ -26,7 +26,7 @@ export function AdminShell({ page, children }) {
   const financial = page === 'finance' || page === 'cash' || page === 'reports';
   return <div className={`admin-shell admin-${page}`}>
     <header className="admin-header row between">
-      <Brand settings={data.settings} />
+      <Brand settings={data.settings} onRed />
       <strong className="admin-title">{pointOfSale ? 'VENDAS • PDV' : financial ? 'Painel Financeiro & Vendas' : 'Sistema de Gestão / PDV'}</strong>
       <div className="row header-controls">
         <span className="operator"><small>{pointOfSale ? 'Atendente' : 'Unidade: ' + data.settings.unit}</small><b>{data.settings.operator}</b></span>

@@ -78,7 +78,7 @@ export function CustomerShell({ page, children }) {
   return <div className={`customer-shell customer-${page}`}>
     {!auth && <header className="shop-header">
       <div className="wrap row between">
-        <Brand settings={data.settings} />
+        <Brand settings={data.settings} onRed />
         <button className="delivery-address" onClick={() => setAddressOpen(true)}>
           <span>Entregar em</span><strong><span>{addressLabel || 'Escolher endereço'}</span> <CaretDown size={15} /></strong>
         </button>
