@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState } from 'react';
-import { ArrowRight, Bag, BowlFood, CaretDown, Coffee, Eye, EyeSlash, House, IceCream, MagnifyingGlass, Package, Plus, Popsicle, Receipt, Sliders, User, X } from '@phosphor-icons/react';
+import { ArrowRight, Bag, CaretDown, Eye, EyeSlash, House, MagnifyingGlass, Plus, Receipt, Sliders, User, X } from '@phosphor-icons/react';
 import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, searchText, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
 import { Basket, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
@@ -11,6 +11,7 @@ import { supabase } from './cloud-client';
 import { AvatarPicker, AvatarUpload, CustomerAvatar } from './customer-avatar';
 import { addressDraft, deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
 import { DeliveryAddressFields } from './delivery-address-fields';
+import { CollectionIcon } from './collection-icon';
 
 const customerLinks = [
   ['delivery', 'Cardápio', House], ['search', 'Buscar', MagnifyingGlass],
@@ -99,7 +100,6 @@ export function CustomerShell({ page, children }) {
   </div>;
 }
 
-const categoryIcons = { Potes: Package, Picolés: Popsicle, Milkshakes: Coffee, Sorvetes: BowlFood, Bebidas: Coffee };
 const categoryOrder = ['Potes', 'Picolés', 'Milkshakes', 'Sorvetes', 'Bebidas'];
 
 export function Catalog({ searching }) {
@@ -132,13 +132,12 @@ export function Catalog({ searching }) {
       <MagnifyingGlass size={23} /><input aria-label="Buscar no cardápio" autoFocus={searching} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar no CREMOO..." />
       <button className="icon" aria-label="Ordenar produtos" onClick={() => setSorting(true)}><Sliders size={23} /></button>
     </div>
-    {visibleCategories.length > 0 && <div className="category-rail" aria-label="Categorias">{visibleCategories.map(name => {
-      const Icon = categoryIcons[name] ?? IceCream;
-      return <button key={name} aria-pressed={activeCategory === name}
+    {visibleCategories.length > 0 && <div className="category-rail" aria-label="Categorias">{visibleCategories.map(name => (
+      <button key={name} aria-pressed={activeCategory === name}
         onClick={() => setCategory(name === activeCategory && !visibleCategories.includes('Todos') ? 'Todos' : name)}>
-        <Icon size={30} />{name}
-      </button>;
-    })}</div>}
+        <CollectionIcon name={name} />{name}
+      </button>
+    ))}</div>}
     {groups.filter(([, items]) => items.length).map(([title, items], index) => <section className="catalog-group" key={title}>
       <h2>{title}</h2>
       <div className={`shop-grid${showHighlights && index === 0 ? ' highlight-grid' : ''}`}>{items.map(product => <article className="shop-product" key={product.id}>
