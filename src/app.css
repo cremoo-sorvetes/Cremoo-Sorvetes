@@ -153,6 +153,13 @@ td:first-child { min-width: 124px; }
 .bar-track span { position: absolute; width: 100%; bottom: 0; background: var(--brand); border-radius: inherit; }
 .hour-chart small { font-size: .68rem; }
 .settings { max-width: 540px; }
+.fiscal-settings { max-width: 880px; }
+.fiscal-settings fieldset { min-width: 0; display: grid; gap: 12px; border: 1px solid var(--line, #e5cbb8); border-radius: 14px; padding: 14px; margin: 0; }
+.fiscal-settings legend, .fiscal-settings summary { font-weight: 700; }
+.fiscal-settings summary { cursor: pointer; padding-block: 12px; }
+.fiscal-settings li + li { margin-top: 9px; }
+.fiscal-settings .partner-block { margin-bottom: 8px; }
+.fiscal-invoice { padding-block: 10px; }
 dialog { width: min(100% - 32px, 500px); max-height: calc(100dvh - 32px); overflow-y: auto; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
 dialog::backdrop { background: #37201799; }
 dialog header { margin-bottom: 14px; }

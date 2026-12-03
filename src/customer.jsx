@@ -14,6 +14,8 @@ import { DeliveryAddressFields } from './delivery-address-fields';
 import { CollectionIcon } from './collection-icon';
 import { isPartnerCode } from './partner-program.js';
 import { ProfilePartners } from './partners-ui';
+import { FiscalInvoice } from './fiscal-settings';
+import { fiscalCpf } from './fiscal-fields';
 
 function referralCode() {
   const code = new URLSearchParams(location.search).get('ref');
@@ -213,15 +215,17 @@ export function Cart({ paying }) {
           const form = new FormData(event.currentTarget);
           const destination = normalizeDeliveryAddress(destinationDraft);
           const contact = { name: form.get('name').trim(), phone: form.get('phone').trim() };
+          const cpf = fiscalCpf(form.get('fiscalCpf'));
           if (!contact.name || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))) return tell('Informe seu nome e um telefone com DDD.');
           if (!destination) return tell('Confira os campos do endereço de entrega.');
+          if (data.settings.fiscalDelivery && !cpf) return tell('Informe um CPF válido para a nota fiscal.');
           const ref = referralCode();
-          const signature = JSON.stringify([data.session, data.cart, method, destination, contact, ref]);
+          const signature = JSON.stringify([data.session, data.cart, method, destination, contact, cpf, ref]);
           if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, id: crypto.randomUUID() };
           const onlineId = checkoutAttempt.current.id;
           setPlacing(true);
           try {
-            const result = await checkout('cart', { channel: 'Delivery', deliveryAddress: destination, contact, method, onlineId, referralCode: ref });
+            const result = await checkout('cart', { channel: 'Delivery', deliveryAddress: destination, contact, method, onlineId, referralCode: ref, fiscalCpf: cpf });
             if (!result) return;
             void saveAddress(destination).catch(failure => tell(failure.message));
             go('history');
@@ -236,6 +240,9 @@ export function Cart({ paying }) {
           </label>)}
           <DeliveryAddressFields value={destinationDraft}
             onChange={update => setEditedAddress(previous => update(previous ?? addressDraft(deliveryAddress)))} required />
+          {data.settings.fiscalDelivery && <label>CPF para a nota fiscal<input name="fiscalCpf" inputMode="numeric" maxLength={14} required />
+            <small>O CPF identifica o destinatário na NFC-e para entrega em {data.settings.fiscalDelivery.city}, GO.</small>
+          </label>}
           <PaymentMethodPicker label="Forma de pagamento online" method={method} onChange={setMethod} options={Object.keys(onlineMethods)} />
           <button className="button primary" disabled={placing}>{placing ? 'Preparando pedido…' : 'Continuar para pagamento'}</button>
         </form> : <a className="button primary" href={href('checkout')}>Continuar para entrega <ArrowRight size={18} /></a>}
@@ -296,6 +303,7 @@ export function History() {
       })}</ul>
       <p className="muted">{order.address} · {order.method}{order.onlinePayment ? ' online' : ' na entrega'}</p>
       {order.onlinePayment && <DeliveryPaymentActions order={order} />}
+      <FiscalInvoice order={order} />
       <div className="row between total"><strong>{money(order.total)}</strong>{!awaitingDeliveryPayment(order) && <button className="button primary" onClick={() => reorder(order)}>Refazer pedido</button>}</div>
     </article>)}</div>
   </div>;

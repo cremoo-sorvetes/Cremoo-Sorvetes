@@ -3,6 +3,7 @@ import { asaas, failure } from '../server/cash-gateway.js';
 import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, writeGateway } from '../server/cloud-store.js';
 import { applyOnlinePayment } from '../src/store.js';
 import { onlineMethods } from '../src/delivery-payment.js';
+import { scheduleFiscalOrder } from '../server/fiscal.js';
 
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const final = ['paid', 'cancelled', 'expired', 'failed'];
@@ -31,6 +32,7 @@ async function settle(db, order, record, state) {
     return { data: applyOnlinePayment(current, id, displayPayment(next, order)), payment: latest.onlinePayment };
   });
   if (final.includes(outcome.payment.state)) return outcome.payment;
+  if (state === 'paid') scheduleFiscalOrder(db, order.id);
   await writeGateway(db, 'delivery', id, next);
   return displayPayment(next, order);
 }

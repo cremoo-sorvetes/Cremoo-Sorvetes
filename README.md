@@ -44,3 +44,9 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 - Comece no ambiente **Sandbox**. Valide a criação de pedidos, a confirmação do pagamento e a emissão de boletos antes de usar credenciais de produção.
 - O catálogo e os registros começam vazios. Cadastre os produtos, acompanhamentos e estoque reais no painel da loja. Registros antigos do navegador não são importados automaticamente.
 - Débito e crédito em maquininha integrada no PDV ainda dependem da operadora e do modelo do terminal. Pagamentos externos continuam disponíveis no PDV.
+
+## Emissão fiscal em Goiás
+
+Em um Supabase existente, aplique a [migração da fila fiscal](supabase/migrations/202612030002_fiscal_payment_outbox.sql) no SQL Editor antes de ativar a emissão. Em **Configurações → Emissão fiscal · SEFAZ GO**, abra **Como configurar e testar**. Registre o certificado e o CSC por ambiente na Focus NFe.
+
+O sistema usa NFC-e modelo 65 para balcão e delivery local quando aplicável. Valide os códigos fiscais e cada canal em homologação. O cartão do checkout online e o terminal do PDV dependem dos dados fiscais da operadora. Consulte rejeições e reenvie após corrigir em **Emissões recentes**. A rotina diária do Supabase também consulta emissões com falha temporária.

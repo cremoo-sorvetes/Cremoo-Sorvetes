@@ -14,6 +14,7 @@ import { ProductProfit } from './product-profit';
 import { normalizeLocation } from './delivery-address.js';
 import { deliveryStatuses } from './partner-program.js';
 import { partnerRequest } from './partners-ui';
+import { FiscalInvoice } from './fiscal-settings';
 
 export const adminLinks = [
   ['finance', 'Visão geral', ChartBar], ['pos', 'PDV / Vendas', ShoppingCart],
@@ -133,7 +134,7 @@ export function Pos() {
       setModal('');
     }}><label>Valor em reais<input name="discount" type="number" min="0" max={base / 100} step="0.01" defaultValue={applied / 100} required /></label><button className="button primary">Aplicar desconto</button></form></Dialog>}
     {modal === 'clear' && <Dialog title="Limpar pedido?" close={() => setModal('')}><p>Os itens e o vínculo do cliente serão removidos do pedido atual.</p><button className="button primary" onClick={() => { setData(current => ({ ...current, posCart: {}, posCustomerId: null })); setDiscount(0); setModal(''); }}>Limpar itens</button></Dialog>}
-    {modal === 'payment' && <PosPayment total={base - applied} customer={linkedCustomer} close={() => setModal('')} confirm={async payment => {
+    {modal === 'payment' && <PosPayment fiscal={data.fiscalPdv} total={base - applied} customer={linkedCustomer} close={() => setModal('')} confirm={async payment => {
       const order = await checkout('posCart', { ...payment, channel: 'PDV', discount: applied, customerId: data.posCustomerId });
       if (order) { setModal(''); setDiscount(0); tell(`Venda #${order.id} registrada.`); }
     }} />}
@@ -213,6 +214,7 @@ export function Orders({ initialChannel = '' }) {
         href={`https://www.google.com/maps/search/?api=1&query=${deliveryLocation.latitude}%2C${deliveryLocation.longitude}`}
         target="_blank" rel="noopener noreferrer">Ver localização no mapa</a></p>}
       {orderPayments(order).map(({ method, amount }) => <p key={method}>{method} · {money(amount)}</p>)}
+      <FiscalInvoice order={order} staff />
       {order.referral && <p>Influencer <b>{influencer?.name ?? 'Cadastro indisponível'}</b> · {money(order.referral.amount)}</p>}
       {exchanges.length > 0 && <><h3>Trocas deste cupom</h3><CashOperations operations={exchanges} /></>}
       {order.channel === 'Delivery' && <DeliveryAssignment key={order.id} order={order} />}

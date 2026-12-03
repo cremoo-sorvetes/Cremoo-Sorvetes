@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { failure } from '../server/cash-gateway.js';
 import { cloudDatabase, jsonHandler } from '../server/cloud-store.js';
+import { retryFiscalQueue } from '../server/fiscal.js';
 
 export default jsonHandler(async req => {
   if (req.method !== 'GET') throw failure(405, 'Método não permitido.');
@@ -11,8 +12,10 @@ export default jsonHandler(async req => {
     throw failure(401, 'Agendamento não autorizado.');
   }
 
-  const { error } = await cloudDatabase().from('cremoo_shop').select('id').eq('id', 1)
+  const db = cloudDatabase();
+  const { error } = await db.from('cremoo_shop').select('id').eq('id', 1)
     .abortSignal(AbortSignal.timeout(10000)).single();
   if (error) throw failure(503, 'Supabase indisponível.');
+  await retryFiscalQueue(db);
   return { ok: true };
 });

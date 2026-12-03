@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { GatewaySettings } from './cash-gateway';
+import { FiscalSettings } from './fiscal-settings';
 import { MagnifyingGlass, PencilSimple, Plus } from '@phosphor-icons/react';
 import { categories, date, exportCsv, money, searchText } from './store';
 import { parseCash } from './cash-closing.js';
@@ -179,5 +180,5 @@ export function Settings() {
     <label>Taxa de entrega em reais<input name="fee" type="number" min="0" step="0.01" required defaultValue={data.settings.fee / 100} />
       <small>Valor cobrado no delivery e repassado ao entregador vinculado quando a entrega for concluída.</small>
     </label>
-    <button className="button primary">Salvar configurações</button></form></section><GatewaySettings /></>;
+    <button className="button primary">Salvar configurações</button></form></section><GatewaySettings /><FiscalSettings /></>;
 }
