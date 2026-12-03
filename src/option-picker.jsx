@@ -1,0 +1,74 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { CaretDown, Check } from '@phosphor-icons/react';
+
+export function OptionPicker({ label, value, onChange, options, extraOptions = [], extraLabel, hideLabel = false, className = '' }) {
+  const [open, setOpen] = useState(false);
+  const pickerId = useId();
+  const root = useRef(null);
+  const trigger = useRef(null);
+  const panel = useRef(null);
+  const selected = useRef(null);
+  const current = [...options, ...extraOptions].find(option => option.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    (selected.current ?? panel.current.querySelector('button'))?.focus();
+    function outside(event) {
+      if (!root.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  function dismiss() {
+    trigger.current?.focus();
+    setOpen(false);
+  }
+
+  function onKeyDown(event) {
+    if (!open) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const buttons = Array.from(panel.current.querySelectorAll('button'));
+    if (!buttons.length) return;
+    event.preventDefault();
+    const currentIndex = buttons.indexOf(document.activeElement);
+    const offset = event.key === 'ArrowUp' ? -1 : 1;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : (currentIndex + offset + buttons.length) % buttons.length;
+    buttons[next].focus();
+  }
+
+  function renderOption(option) {
+    const active = option.value === value;
+    return <button key={option.value} type="button" ref={active ? selected : undefined} aria-pressed={active} onClick={() => {
+      onChange(option.value);
+      dismiss();
+    }}>
+      <span>{option.label}</span>{active && <Check size={17} weight="bold" aria-hidden="true" />}
+    </button>;
+  }
+
+  return <div ref={root} className={`option-picker ${className}`} onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }} onKeyDown={onKeyDown}>
+    <span className={hideLabel ? 'sr-only' : undefined} id={pickerId + '-label'}>{label}</span>
+    <button className="option-picker-trigger" type="button" ref={trigger} aria-expanded={open}
+      aria-controls={pickerId} aria-labelledby={pickerId + '-label ' + pickerId + '-value'}
+      onClick={() => setOpen(previous => !previous)}>
+      <span id={pickerId + '-value'}>{current?.label ?? value}</span><CaretDown size={18} aria-hidden="true" />
+    </button>
+    <div id={pickerId} ref={panel} className="option-picker-options" hidden={!open}>
+      {options.map(renderOption)}
+      {extraOptions.length > 0 && <div className="option-picker-extra" role="group" aria-label={extraLabel}>
+        <small aria-hidden="true">{extraLabel}</small>
+        {extraOptions.map(renderOption)}
+      </div>}
+    </div>
+  </div>;
+}

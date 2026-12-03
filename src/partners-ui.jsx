@@ -5,11 +5,17 @@ import { parseCash } from './cash-closing.js';
 import { partnerAccount } from './partner-program.js';
 import { date, money, searchCustomers } from './store';
 import { Dialog, Empty, useShop } from './ui';
+import { OptionPicker } from './option-picker';
 
 export const partnerRequest = body => cloudRequest('/api/partners', body);
 
 const pixTypes = { CPF: 'CPF', CNPJ: 'CNPJ', PHONE: 'Telefone (+55)', EMAIL: 'E-mail', EVP: 'Chave aleatória' };
 const displayDay = day => day.split('-').reverse().join('/');
+const clientRoleOptions = [
+  { value: '', label: 'Todos os clientes' },
+  { value: 'influencer', label: 'Influencers ativos' },
+  { value: 'courier', label: 'Entregadores ativos' }
+];
 
 function CopyValue({ label, value }) {
   const { tell } = useShop();
@@ -165,11 +171,9 @@ export function Clients() {
   const customer = data.customers.find(item => item.id === editing?.id);
   return <>
     <div className="section-heading"><h1>Clientes</h1></div>
-    <div className="filter-row"><label className="search"><MagnifyingGlass size={20} />
+    <div className="filter-row client-filters"><label className="search"><MagnifyingGlass size={20} />
       <input placeholder="Nome ou ID do cliente" aria-label="Buscar cliente por nome ou ID" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <select aria-label="Filtrar por cargo" value={filter} onChange={event => setFilter(event.target.value)}>
-        <option value="">Todos os clientes</option><option value="influencer">Influencers ativos</option><option value="courier">Entregadores ativos</option>
-      </select>
+      <OptionPicker label="Filtrar por cargo" value={filter} onChange={setFilter} options={clientRoleOptions} hideLabel className="client-role-picker" />
     </div>
     {!customers.length ? <Empty>Nenhum cliente encontrado.</Empty> : <div className="table-wrap"><table>
       <thead><tr><th scope="col">Cliente</th><th scope="col">ID</th><th scope="col">Cargos</th></tr></thead>
