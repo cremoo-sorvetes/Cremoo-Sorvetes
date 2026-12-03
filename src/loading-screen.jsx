@@ -1,20 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight } from '@phosphor-icons/react';
 import { Brand } from './ui';
 
 const stallTimeout = 12000;
 
-export function LoadingScreen({ settings, onComplete }) {
+export function LoadingScreen({ settings, onComplete, interactive = false, staticOnly = false }) {
   const videoRef = useRef(null);
+  const startRef = useRef(null);
   const [hasFrame, setHasFrame] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [started, setStarted] = useState(false);
 
   useEffect(() => {
+    if (staticOnly) return;
     const video = videoRef.current;
     const controller = new AbortController();
     const { signal } = controller;
     let timer;
     let lastTime = 0;
     let soundBlocked = false;
+    let playbackRequested = false;
 
     function cleanup() {
       clearTimeout(timer);
@@ -64,35 +69,55 @@ export function LoadingScreen({ settings, onComplete }) {
       playWithSound();
     }
 
+    function startPlayback() {
+      if (playbackRequested) return;
+      playbackRequested = true;
+      setStarted(true);
+      watchProgress();
+      playWithSound();
+    }
+
     video.addEventListener('timeupdate', () => {
-      if (video.currentTime === lastTime) return;
+      if (!playbackRequested || video.currentTime === lastTime) return;
       lastTime = video.currentTime;
       watchProgress();
     }, { signal });
     video.addEventListener('ended', finish, { signal });
-    video.addEventListener('error', mediaFailed, { signal });
+    video.addEventListener('error', () => {
+      if (playbackRequested) mediaFailed();
+    }, { signal });
     window.addEventListener('click', useInteraction, { signal });
     window.addEventListener('keydown', useInteraction, { signal });
-    video.defaultMuted = true;
-    watchProgress();
-    playWithSound();
+    startRef.current = startPlayback;
+    if (!interactive) {
+      video.defaultMuted = true;
+      startPlayback();
+    }
 
     return () => {
+      startRef.current = null;
       cleanup();
       if (!video.paused) video.pause();
     };
-  }, [onComplete]);
+  }, [interactive, onComplete, staticOnly]);
 
   return <main id="content" className="shop-loading">
     <div className="shop-loading-frame">
-      {!failed && <video className="shop-loading-video"
+      {!staticOnly && !failed && <video className="shop-loading-video"
         ref={videoRef} src="/art/carregamento-cremoo.mp4" width="1920" height="1080"
-        autoPlay muted playsInline preload="auto" disablePictureInPicture disableRemotePlayback aria-hidden="true"
+        autoPlay={!interactive} muted={!interactive} playsInline preload="auto"
+        disablePictureInPicture disableRemotePlayback aria-hidden="true"
         onPlaying={() => setHasFrame(true)} />}
       {(!hasFrame || failed) && <div className="shop-loading-placeholder">
         <Brand settings={settings} linked={false} />
       </div>}
     </div>
-    <p className="shop-loading-feedback" role="status">Carregando a Cremoo…</p>
+    <div className={interactive ? 'shop-loading-action' : undefined}>
+      {interactive && !started
+        ? <button className="button primary" type="button" onClick={() => startRef.current?.()}>
+          Abra a felicidade <ArrowRight size={20} aria-hidden="true" />
+        </button>
+        : <p className="shop-loading-feedback" role="status">Carregando a Cremoo…</p>}
+    </div>
   </main>;
 }

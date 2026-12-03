@@ -50,14 +50,23 @@ function App() {
 function ShopScreen({ page, isAdmin }) {
   const { data, admin: authorized, starting, error } = useShop();
   const [opening, setOpening] = useState(true);
+  const [deliveryOpened, setDeliveryOpened] = useState(false);
+  const isDelivery = Object.hasOwn(customer, page);
   const finishOpening = useCallback(() => setOpening(false), []);
+  const finishDelivery = useCallback(() => {
+    setDeliveryOpened(true);
+    finishOpening();
+  }, [finishOpening]);
 
   useEffect(() => {
-    if (starting) setOpening(true);
-  }, [starting]);
+    if (starting && !isDelivery) setOpening(true);
+  }, [starting, isDelivery]);
 
+  if (isDelivery && !deliveryOpened) {
+    return <LoadingScreen key="delivery-opening" settings={data.settings} interactive onComplete={finishDelivery} />;
+  }
   if (starting || opening) {
-    return <LoadingScreen settings={data.settings} onComplete={finishOpening} />;
+    return <LoadingScreen key="loading" settings={data.settings} staticOnly={isDelivery} onComplete={finishOpening} />;
   }
   const Shell = isAdmin && authorized ? AdminShell : CustomerShell;
   const content = isAdmin ? admin[page] : Object.hasOwn(customer, page) ? customer[page] : (
