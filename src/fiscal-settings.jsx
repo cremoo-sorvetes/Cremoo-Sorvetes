@@ -5,7 +5,17 @@ import { ProviderLogo } from './provider-logo';
 import { useShop } from './ui';
 
 const FiscalCatalog = lazy(() => import('./fiscal-catalog').then(module => ({ default: module.FiscalCatalog })));
-const fiscalRequest = (body, order) => cloudRequest('/api/fiscal' + (order ? '?order=' + encodeURIComponent(order) : ''), body);
+const loadNativeSettings = () => import('./native-fiscal-settings');
+const NativeFiscalEvent = lazy(() => loadNativeSettings().then(module => ({ default: module.NativeFiscalEvent })));
+const NativeFiscalFileLinks = lazy(() => loadNativeSettings().then(module => ({ default: module.NativeFiscalFileLinks })));
+const NativeFiscalTools = lazy(() => loadNativeSettings().then(module => ({ default: module.NativeFiscalTools })));
+const NativeFiscalArchive = lazy(() => loadNativeSettings().then(module => ({ default: module.NativeFiscalArchive })));
+const fiscalRequest = (body, order, provider) => {
+  const query = new URLSearchParams();
+  if (order) query.set('order', order);
+  if (provider) query.set('provider', provider);
+  return cloudRequest('/api/fiscal' + (query.size ? '?' + query : ''), body);
+};
 const defaults = {
   cnpj: '', city: '', municipality: '', nature: 'VENDA AO CONSUMIDOR', mode: 'homologation',
   regime: '', pdv: true, delivery: false, transport: '', transportMode: '0', posPix: '17', asaasAcquirer: '',
@@ -44,7 +54,8 @@ export function FiscalInvoice({ order, staff = false }) {
     <strong>Nota fiscal{staff && invoice.environment === 'homologation' ? ' · Homologação' : ''}</strong>
     <p>{statusLabels[invoice.status]}{invoice.document?.number ? ' · Nº ' + invoice.document.number : ''}</p>
     {staff && invoice.document?.message && <p>{invoice.document.message}</p>}
-    <DocumentLinks document={invoice.document} />
+    {invoice.status === 'authorized' && invoice.document?.provider === 'native'
+      ? <Suspense><NativeFiscalFileLinks orderId={order.id} /></Suspense> : <DocumentLinks document={invoice.document} />}
   </section>;
 }
 
@@ -58,20 +69,29 @@ export function FiscalSettings() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [mode, setMode] = useState(defaults.mode);
+  const [provider, setProvider] = useState('focus');
+  const [activeProvider, setActiveProvider] = useState('focus');
+  const [nativeConfigured, setNativeConfigured] = useState(false);
+  const [event, setEvent] = useState(null);
+  const native = provider === 'native';
+  const running = saved?.enabled && activeProvider === provider;
   const set = (name, value) => setConfig(current => ({ ...current, [name]: value }));
 
-  async function load(initial = false) {
-    const result = await fiscalRequest();
+  async function load(initial = false, selected = provider) {
+    const result = await fiscalRequest(undefined, undefined, selected);
     setRows(result.rows);
     setStorageReady(result.storageReady);
+    setActiveProvider(result.activeProvider);
+    setNativeConfigured(result.nativeConfigured);
     if (initial) {
+      setProvider(selected || result.activeProvider || 'focus');
       setSaved(result.settings);
       setConfig({ ...defaults, ...result.settings });
       setMode(result.settings?.mode ?? defaults.mode);
     }
   }
 
-  useEffect(() => { load(true).catch(failure => setError(failure.message)); }, []);
+  useEffect(() => { load(true, '').catch(failure => setError(failure.message)); }, []);
   async function run(action, work) {
     setBusy(action);
     setError('');
@@ -83,11 +103,28 @@ export function FiscalSettings() {
   const tokenSaved = saved?.hasKey && mode === saved.mode && config?.cnpj.replace(/[.\/\s-]/g, '').toUpperCase() === saved.cnpj;
 
   return <section className="panel settings fiscal-settings" aria-labelledby="fiscal-title">
-    <div className="row between settings-card-heading"><h2 id="fiscal-title"><ProviderLogo provider="focus" /></h2>
-      <span className={saved?.enabled ? 'badge good' : 'badge'}>{saved?.enabled ? (saved.mode === 'production' ? 'Produção ativa' : 'Homologação ativa') : 'Emissão desativada'}</span>
+    <OptionPicker label="Emissor fiscal" value={provider} options={options([['focus', 'Focus NFe'], ['native', 'Emissor próprio · homologação']])}
+      onChange={selected => {
+        if (selected === provider || busy) return;
+        setProvider(selected);
+        setSaved(null);
+        setConfig(null);
+        void run('load', () => load(true, selected));
+      }} />
+    <div className="row between settings-card-heading"><h2 id="fiscal-title">{native ? 'Emissor próprio · SEFAZ GO' : <ProviderLogo provider="focus" />}</h2>
+      <span className={running ? 'badge good' : 'badge'}>{running ? (saved.mode === 'production' ? 'Produção ativa' : 'Homologação ativa') : 'Emissão desativada'}</span>
     </div>
+    <p className="muted">Emissor selecionado para novas vendas: {activeProvider === 'native' ? 'Emissor próprio' : 'Focus NFe'}.</p>
     <p className="muted">Emissão fiscal pela SEFAZ GO. NFC-e modelo 65 para vendas no balcão e entregas no município cadastrado.</p>
-    <details>
+    {native ? <>
+      <p className="notice">Piloto de homologação. Configure o emitente e a série no serviço fiscal, instale o certificado A1 e consulte a SEFAZ antes de ativar em uma loja de testes.</p>
+      <Suspense><NativeFiscalTools configured={nativeConfigured} report={(message, error = false) => {
+        setNotice(error ? '' : message);
+        setError(error ? message : '');
+      }} /></Suspense>
+      {nativeConfigured && <button type="button" className="button outline" onClick={() => setEvent({})}>Inutilizar numeração em homologação</button>}
+      {nativeConfigured && <Suspense><NativeFiscalArchive /></Suspense>}
+    </> : <details>
       <summary>Como configurar e testar</summary>
       <ol>
         <li>Credencie o estabelecimento na SEFAZ de Goiás. Na Focus NFe, cadastre o CNPJ, a Inscrição Estadual, o certificado digital A1, sua senha e o CSC com seu identificador para cada ambiente.</li>
@@ -97,33 +134,33 @@ export function FiscalSettings() {
         <li>Após a validação, troque para Produção, informe o token de produção e habilite os canais desejados. A emissão automática vale para novas vendas confirmadas a partir da ativação.</li>
       </ol>
       <p><a href="https://goias.gov.br/economia/consultas-e-servicos-2/" target="_blank" rel="noreferrer">Credenciamento e CSC em Goiás</a> · <a href="https://doc.focusnfe.com.br/docs/nfce-requisitos-de-credenciamento" target="_blank" rel="noreferrer">Configuração da Focus NFe</a></p>
-    </details>
+    </details>}
     {!storageReady && <p className="notice">A fila fiscal ainda precisa da migração no Supabase. Você já pode salvar os dados do emitente.</p>}
     {config && <form onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const fields = new FormData(form);
       void run('save', async () => {
-        const result = await fiscalRequest({ ...config, action: 'settings', mode, key: fields.get('token') });
+        const result = await fiscalRequest({ ...config, action: 'settings', mode, key: fields.get('token') }, undefined, provider);
         setSaved(result.settings);
         setConfig({ ...defaults, ...result.settings });
-        form.elements.namedItem('token').value = '';
+        if (form.elements.namedItem('token')) form.elements.namedItem('token').value = '';
         setNotice('Configuração fiscal salva.');
         await load();
       });
     }}>
       <fieldset><legend>Emitente e conexão</legend>
         <div className="form-grid settings-field-grid">
-          <OptionPicker label="Ambiente" value={mode} options={environmentOptions} onChange={value => {
+          <OptionPicker label="Ambiente" value={mode} options={native ? environmentOptions.slice(0, 1) : environmentOptions} onChange={value => {
             setMode(value);
             if (value !== saved?.mode) set('enabled', false);
           }} />
-          <label>Token da Focus NFe<input type="password" name="token" maxLength={200} autoComplete="new-password"
+          {!native && <label>Token da Focus NFe<input type="password" name="token" maxLength={200} autoComplete="new-password"
             placeholder={tokenSaved ? 'Token salvo' : 'Token do ambiente selecionado'} />
             <small>Use a chave da API do ambiente escolhido. O token salvo fica oculto.</small>
-          </label>
+          </label>}
           <label>CNPJ<input value={config.cnpj} onChange={event => set('cnpj', event.target.value)} maxLength={18} required={config.enabled} />
-            <small>CNPJ do estabelecimento configurado na Focus NFe.</small>
+            <small>CNPJ do estabelecimento cadastrado no emissor selecionado.</small>
           </label>
           <OptionPicker label="Regime tributário (CRT)" value={config.regime} options={regimeOptions} onChange={value => set('regime', value)} />
           <label>Município em Goiás<input value={config.city} onChange={event => set('city', event.target.value)} maxLength={60} required={config.enabled} />
@@ -159,7 +196,7 @@ export function FiscalSettings() {
       <Suspense fallback={<p role="status">Carregando dados fiscais dos produtos…</p>}>
         <FiscalCatalog models={config.models} products={data.products} rules={config.rules} regime={config.regime} change={set} />
       </Suspense>
-      <label className="pos-split-option"><input type="checkbox" checked={config.enabled} disabled={!storageReady}
+      <label className="pos-split-option"><input type="checkbox" checked={config.enabled} disabled={!storageReady || native && !nativeConfigured}
         onChange={event => set('enabled', event.target.checked)} /> Ativar emissão automática no ambiente selecionado</label>
       <button className="button primary" disabled={Boolean(busy)}>{busy === 'save' ? 'Salvando…' : 'Salvar configuração fiscal'}</button>
     </form>}
@@ -174,8 +211,14 @@ export function FiscalSettings() {
         <div className="row between"><strong>Pedido #{row.order_id} · {row.channel}</strong><span className="badge">{statusLabels[row.status]}</span></div>
         <small>{row.environment === 'homologation' ? 'Homologação' : row.environment === 'production' ? 'Produção' : 'Aguardando envio'}</small>
         {row.document?.message && <p>{row.document.code ? row.document.code + ' · ' : ''}{row.document.message}</p>}
-        {row.status === 'authorized' && <DocumentLinks document={row.document} />}
-        {saved?.enabled && (!row.environment || row.environment === saved.mode) && ['pending', 'retry', 'blocked'].includes(row.status) && <button className="button outline" type="button" disabled={Boolean(busy)}
+        {row.status === 'authorized' && (row.document?.provider === 'native' ? <>
+          <Suspense><NativeFiscalFileLinks orderId={row.order_id} /></Suspense>
+          <button type="button" className="button outline" onClick={() => setEvent({ orderId: row.order_id })}>Cancelar NFC-e em homologação</button>
+        </> : <DocumentLinks document={row.document} />)}
+        {row.status === 'closed' && row.document?.provider === 'native' && row.document.protocol
+          && <Suspense><NativeFiscalFileLinks orderId={row.order_id} xmlOnly /></Suspense>}
+        {running && (!row.environment || (row.environment === saved.mode && (row.document?.provider ?? 'focus') === provider))
+          && ['pending', 'retry', 'blocked'].includes(row.status) && <button className="button outline" type="button" disabled={Boolean(busy)}
           onClick={() => run(row.order_id, async () => {
             const result = await fiscalRequest({ action: 'retry', orderId: row.order_id });
             setNotice(result.invoice?.status === 'authorized' ? 'Nota fiscal autorizada.' : 'Consulte o status atualizado do pedido.');
@@ -183,5 +226,6 @@ export function FiscalSettings() {
           })}>{busy === row.order_id ? 'Consultando…' : 'Consultar ou tentar novamente'}</button>}
       </li>)}</ul>
     </section>}
+    {event && <Suspense><NativeFiscalEvent close={() => setEvent(null)} orderId={event.orderId} saved={() => load()} /></Suspense>}
   </section>;
 }

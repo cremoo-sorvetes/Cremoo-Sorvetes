@@ -1,4 +1,8 @@
 node_modules/
+fiscal-service/vendor/
+fiscal-service/data/
+*.pfx
+*.p12
 dist/
 .vercel/
 .env*

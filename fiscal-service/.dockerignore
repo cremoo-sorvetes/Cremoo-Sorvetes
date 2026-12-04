@@ -1,0 +1,5 @@
+vendor
+.env*
+data
+*.pfx
+*.p12

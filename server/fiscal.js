@@ -4,8 +4,14 @@ import { fiscalCnpj, fiscalCpf, fiscalModelFields, fiscalProductFields, incomple
 import { orderPayments } from '../src/store.js';
 import { asaas, failure } from './cash-gateway.js';
 import { loadShop, readGateway } from './cloud-store.js';
+import { submitNativeNfce } from './native-fiscal.js';
 
-export const fiscalConfig = db => readGateway(db, 'config', 'focus-nfce');
+export const fiscalProviderKey = provider => provider === 'native' ? 'native-nfce' : 'focus-nfce';
+export async function fiscalConfig(db, provider) {
+  const active = provider ?? (await readGateway(db, 'config', 'fiscal-provider'))?.provider ?? 'focus';
+  const config = await readGateway(db, 'config', fiscalProviderKey(active));
+  return config ? { ...config, provider: active } : null;
+}
 export const fiscalTable = db => db.from('cremoo_fiscal_payments');
 export const fiscalColumns = 'order_id,channel,confirmed_at,status,environment,document';
 const hosts = { homologation: 'https://homologacao.focusnfe.com.br', production: 'https://api.focusnfe.com.br' };
@@ -42,7 +48,7 @@ function validateFiscalModels(models) {
   });
 }
 
-export function validateFiscalSettings(input, previous, products) {
+export function validateFiscalSettings(input, previous, products, provider = 'focus') {
   const cnpj = fiscalCnpj(input.cnpj);
   const key = String(input.key ?? '').trim() || (input.mode === previous?.mode && cnpj === previous.cnpj ? previous.key : '');
   const city = String(input.city ?? '').trim();
@@ -72,7 +78,8 @@ export function validateFiscalSettings(input, previous, products) {
     if (Object.keys(rule).length) rules[product.id] = rule;
   }
   if (enabled) {
-    if (!key || !(pdv || delivery)) throw fiscalIssue('Informe o token e selecione pelo menos um canal.');
+    if (provider === 'focus' && !key) throw fiscalIssue('Informe o token da Focus NFe.');
+    if (!(pdv || delivery)) throw fiscalIssue('Selecione pelo menos um canal.');
     if (pdv && !['17', '20'].includes(input.posPix)) throw fiscalIssue('Selecione o tipo de Pix para uso no balcão.');
     for (const product of products) {
       if (!product.active) continue;
@@ -232,24 +239,32 @@ export async function processFiscalOrder(db, orderId, { retry = false, config, s
   if (readError) throw failure(503, 'A fila fiscal está indisponível.');
   if (!row || !selectedChannel(config, row) || Date.parse(row.confirmed_at) < Date.parse(config.startedAt)
     || row.environment && (row.environment !== config.mode || row.issuer !== config.cnpj)
+    || row.environment && (row.document?.provider ?? 'focus') !== (config.provider ?? 'focus')
     || !(retry ? ['pending', 'retry', 'blocked'] : ['pending', 'retry']).includes(row.status)) return row;
   const activeState = state ?? (await loadShop(db)).data;
   const order = activeState.orders.find(item => String(item.id) === String(orderId));
   if (!order) return row;
   const leaseId = randomUUID();
   const now = new Date();
+  const native = config.provider === 'native';
   const { data: taken, error: claimError } = await fiscalTable(db).update({ lease_id: leaseId,
-    lease_until: new Date(now.getTime() + 45000).toISOString(), environment: config.mode, issuer: config.cnpj })
+    lease_until: new Date(now.getTime() + 45000).toISOString(), environment: config.mode, issuer: config.cnpj,
+    ...(native && { document: { ...row.document, provider: 'native' } }) })
     .eq('order_id', row.order_id).eq('status', row.status).lte('lease_until', now.toISOString()).select('order_id').maybeSingle();
   if (claimError) throw failure(503, 'Não foi possível reservar a emissão fiscal.');
   if (!taken) return row;
   const reference = 'CREMOONFCE' + row.order_id;
   let outcome;
-  try { outcome = await submitNfce(order, config, reference, retry, fetch, () => asaasFiscalPayment(db, order, config)); }
+  try {
+    outcome = native
+      ? await submitNativeNfce(config, reference, buildNfce(order, config, await asaasFiscalPayment(db, order, config)), retry)
+      : await submitNfce(order, config, reference, retry, fetch, () => asaasFiscalPayment(db, order, config));
+  }
   catch (error) {
     outcome = error.status === 422 ? { status: 'blocked', document: { message: error.message } }
       : { status: 'retry', document: { message: 'Falha na comunicação com o emissor. A autorização será consultada novamente.' } };
   }
+  if (native) outcome.document = { ...outcome.document, provider: 'native', reference };
   const { data: saved, error } = await fiscalTable(db).update({ ...outcome, lease_id: null,
     lease_until: outcome.status === 'retry' ? new Date(Date.now() + 30000).toISOString() : '-infinity' })
     .eq('order_id', row.order_id).eq('lease_id', leaseId).select(fiscalColumns).maybeSingle();
@@ -261,14 +276,15 @@ export function scheduleFiscalOrder(db, orderId) {
   waitUntil(processFiscalOrder(db, orderId).catch(() => {}));
 }
 
-export async function retryFiscalQueue(db) {
+export async function retryFiscalQueue(db, onlyProvider) {
   const config = await fiscalConfig(db);
-  if (!config?.enabled) return;
+  if (!config?.enabled || (onlyProvider && config.provider !== onlyProvider)) return;
   const channels = [config.pdv && 'PDV', config.delivery && 'Delivery'].filter(Boolean);
+  const providerFilter = config.provider === 'native' ? ',document->>provider.eq.native' : ',document->>provider.is.null';
   const { data: rows, error } = await fiscalTable(db).select('order_id')
     .in('channel', channels).in('status', ['pending', 'retry']).gte('confirmed_at', config.startedAt)
-    .or('environment.is.null,and(environment.eq.' + config.mode + ',issuer.eq.' + config.cnpj + ')')
-    .lte('lease_until', new Date().toISOString()).order('confirmed_at').limit(10);
+    .or('environment.is.null,and(environment.eq.' + config.mode + ',issuer.eq.' + config.cnpj + providerFilter + ')')
+    .lte('lease_until', new Date().toISOString()).order('confirmed_at').limit(config.provider === 'native' ? 1 : 10);
   if (error) throw failure(503, 'Não foi possível consultar a fila fiscal.');
   if (!rows.length) return;
   const { data: state } = await loadShop(db);

@@ -1,0 +1,16 @@
+{
+  "name": "cremoo/fiscal",
+  "type": "project",
+  "require": {
+    "php": "^8.4",
+    "ext-curl": "*",
+    "ext-dom": "*",
+    "ext-openssl": "*",
+    "ext-pdo_sqlite": "*",
+    "ext-sodium": "*",
+    "ext-soap": "*",
+    "ext-zip": "*",
+    "nfephp-org/sped-nfe": "5.2.11",
+    "nfephp-org/sped-da": "1.1.7"
+  }
+}
