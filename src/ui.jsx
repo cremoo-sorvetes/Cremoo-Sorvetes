@@ -218,7 +218,7 @@ export function ShopProvider({ children, staff, directory }) {
         const { order } = await cloudRequest('/api/shop', { ...options, action: 'checkout', cart: current.current.cart,
           ...(!admin && { visitId: deliveryVisit() }) });
         commitData(previous => ({ ...previous, cart: {} }));
-        await reload();
+        void reload();
         return order;
       }
       let result;
@@ -230,7 +230,13 @@ export function ShopProvider({ children, staff, directory }) {
       if (result.error) throw new Error(result.error);
       if (saved && await flushCloud()) return result.order;
       if (saved) commitData(previous => ({ ...previous, posCart, posCustomerId }));
-    } catch (failure) { tell(failure.message); }
+    } catch (failure) {
+      if (key === 'cart') {
+        void reload();
+        throw failure;
+      }
+      tell(failure.message);
+    }
     return undefined;
   }
 

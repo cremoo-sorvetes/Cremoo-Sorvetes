@@ -11,7 +11,7 @@ const errors = {
   3: 'A busca demorou demais. Tente novamente em um local com sinal melhor.'
 };
 
-export function DeliveryAddressFields({ value, onChange, required = false }) {
+export function DeliveryAddressFields({ value, onChange, required = false, postalRequired = false }) {
   const { data } = useShop();
   const [confirm, setConfirm] = useState(false);
   const [progress, setProgress] = useState('');
@@ -94,7 +94,7 @@ export function DeliveryAddressFields({ value, onChange, required = false }) {
       {error && <p role="alert" className="error">{error}</p>}
     </div>
     <div className="delivery-address-short-row">
-      {field('postalCode', 'CEP', { autoComplete: 'shipping postal-code', inputMode: 'numeric', placeholder: '00000-000', pattern: '[0-9]{5}-?[0-9]{3}' })}
+      {field('postalCode', 'CEP', { required: postalRequired, autoComplete: 'shipping postal-code', inputMode: 'numeric', placeholder: '00000-000', pattern: '[0-9]{5}-?[0-9]{3}' })}
       {field('number', 'Número', { required, placeholder: '120 ou S/N' })}
     </div>
     {field('street', 'Rua ou avenida', { required, autoComplete: 'shipping address-line1' })}

@@ -149,10 +149,6 @@
 .account-panel form + p { margin-top: 16px; margin-bottom: 7px; }
 .account-panel a { font-weight: 900; }
 .account-back { font-size: .89rem; }
-.checkout-account { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 14px; }
-.checkout-account h2 { margin-bottom: 3px; }
-.checkout-account p { margin: 0; }
-.checkout-account .actions { flex-wrap: wrap; }
 .checkout-account-dialog { background: var(--cream, #fff8ed); }
 .checkout-account-dialog header h2 { color: var(--brand-deep); }
 .checkout-account-dialog .account-panel { margin: 0; padding: 0; }
@@ -317,7 +313,6 @@
 }
 .client-identity { display: flex; align-items: center; gap: 9px; min-width: 120px; overflow-wrap: anywhere; }
 .client-identity .profile-avatar { width: 40px; height: 40px; font-size: .85rem; border-width: 2px; }
-.delivery-payment-actions .actions { flex-wrap: wrap; }
 .pos-split-option { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; }
 .pos-split-option input { flex: 0 0 auto; margin: 0; }
 .pos-restock { display: flex; align-items: start; gap: 8px; }

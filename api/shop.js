@@ -7,6 +7,7 @@ import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop
 import { couponCode, customerInsights, quoteCoupon } from '../server/promotions.js';
 import { limitAction } from '../server/request-limits.js';
 import { deliveryVisitId } from '../server/delivery-activity.js';
+import { stoneDeliveryConfig } from '../server/stone-checkout.js';
 
 async function customers(db, shop) {
   const profiles = [];
@@ -104,6 +105,7 @@ export default jsonHandler(async req => {
   }
   if (body.action !== 'checkout') throw failure(400, 'Operação inválida.');
   await limitAction(db, req, 'checkout', { userId: user.id, limit: 12, ipLimit: 60 });
+  await stoneDeliveryConfig(db);
   const { cart, method, contact, onlineId } = body;
   const deliveryAddress = normalizeDeliveryAddress(body.deliveryAddress);
   const fiscal = await fiscalConfig(db);
@@ -130,8 +132,12 @@ export default jsonHandler(async req => {
       throw failure(409, 'Você já tem três pedidos aguardando pagamento. Acompanhe ou cancele um deles no histórico.');
     }
     const items = deliveryItems(current, cart);
-    const coupon = couponCode(body.coupon) ? quoteCoupon(current, user.id, body.coupon, subtotal(items), current.settings.fee) : null;
+    const base = subtotal(items);
+    const coupon = couponCode(body.coupon) ? quoteCoupon(current, user.id, body.coupon, base, current.settings.fee) : null;
     if (coupon && coupon.discount !== body.couponDiscount) throw failure(409, 'O desconto mudou. Aplique novamente o cupom para conferir o total.');
+    if (body.expectedTotal !== undefined && body.expectedTotal !== base + current.settings.fee - (coupon?.discount ?? 0)) {
+      throw failure(409, 'O total mudou. Confira o resumo atualizado antes de pagar.');
+    }
     return registerOrder(current, { channel: 'Delivery', method, items, address, deliveryAddress, contact, onlineId,
       customerId: user.id, fee: current.settings.fee, referralCode: body.referralCode,
       visitId: !isStaff(user) ? deliveryVisitId(body.visitId) : undefined,

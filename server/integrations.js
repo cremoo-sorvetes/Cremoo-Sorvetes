@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { failure } from './cash-gateway.js';
+import { stoneSandboxCheckoutEnabled } from './stone-checkout.js';
 
 async function providerRequest(url, options, provider, fetcher) {
   let response;
@@ -20,16 +21,13 @@ export function stoneSettings(input, previous) {
   const sameAccount = previous?.mode === mode && previous?.stoneCode === stoneCode;
   const key = String(input.key ?? '').trim() || (sameAccount ? previous.key : '');
   if (!['sandbox', 'production'].includes(mode)) throw failure(422, 'Escolha o ambiente da chave Stone.');
-  if (mode === 'sandbox' && input.delivery === true && process.env.CREMOO_STONE_ALLOW_SANDBOX_CHECKOUT !== '1') {
-    throw failure(422, 'Ative o checkout de testes em uma implantação separada.');
-  }
   if (!/^\d{4,20}$/.test(stoneCode)) throw failure(422, 'Informe o StoneCode do estabelecimento, somente números.');
   if (serial && !/^[A-Za-z0-9-]{4,40}$/.test(serial)) throw failure(422, 'Confira o número de série da maquininha.');
   if (serviceReferer.length > 100 || /[\r\n]/.test(serviceReferer)) throw failure(422, 'Confira o identificador ServiceRefererName do Partner Hub.');
   if (!/^sk_[A-Za-z0-9_-]{6,200}$/.test(key) || key.startsWith('sk_test_') !== (mode === 'sandbox')) {
     throw failure(422, 'Informe a Secret Key Pagar.me correspondente ao ambiente selecionado.');
   }
-  return { mode, stoneCode, serial, serviceReferer, key, delivery: input.delivery === true };
+  return { mode, stoneCode, serial, serviceReferer, key, delivery: mode === 'production' || stoneSandboxCheckoutEnabled() };
 }
 
 export async function checkStone(settings, fetcher = fetch) {

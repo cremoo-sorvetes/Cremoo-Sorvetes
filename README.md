@@ -29,8 +29,7 @@ Importe `cremoo-sorvetes/Cremoo-Sorvetes` com a branch `main` e a raiz padrão. 
 | `VITE_SUPABASE_ANON_KEY` | Chave pública `publishable` ou `anon` |
 | `SUPABASE_URL` | A mesma URL do projeto |
 | `SUPABASE_SERVICE_ROLE_KEY` | Chave de servidor `secret` ou `service_role` |
-| `CREMOO_DELIVERY_RETURN_URL` | URL HTTPS do delivery. Se omitida, usa o domínio de produção exposto pela Vercel |
-| `CREMOO_ASAAS_WEBHOOK_TOKEN` | Token dedicado, compartilhado entre o webhook do Asaas e o servidor |
+| `CREMOO_STONE_WEBHOOK_TOKEN` | Segredo dedicado de pelo menos 32 caracteres, usado pelo webhook do Pagar.me |
 | `CRON_SECRET` | Segredo aleatório exclusivo do agendamento diário, com pelo menos 32 caracteres |
 
 As variáveis com prefixo `VITE_` são públicas. Mantenha as demais somente nas configurações da Vercel.
@@ -58,12 +57,11 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 
 ## Pagamentos e dados
 
-- Em **Configurações → Gateways → Stone Connect**, informe o StoneCode e a Secret Key Pagar.me. Marque **Usar Pagar.me para novas cobranças do delivery** depois de validar o checkout. No Pagar.me, configure os eventos `order.paid`, `order.payment_failed` e `order.canceled` em `https://SEU-DOMINIO/api/delivery-payment/stone-webhook?token=SEU_TOKEN`. Use o mesmo segredo de pelo menos 32 caracteres em `CREMOO_STONE_WEBHOOK_TOKEN`. O webhook serve de aviso. O sistema confirma o resultado consultando a API.
+- O delivery cobra exclusivamente pela Stone / Pagar.me. Em **Configurações → Gateways → Stone Connect**, escolha **Produção**, informe o StoneCode e a Secret Key Pagar.me e clique em **Testar conexão e salvar**. A conta precisa ter acesso a links de pagamento por Pix e cartão. No Pagar.me, configure os eventos `order.paid`, `order.payment_failed` e `order.canceled` em `https://SEU-DOMINIO/api/delivery-payment/stone-webhook?token=SEU_TOKEN`. O sistema confirma o resultado consultando a API.
 - Em **Configurações → Gateways → Stone Banking**, selecione o ambiente e informe o `account_id` da Conta Stone e o prazo do boleto. Cadastre na Vercel `CREMOO_STONE_BANKING_SANDBOX_CLIENT_ID` e `CREMOO_STONE_BANKING_SANDBOX_PRIVATE_KEY` para teste, ou `CREMOO_STONE_BANKING_PRODUCTION_CLIENT_ID` e `CREMOO_STONE_BANKING_PRODUCTION_PRIVATE_KEY` para operações reais. A chave é o PEM privado RSA correspondente à chave pública registrada na [Stone OpenBank](https://docs.openbank.stone.com.br/docs/guias/token-de-acesso/).
 - Com Banking configurado, o fechamento emite boletos de depósito pela Stone. Em **Clientes**, o administrador pode confirmar o envio por Pix dos saldos vencidos de entregadores e das comissões de influencers. Consulte o repasse pendente até a Stone confirmar a liquidação. Pix de sandbox fica fora do saldo real.
-- Valide o checkout em uma implantação de testes separada com `CREMOO_STONE_ALLOW_SANDBOX_CHECKOUT=1`. Confira Pix, crédito, webhook e estoque antes de ativar o checkout no site real. Valide também a emissão, registro e exportação de boleto e a sequência de criação, confirmação e liquidação do Pix de repasse.
+- Valide o checkout em uma implantação e banco de testes separados com `CREMOO_STONE_ALLOW_SANDBOX_CHECKOUT=1`. Confira Pix, crédito, webhook e estoque antes de ativar o checkout no site real. Valide também a emissão, registro e exportação de boleto e a sequência de criação, confirmação e liquidação do Pix de repasse.
 - Em **Configurações → Marketing → Resend**, informe um remetente de domínio verificado e uma chave com permissão de envio. A validação envia uma mensagem de teste para o simulador da Resend.
-- Até ativar cada integração Stone, instalações com Asaas configurado continuam criando cobranças pelo gateway anterior. Depois da troca, mantenha o webhook legado e as credenciais Asaas enquanto houver cobranças pendentes que já tenham sido criadas nele.
 - O catálogo e os registros começam vazios. Cadastre os produtos, acompanhamentos e estoque reais no painel da loja. Registros antigos do navegador não são importados automaticamente.
 - Débito e crédito em maquininha integrada no PDV ainda dependem da operadora e do modelo do terminal. Pagamentos externos continuam disponíveis no PDV.
 

@@ -53,7 +53,7 @@ export function IntegrationSettings({ provider }) {
     setBusy(true);
     setError('');
     setMessage('');
-    const settings = stone ? { mode, stoneCode, serial: fields.get('serial'), serviceReferer: fields.get('serviceReferer'), delivery: fields.get('delivery') === 'on' }
+    const settings = stone ? { mode, stoneCode, serial: fields.get('serial'), serviceReferer: fields.get('serviceReferer') }
       : { sender: fields.get('sender'), name: fields.get('name') };
     try {
       const { config } = await cloudRequest(path, { ...settings, key: fields.get('key') });
@@ -88,9 +88,7 @@ export function IntegrationSettings({ provider }) {
         required={!reuseKey} maxLength={203} placeholder={reuseKey ? 'Chave salva · preencha para substituir' : (stone ? 'sk_…' : 're_…')} />
         <small>{stone ? 'Use a chave da conta vinculada ao StoneCode correspondente ao ambiente acima.' : 'Uma chave com permissão Sending access para esse domínio é suficiente.'}</small>
       </label>
-      {stone && <label className="check"><input name="delivery" type="checkbox" defaultChecked={config?.delivery} />
-        Usar Pagar.me para novas cobranças do delivery</label>}
-      <small>{stone ? 'O teste consulta a API da conta. A cobrança no PDV exige ativação do Connect e integração do terminal.'
+      <small>{stone ? (mode === 'production' ? 'Ao validar e salvar, esta conta será usada para cobrar pedidos do delivery.' : 'O checkout em sandbox está disponível em uma implantação de testes.')
         : 'Ao salvar, o painel envia apenas um teste ao endereço de simulação da Resend.'}</small>
       <button className="button primary" disabled={busy}>{busy ? 'Validando…' : integration.action}</button>
     </form>}

@@ -1,11 +1,11 @@
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { ArrowRight, Bag, CaretDown, Eye, EyeSlash, House, MagnifyingGlass, Plus, Receipt, Sliders, User, X } from '@phosphor-icons/react';
+import { createPortal } from 'react-dom';
+import { ArrowRight, Bag, CaretDown, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
 import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, searchText, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
 import { Basket, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
 import { ProductSelection } from './product-options';
-import { PaymentMethodPicker } from './payment-method-picker';
-import { onlineMethods } from './delivery-payment.js';
+import { openStoneCheckout, stoneLinkMinutes } from './delivery-payment.js';
 import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
 import { cloudRequest, supabase } from './cloud-client';
 import { AvatarPicker, AvatarUpload, CustomerAvatar } from './customer-avatar';
@@ -17,6 +17,7 @@ import { MarketingPreferences } from './marketing-preferences-form';
 import { fiscalCpf } from './fiscal-fields';
 import { Turnstile, turnstileSiteKey } from './turnstile.jsx';
 import { trackDelivery } from './delivery-activity';
+import './delivery-checkout.css';
 
 const ProfilePartners = lazy(() => import('./partners-ui').then(module => ({ default: module.ProfilePartners })));
 const FiscalInvoice = lazy(() => import('./fiscal-settings').then(module => ({ default: module.FiscalInvoice })));
@@ -186,128 +187,241 @@ export function Catalog({ searching }) {
 }
 
 export function Cart({ paying }) {
-  const { data, checkout, tell, customer, deliveryAddress, saveAddress, reload, admin } = useShop();
+  const { data } = useShop();
+  if (paying) return <DeliveryCheckout />;
+  const items = cartLines(data.products, data.cart, data.addons);
+  return <div className="delivery-checkout">
+    <header className="delivery-checkout-heading"><h1>Sua sacola</h1></header>
+    <div className="delivery-checkout-grid">
+      <section className="panel delivery-checkout-card" aria-labelledby="basket-items-title">
+        <h2 id="basket-items-title">Itens do pedido</h2>
+        <Basket cartKey="cart" />
+        <a className="delivery-checkout-text-link" href={href('delivery')}>Voltar ao cardápio</a>
+      </section>
+      {!!items.length && <section className="panel delivery-checkout-card delivery-checkout-summary">
+        <h2>Resumo do pedido</h2>
+        <CheckoutTotals items={items} fee={data.settings.fee} />
+        <a className="button primary full" href={href('checkout')}>Continuar para pagamento <ArrowRight size={19} aria-hidden="true" /></a>
+      </section>}
+    </div>
+  </div>;
+}
+
+function CheckoutTotals({ items, fee, coupon }) {
+  return <dl className="delivery-checkout-totals">
+    <div><dt>Produtos</dt><dd>{money(subtotal(items))}</dd></div>
+    <div><dt>Taxa de entrega</dt><dd>{fee ? money(fee) : 'Grátis'}</dd></div>
+    {coupon && <div><dt>Desconto</dt><dd>− {money(coupon.discount)}</dd></div>}
+    <div className="delivery-checkout-total"><dt>Total a pagar</dt><dd>{money(subtotal(items) + fee - (coupon?.discount ?? 0))}</dd></div>
+  </dl>;
+}
+
+function DeliveryCheckout() {
+  const { data, checkout, customer, deliveryAddress, saveAddress, reload, admin } = useShop();
   const [method, setMethod] = useState('Pix');
   const [accountMode, setAccountMode] = useState(null);
   const [draft, setDraft] = useState({});
   const [editedAddress, setEditedAddress] = useState(null);
+  const [editingAddress, setEditingAddress] = useState(false);
   const destinationDraft = editedAddress ?? addressDraft(deliveryAddress);
+  const savedDestination = normalizeDeliveryAddress(destinationDraft);
+  const storedDestination = normalizeDeliveryAddress(addressDraft(deliveryAddress));
+  const fiscalDelivery = data.settings.fiscalDelivery;
   const [placing, setPlacing] = useState(false);
+  const [placedOrder, setPlacedOrder] = useState(null);
+  const [error, setError] = useState('');
   const [couponInput, setCouponInput] = useState(() => (new URLSearchParams(location.search).get('cupom') ?? '').slice(0, 24));
+  const [couponOpen, setCouponOpen] = useState(Boolean(couponInput));
   const [coupon, setCoupon] = useState(null);
   const [couponMessage, setCouponMessage] = useState('');
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const checkoutAttempt = useRef(null);
   const placingLock = useRef(false);
+  const couponLock = useRef(false);
   const accountHeading = useRef(null);
+  const checkoutHeading = useRef(null);
+  const checkoutForm = useId();
   const items = cartLines(data.products, data.cart, data.addons);
   const hasItems = items.length > 0;
-  useEffect(() => {
-    if (paying && hasItems && !admin) trackDelivery('checkout');
-  }, [paying, hasItems, admin]);
-  const fee = items.length ? data.settings.fee : 0;
+  const fee = hasItems ? data.settings.fee : 0;
   const cartSignature = JSON.stringify([data.session, fee, items.map(item => [item.key, item.qty, item.price])]);
   const applied = coupon?.signature === cartSignature && coupon.code === couponInput.trim().toUpperCase() ? coupon : null;
-  const fields = [
-    { name: 'name', label: 'Nome de quem recebe', autoComplete: 'name', fallback: customer?.name },
-    { name: 'phone', label: 'Telefone com DDD', autoComplete: 'tel', type: 'tel', fallback: customer?.phone }
-  ];
-  return <><h1>{paying ? 'Finalizar pedido' : 'Sua sacola'}</h1>
-    {paying && <section className="panel checkout-account" aria-labelledby="checkout-account-title">
-      <div>
-        <h2 id="checkout-account-title" ref={accountHeading} tabIndex={-1}>{customer ? `Olá, ${customer.name}` : 'Sua conta Cremoo'}</h2>
-        <p className="muted">{customer ? 'Este pedido ficará no seu histórico.' : 'Entre ou crie uma conta para acompanhar seus pedidos.'}</p>
-      </div>
-      {!customer && <div className="row actions">
-        <button className="button primary" type="button" onClick={() => setAccountMode('login')}>Entrar</button>
-        <button className="button outline" type="button" onClick={() => setAccountMode('signup')}>Criar conta</button>
-      </div>}
-    </section>}
-    <div className="split">
-      <section className="panel"><h2>Itens do pedido</h2><Basket cartKey="cart" />
-        <a className="button outline" href={href('delivery')}>Voltar ao cardápio</a></section>
-      {!!items.length && <section className="panel">
-        <h2>{paying ? 'Entrega e pagamento' : 'Resumo do pedido'}</h2>
-        <div className="row between"><span>Taxa de entrega</span><b>{money(fee)}</b></div>
-        {applied && <div className="row between"><span>Cupom {applied.code}</span><b>− {money(applied.discount)}</b></div>}
-        <div className="row between total"><span>Total</span><strong>{money(subtotal(items) + fee - (applied?.discount ?? 0))}</strong></div>
-        {paying && <form onSubmit={async event => {
-          event.preventDefault();
-          if (checkingCoupon) return;
-          if (!customer) return setAccountMode('login');
-          setCouponMessage('');
-          setCoupon(null);
-          setCheckingCoupon(true);
-          try {
-            const result = await cloudRequest('/api/shop', { action: 'coupon', code: couponInput, cart: data.cart });
-            setCoupon({ ...result, signature: cartSignature });
-          } catch (error) { setCouponMessage(error.message); }
-          finally { setCheckingCoupon(false); }
-        }}>
-          <label>Cupom de desconto<input value={couponInput} maxLength={24} autoComplete="off" disabled={placing}
-            onChange={event => { setCouponInput(event.target.value.toUpperCase()); setCouponMessage(''); }} /></label>
-          <div className="row actions">
-            <button className="button outline" disabled={!couponInput.trim() || checkingCoupon || placing}>{checkingCoupon ? 'Conferindo…' : 'Aplicar cupom'}</button>
-            {couponInput && <button type="button" className="button outline" disabled={placing} onClick={() => {
-              setCouponInput(''); setCoupon(null); setCouponMessage(''); clearCouponLink();
-            }}>Remover cupom</button>}
-          </div>
-          {couponMessage && <p className="error" role="alert">{couponMessage}</p>}
-          {applied && <p role="status">Cupom aplicado.</p>}
-          {!applied && coupon && <p className="muted">A sacola mudou. Aplique o cupom novamente.</p>}
-        </form>}
-        {paying ? <form onSubmit={async event => {
-          event.preventDefault();
-          if (placingLock.current) return;
-          if (!customer) return setAccountMode('login');
-          if (couponInput.trim() && !applied) return tell('Aplique ou remova o cupom antes de continuar.');
-          const form = new FormData(event.currentTarget);
-          const destination = normalizeDeliveryAddress(destinationDraft);
-          const contact = { name: form.get('name').trim(), phone: form.get('phone').trim() };
-          const cpf = fiscalCpf(form.get('fiscalCpf'));
-          if (!contact.name || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))) return tell('Informe seu nome e um telefone com DDD.');
-          if (!destination) return tell('Confira os campos do endereço de entrega.');
-          if (data.settings.fiscalDelivery && !cpf) return tell('Informe um CPF válido para a nota fiscal.');
-          if (!admin) trackDelivery('method', method);
-          const ref = referralCode();
-          const signature = JSON.stringify([data.session, data.cart, method, destination, contact, cpf, ref, applied?.code, applied?.discount]);
-          if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, id: crypto.randomUUID() };
-          const onlineId = checkoutAttempt.current.id;
-          placingLock.current = true;
-          setPlacing(true);
-          try {
-            const deviceModel = (await Promise.race([
-              navigator.userAgentData?.getHighEntropyValues?.(['model']).catch(() => null),
-              new Promise(resolve => window.setTimeout(resolve, 350))
-            ]))?.model;
-            const result = await checkout('cart', { channel: 'Delivery', deliveryAddress: destination, contact, method, onlineId,
-              referralCode: ref, fiscalCpf: cpf, coupon: applied?.code, couponDiscount: applied?.discount, deviceModel });
-            if (!result) return;
-            clearCouponLink();
-            void saveAddress(destination).catch(failure => tell(failure.message));
-            go('history');
-            await requestDeliveryPayment('start', result);
-            await reload();
-          } catch (failure) { tell(failure.message); }
-          finally { placingLock.current = false; setPlacing(false); }
-        }}>
-          {fields.map(({ name, label, type, autoComplete, fallback }) => <label key={name}>{label}
-            <input required name={name} type={type} autoComplete={autoComplete} value={draft[name] ?? fallback ?? ''}
-              onChange={event => setDraft(current => ({ ...current, [name]: event.target.value }))} />
-          </label>)}
-          <DeliveryAddressFields value={destinationDraft}
-            onChange={update => setEditedAddress(previous => update(previous ?? addressDraft(deliveryAddress)))} required />
-          {data.settings.fiscalDelivery && <label>CPF para a nota fiscal<input name="fiscalCpf" inputMode="numeric" maxLength={14} required />
-            <small>O CPF identifica o destinatário na NFC-e para entrega em {data.settings.fiscalDelivery.city}, GO.</small>
-          </label>}
-          <PaymentMethodPicker label="Forma de pagamento online" method={method} onChange={value => {
-            setMethod(value);
-            if (!admin) trackDelivery('method', value);
-          }} options={Object.keys(onlineMethods)} />
-          <button className="button primary" disabled={placing || checkingCoupon}>{placing ? 'Preparando pedido…' : 'Continuar para pagamento'}</button>
-        </form> : <a className="button primary" href={href('checkout')}>Continuar para entrega <ArrowRight size={18} /></a>}
-      </section>}
+  const total = subtotal(items) + fee - (applied?.discount ?? 0);
+  let recentId;
+  try { recentId = sessionStorage.getItem('cremoo-last-delivery-payment'); } catch {}
+  const paymentId = placedOrder?.onlinePayment.id ?? recentId;
+  const confirmedOrder = paymentId && data.orders.find(order => order.onlinePayment?.id === paymentId);
+  const paymentOrder = placedOrder
+    ? confirmedOrder && confirmedOrder.onlinePayment.state !== 'new' ? confirmedOrder : placedOrder
+    : !hasItems && (confirmedOrder ?? data.orders.find(awaitingDeliveryPayment));
+
+  useEffect(() => {
+    if (hasItems && !admin) trackDelivery('checkout');
+  }, [hasItems, admin]);
+  useEffect(() => {
+    if (paymentOrder) checkoutHeading.current?.focus();
+  }, [paymentOrder?.id]);
+  useEffect(() => {
+    function restore(event) {
+      if (!event.persisted) return;
+      placingLock.current = false;
+      setPlacing(false);
+      void reload();
+    }
+    window.addEventListener('pageshow', restore);
+    return () => window.removeEventListener('pageshow', restore);
+  }, [reload]);
+
+  async function applyCoupon(event) {
+    event.preventDefault();
+    if (couponLock.current || placingLock.current) return;
+    if (!customer) return setAccountMode('login');
+    couponLock.current = true;
+    setCouponMessage('');
+    setCoupon(null);
+    setCheckingCoupon(true);
+    try {
+      const result = await cloudRequest('/api/shop', { action: 'coupon', code: couponInput, cart: data.cart });
+      setCoupon({ ...result, signature: cartSignature });
+    } catch (failure) { setCouponMessage(failure.message); }
+    finally { couponLock.current = false; setCheckingCoupon(false); }
+  }
+
+  async function pay(event) {
+    event.preventDefault();
+    if (placingLock.current || couponLock.current) return;
+    if (!customer) return setAccountMode('login');
+    setError('');
+    const form = new FormData(event.currentTarget);
+    const contact = { name: form.get('name').trim(), phone: form.get('phone').trim() };
+    const cpf = fiscalCpf(form.get('fiscalCpf'));
+    if (!contact.name || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))) return setError('Confira o nome e o telefone com DDD de quem recebe.');
+    if (!savedDestination) return setError('Confira os campos do endereço de entrega.');
+    if (fiscalDelivery && !cpf) return setError('Informe um CPF válido para a nota fiscal.');
+    if (!admin) trackDelivery('method', method);
+    const ref = referralCode();
+    const signature = JSON.stringify([data.session, data.cart, method, savedDestination, contact, cpf, ref, applied?.code, total]);
+    if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, id: crypto.randomUUID() };
+    const onlineId = checkoutAttempt.current.id;
+    placingLock.current = true;
+    setPlacing(true);
+    let navigating = false;
+    try {
+      const deviceModel = (await Promise.race([
+        navigator.userAgentData?.getHighEntropyValues?.(['model']).catch(() => null),
+        new Promise(resolve => setTimeout(resolve, 350))
+      ]))?.model;
+      const order = await checkout('cart', { channel: 'Delivery', deliveryAddress: savedDestination, contact, method, onlineId,
+        referralCode: ref, fiscalCpf: cpf, coupon: applied?.code, couponDiscount: applied?.discount, deviceModel, expectedTotal: total });
+      setPlacedOrder(order);
+      try { sessionStorage.setItem('cremoo-last-delivery-payment', order.onlinePayment.id); } catch {}
+      clearCouponLink();
+      if (editingAddress || !storedDestination) void saveAddress(savedDestination).catch(() => {});
+      const result = await requestDeliveryPayment('start', order);
+      setPlacedOrder({ ...order, onlinePayment: { ...order.onlinePayment, ...result } });
+      navigating = openStoneCheckout(result);
+      if (!navigating) await reload();
+    } catch (failure) { setError(failure.message); }
+    finally {
+      if (!navigating) { placingLock.current = false; setPlacing(false); }
+    }
+  }
+
+  if (paymentOrder) return <div className="delivery-checkout delivery-checkout-resume">
+    <section className="panel delivery-checkout-card">
+      <h1 tabIndex={-1} ref={checkoutHeading}>{placing ? 'Abrindo a Stone…' : 'Pagamento do pedido'}</h1>
+      <p className="muted">Pedido #{paymentOrder.id} · {paymentOrder.method} · <strong>{money(paymentOrder.total)}</strong></p>
+      {placing ? <p role="status">Você será direcionado para pagar com segurança.</p> : <>
+        {error && <p className="error" role="alert">{error}</p>}
+        <DeliveryPaymentActions order={paymentOrder} />
+        <a className="delivery-checkout-text-link" href={href('history')}>Acompanhar meus pedidos</a>
+      </>}
+    </section>
+  </div>;
+
+  if (!hasItems) return <div className="delivery-checkout delivery-checkout-resume">
+    <section className="panel delivery-checkout-card"><h1>Sua sacola está vazia</h1>
+      <a className="button primary full" href={href('delivery')}>Ver cardápio</a>
+    </section>
+  </div>;
+
+  const checkoutAction = <>
+    {error && <p className="error" role="alert">{error}</p>}
+    {customer ? <button className="button primary full delivery-checkout-pay" form={checkoutForm} type="submit" disabled={placing || checkingCoupon}>
+      {placing ? 'Abrindo a Stone…' : `Pagar ${money(total)} com ${method === 'Pix' ? 'Pix' : 'cartão'}`} <ArrowRight size={19} aria-hidden="true" />
+    </button> : <button type="button" className="button primary full delivery-checkout-pay" onClick={() => setAccountMode('login')}>
+      Entrar para pagar {money(total)} <ArrowRight size={19} aria-hidden="true" />
+    </button>}
+    <small className="delivery-checkout-security"><LockKey size={15} aria-hidden="true" /> Pagamento seguro Stone / Pagar.me</small>
+  </>;
+
+  return <div className="delivery-checkout">
+    <header className="delivery-checkout-heading">
+      <h1 tabIndex={-1} ref={checkoutHeading}>Finalizar pedido</h1>
+      <p className="muted">Confira a entrega e pague online com Pix ou cartão de crédito.</p>
+    </header>
+    <div className="delivery-checkout-grid">
+      <form id={checkoutForm} className="panel delivery-checkout-card delivery-checkout-details" onSubmit={pay} aria-label="Dados da entrega">
+        <h2 ref={accountHeading} tabIndex={-1}>Entrega</h2>
+        {!customer && <div className="delivery-checkout-account">
+          <p>Entre para usar seu endereço salvo e acompanhar a entrega.</p>
+          <div className="row actions"><button className="button outline" type="button" onClick={() => setAccountMode('login')}>Entrar</button>
+            <button className="button outline" type="button" onClick={() => setAccountMode('signup')}>Criar conta</button></div>
+        </div>}
+        <div className="form-grid delivery-checkout-contact">
+          <label>Nome de quem recebe<input required name="name" autoComplete="name" value={draft.name ?? customer?.name ?? ''}
+            onChange={event => setDraft(current => ({ ...current, name: event.target.value }))} /></label>
+          <label>Telefone com DDD<input required name="phone" type="tel" autoComplete="tel" value={draft.phone ?? customer?.phone ?? ''}
+            onChange={event => setDraft(current => ({ ...current, phone: event.target.value }))} /></label>
+        </div>
+        {storedDestination && !editingAddress && (!fiscalDelivery || storedDestination.postalCode) ? <div className="delivery-checkout-address">
+          <MapPin size={22} aria-hidden="true" /><div><b>Endereço de entrega</b><p>{deliveryAddressText(savedDestination)}</p></div>
+          <button type="button" className="delivery-checkout-text-link" onClick={() => setEditingAddress(true)}>Alterar</button>
+        </div> : <DeliveryAddressFields value={destinationDraft}
+          onChange={update => setEditedAddress(previous => update(previous ?? addressDraft(deliveryAddress)))} required postalRequired={Boolean(fiscalDelivery)} />}
+        {fiscalDelivery && <label>CPF para a nota fiscal<input name="fiscalCpf" inputMode="numeric" maxLength={14} required />
+          <small>O CPF identifica o destinatário na NFC-e.</small>
+        </label>}
+      </form>
+
+      <section className="panel delivery-checkout-card delivery-checkout-summary" aria-labelledby="checkout-payment-title">
+        <h2 id="checkout-payment-title">Pagamento</h2>
+        <fieldset className="delivery-checkout-methods">
+          <legend className="sr-only">Forma de pagamento</legend>
+          {[['Pix', QrCode], ['Cartão de crédito', CreditCard]].map(([name, Icon]) =>
+            <label key={name}><input type="radio" name="delivery-method" value={name} checked={method === name} disabled={placing}
+              onChange={() => { setMethod(name); if (!admin) trackDelivery('method', name); }} />
+              <span><Icon size={21} aria-hidden="true" />{name}</span>
+            </label>)}
+        </fieldset>
+        <div className="delivery-checkout-review">
+          <b>Seu pedido · {quantity(items)} {quantity(items) === 1 ? 'item' : 'itens'}</b>
+          <a className="delivery-checkout-text-link" href={href('cart')}>Editar sacola</a>
+          <ul>{items.map(item => <li key={item.key}><span>{item.qty}× {item.name}<ItemChoices choices={item.choices} /></span>
+            <b>{money(item.price * item.qty)}</b></li>)}</ul>
+        </div>
+        <details className="delivery-checkout-coupon" open={couponOpen} onToggle={event => setCouponOpen(event.currentTarget.open)}>
+          <summary>{applied ? `Cupom ${applied.code} aplicado` : 'Tenho um cupom'}</summary>
+          <form onSubmit={applyCoupon}>
+            <label>Código do cupom<input value={couponInput} maxLength={24} autoComplete="off" disabled={placing}
+              onChange={event => { setCouponInput(event.target.value.toUpperCase()); setCouponMessage(''); }} /></label>
+            <div className="row actions">
+              <button className="button outline" disabled={!couponInput.trim() || checkingCoupon || placing}>{checkingCoupon ? 'Conferindo…' : 'Aplicar'}</button>
+              {couponInput && <button type="button" className="delivery-checkout-text-link" disabled={placing} onClick={() => {
+                setCouponInput(''); setCoupon(null); setCouponMessage(''); clearCouponLink();
+              }}>Remover</button>}
+            </div>
+            {couponMessage && <p className="error" role="alert">{couponMessage}</p>}
+            {!applied && coupon && <p className="muted">Confira o desconto novamente após alterar a sacola.</p>}
+          </form>
+        </details>
+        <CheckoutTotals items={items} fee={fee} coupon={applied} />
+        <div className="delivery-checkout-timing"><Clock size={19} aria-hidden="true" />
+          <span>Confirme o pagamento para seu pedido entrar na fila de preparo. O link vale por {stoneLinkMinutes} minutos.</span></div>
+        <div className="delivery-checkout-cta">{checkoutAction}</div>
+      </section>
     </div>
+    {createPortal(<div className="delivery-checkout-mobile-cta">{checkoutAction}</div>, document.body)}
     {accountMode && !customer && <Dialog title={accountMode === 'signup' ? 'Crie sua conta' : 'Entre na sua conta'}
       className="checkout-account-dialog" close={() => setAccountMode(null)}>
       <div className="account-panel">
@@ -323,12 +437,13 @@ export function Cart({ paying }) {
         </p>
       </div>
     </Dialog>}
-  </>;
+  </div>;
 }
 
 export function History() {
   const { data, customer, setData, tell } = useShop();
-  const orders = data.orders.filter(order => order.channel === 'Delivery' && order.customerId === data.session);
+  const orders = data.orders.filter(order => order.channel === 'Delivery' && order.customerId === data.session)
+    .sort((first, second) => Number(awaitingDeliveryPayment(second)) - Number(awaitingDeliveryPayment(first)));
   function reorder(order) {
     const cart = { ...data.cart };
     let added = 0;
@@ -354,6 +469,7 @@ export function History() {
     {!orders.length && <div className="history-empty panel"><Receipt size={36} /><h2>Seu primeiro pedido começa no cardápio</h2><a className="button primary" href={href('delivery')}>Ver cardápio</a></div>}
     <div className="order-list">{orders.map(order => <article className="panel history-card" key={order.id}>
       <div className="row between"><h2>Pedido #{order.id}</h2><div className="order-meta"><time dateTime={order.created}>{date(order.created)}</time><span className="badge">{order.status}</span></div></div>
+      {awaitingDeliveryPayment(order) && <DeliveryPaymentActions order={order} />}
       <ul className="plain-list">{order.items.map(item => {
         const product = data.products.find(product => product.id === item.id);
         const photo = product?.sizes?.find(size => size.id === item.sizeId)?.photo || product?.photo;
@@ -362,7 +478,7 @@ export function History() {
         </li>;
       })}</ul>
       <p className="muted">{order.address} · {order.method}{order.onlinePayment ? ' online' : ' na entrega'}</p>
-      {order.onlinePayment && <DeliveryPaymentActions order={order} />}
+      {order.onlinePayment && !awaitingDeliveryPayment(order) && <DeliveryPaymentActions order={order} />}
       <Suspense><FiscalInvoice order={order} /></Suspense>
       <div className="row between total"><strong>{money(order.total)}</strong>{!awaitingDeliveryPayment(order) && <button className="button primary" onClick={() => reorder(order)}>Refazer pedido</button>}</div>
     </article>)}</div>
