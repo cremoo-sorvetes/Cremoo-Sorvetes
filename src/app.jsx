@@ -133,4 +133,7 @@ function ShopScreen({ page, isAdmin }) {
   </Suspense>;
 }
 
+document.addEventListener('contextmenu', event => event.preventDefault());
+console.info('🍦 Boa tentativa. Aqui você achou o console. O sorvete está no cardápio.');
+
 createRoot(document.getElementById('root')).render(<App />);

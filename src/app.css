@@ -14,7 +14,8 @@
   --radius: 16px;
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; -webkit-user-select: none; user-select: none; }
+:is(input, textarea, [contenteditable]:not([contenteditable="false"])) { -webkit-user-select: text; user-select: text; }
 button, input, textarea, select { color: inherit; font: inherit; }
 a { color: var(--brand-deep); text-underline-offset: 3px; }
 button { cursor: pointer; }
