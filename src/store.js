@@ -63,7 +63,7 @@ export const cartLines = (products, cart, addons = []) => Object.entries(cart).f
   }];
 });
 
-export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf }) {
+export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode }) {
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };
   const plan = stockPlan(data, items);
   if (!items.length || !plan || items.some(item => !item.active)) return { error: 'Algum produto ou insumo está indisponível. Revise os itens e as quantidades.' };
@@ -86,6 +86,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
   const id = (data.orders[0]?.id ?? 4800) + 1;
   const order = {
     id, created, channel, method, address, customerId, contact, fee, discount,
+    ...(couponCode && { couponCode }),
     ...(deliveryAddress && { deliveryAddress }),
     ...(fiscalCpf && { fiscalCpf }),
     ...(referral && { referral }),

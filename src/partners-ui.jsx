@@ -7,6 +7,7 @@ import { date, money, searchCustomers } from './store';
 import { Dialog, Empty, useShop } from './ui';
 import { OptionPicker } from './option-picker';
 import { CustomerAvatar } from './customer-avatar';
+import { campaigns } from '../server/marketing.js';
 
 export const partnerRequest = body => cloudRequest('/api/partners', body);
 
@@ -247,21 +248,29 @@ export function Clients() {
   const { data } = useShop();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
+  const [segment, setSegment] = useState('');
   const [editing, setEditing] = useState(null);
-  const customers = searchCustomers(data.customers, query).filter(item => !filter || data.partners[item.id]?.[filter]?.active);
+  const customers = searchCustomers(data.customers, query).filter(item => (!filter || data.partners[item.id]?.[filter]?.active)
+    && (!segment || item.segment === segment));
   const customer = data.customers.find(item => item.id === editing?.id);
   return <>
     <div className="section-heading"><h1>Clientes</h1></div>
     <div className="filter-row client-filters"><label className="search"><MagnifyingGlass size={20} />
       <input placeholder="Nome ou ID do cliente" aria-label="Buscar cliente por nome ou ID" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <OptionPicker label="Filtrar por cargo" value={filter} onChange={setFilter} options={clientRoleOptions} hideLabel className="client-role-picker" />
+      <OptionPicker label="Filtrar por comportamento" value={segment} onChange={setSegment} options={[
+        { value: '', label: 'Todos os comportamentos' }, ...Object.entries(campaigns).map(([value, info]) => ({ value, label: info.label }))
+      ]} hideLabel className="client-role-picker" />
     </div>
     {!customers.length ? <Empty>Nenhum cliente encontrado.</Empty> : <div className="table-wrap"><table>
-      <thead><tr><th scope="col">Cliente</th><th scope="col">ID</th><th scope="col">Cargos</th></tr></thead>
+      <thead><tr><th scope="col">Cliente</th><th scope="col">ID</th><th scope="col">Comportamento</th><th scope="col">Produto mais pedido</th>
+        <th scope="col">Último celular no delivery</th><th scope="col">Cargos</th></tr></thead>
       <tbody>{customers.map(item => <tr key={item.id}><td><div className="client-identity">
         <CustomerAvatar customer={item} staff decorative />
         <div><b>{item.name}</b><small>{item.email}</small></div>
       </div></td><td>{item.code ?? '—'}</td>
+        <td>{item.segment ? <span className="badge">{campaigns[item.segment]?.label}</span> : '—'}</td>
+        <td>{item.mostOrdered || '—'}</td><td>{item.device || 'Não informado'}</td>
         <td><div className="row actions">{Object.entries({ influencer: 'Influencer', courier: 'Entregador' }).map(([role, label]) => <button
           type="button" key={role} className={data.partners[item.id]?.[role]?.active ? 'button primary' : 'button outline'}
           aria-label={`${label} de ${item.name}`}

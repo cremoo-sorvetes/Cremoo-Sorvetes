@@ -9,7 +9,7 @@ import { partnerAccount } from '../src/partner-program.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
-const storedFields = [...adminFields, 'partners', 'courierPayouts'];
+const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons'];
 
 export function cloudDatabase(env = process.env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw failure(503, 'A conexão com o banco da loja ainda não foi configurada.');

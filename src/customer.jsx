@@ -7,7 +7,7 @@ import { ProductSelection } from './product-options';
 import { PaymentMethodPicker } from './payment-method-picker';
 import { onlineMethods } from './delivery-payment.js';
 import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
-import { supabase } from './cloud-client';
+import { cloudRequest, supabase } from './cloud-client';
 import { AvatarPicker, AvatarUpload, CustomerAvatar } from './customer-avatar';
 import { addressDraft, deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
 import { DeliveryAddressFields } from './delivery-address-fields';
@@ -21,6 +21,13 @@ import { fiscalCpf } from './fiscal-fields';
 function referralCode() {
   const code = new URLSearchParams(location.search).get('ref');
   return isPartnerCode(code) ? code : undefined;
+}
+
+function clearCouponLink() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('cupom')) return;
+  url.searchParams.delete('cupom');
+  history.replaceState(history.state, '', url);
 }
 
 const customerLinks = [
@@ -183,10 +190,16 @@ export function Cart({ paying }) {
   const [editedAddress, setEditedAddress] = useState(null);
   const destinationDraft = editedAddress ?? addressDraft(deliveryAddress);
   const [placing, setPlacing] = useState(false);
+  const [couponInput, setCouponInput] = useState(() => (new URLSearchParams(location.search).get('cupom') ?? '').slice(0, 24));
+  const [coupon, setCoupon] = useState(null);
+  const [couponMessage, setCouponMessage] = useState('');
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
   const checkoutAttempt = useRef(null);
   const accountHeading = useRef(null);
   const items = cartLines(data.products, data.cart, data.addons);
   const fee = items.length ? data.settings.fee : 0;
+  const cartSignature = JSON.stringify([data.session, fee, items.map(item => [item.key, item.qty, item.price])]);
+  const applied = coupon?.signature === cartSignature && coupon.code === couponInput.trim().toUpperCase() ? coupon : null;
   const fields = [
     { name: 'name', label: 'Nome de quem recebe', autoComplete: 'name', fallback: customer?.name },
     { name: 'phone', label: 'Telefone com DDD', autoComplete: 'tel', type: 'tel', fallback: customer?.phone }
@@ -208,11 +221,38 @@ export function Cart({ paying }) {
       {!!items.length && <section className="panel">
         <h2>{paying ? 'Entrega e pagamento' : 'Resumo do pedido'}</h2>
         <div className="row between"><span>Taxa de entrega</span><b>{money(fee)}</b></div>
-        <div className="row between total"><span>Total</span><strong>{money(subtotal(items) + fee)}</strong></div>
+        {applied && <div className="row between"><span>Cupom {applied.code}</span><b>− {money(applied.discount)}</b></div>}
+        <div className="row between total"><span>Total</span><strong>{money(subtotal(items) + fee - (applied?.discount ?? 0))}</strong></div>
+        {paying && <form onSubmit={async event => {
+          event.preventDefault();
+          if (checkingCoupon) return;
+          if (!customer) return setAccountMode('login');
+          setCouponMessage('');
+          setCoupon(null);
+          setCheckingCoupon(true);
+          try {
+            const result = await cloudRequest('/api/shop', { action: 'coupon', code: couponInput, cart: data.cart });
+            setCoupon({ ...result, signature: cartSignature });
+          } catch (error) { setCouponMessage(error.message); }
+          finally { setCheckingCoupon(false); }
+        }}>
+          <label>Cupom de desconto<input value={couponInput} maxLength={24} autoComplete="off" disabled={placing}
+            onChange={event => { setCouponInput(event.target.value.toUpperCase()); setCouponMessage(''); }} /></label>
+          <div className="row actions">
+            <button className="button outline" disabled={!couponInput.trim() || checkingCoupon || placing}>{checkingCoupon ? 'Conferindo…' : 'Aplicar cupom'}</button>
+            {couponInput && <button type="button" className="button outline" disabled={placing} onClick={() => {
+              setCouponInput(''); setCoupon(null); setCouponMessage(''); clearCouponLink();
+            }}>Remover cupom</button>}
+          </div>
+          {couponMessage && <p className="error" role="alert">{couponMessage}</p>}
+          {applied && <p role="status">Cupom aplicado.</p>}
+          {!applied && coupon && <p className="muted">A sacola mudou. Aplique o cupom novamente.</p>}
+        </form>}
         {paying ? <form onSubmit={async event => {
           event.preventDefault();
           if (placing) return;
           if (!customer) return setAccountMode('login');
+          if (couponInput.trim() && !applied) return tell('Aplique ou remova o cupom antes de continuar.');
           const form = new FormData(event.currentTarget);
           const destination = normalizeDeliveryAddress(destinationDraft);
           const contact = { name: form.get('name').trim(), phone: form.get('phone').trim() };
@@ -221,13 +261,19 @@ export function Cart({ paying }) {
           if (!destination) return tell('Confira os campos do endereço de entrega.');
           if (data.settings.fiscalDelivery && !cpf) return tell('Informe um CPF válido para a nota fiscal.');
           const ref = referralCode();
-          const signature = JSON.stringify([data.session, data.cart, method, destination, contact, cpf, ref]);
+          const signature = JSON.stringify([data.session, data.cart, method, destination, contact, cpf, ref, applied?.code, applied?.discount]);
           if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, id: crypto.randomUUID() };
           const onlineId = checkoutAttempt.current.id;
           setPlacing(true);
           try {
-            const result = await checkout('cart', { channel: 'Delivery', deliveryAddress: destination, contact, method, onlineId, referralCode: ref, fiscalCpf: cpf });
+            const deviceModel = (await Promise.race([
+              navigator.userAgentData?.getHighEntropyValues?.(['model']).catch(() => null),
+              new Promise(resolve => window.setTimeout(resolve, 350))
+            ]))?.model;
+            const result = await checkout('cart', { channel: 'Delivery', deliveryAddress: destination, contact, method, onlineId,
+              referralCode: ref, fiscalCpf: cpf, coupon: applied?.code, couponDiscount: applied?.discount, deviceModel });
             if (!result) return;
+            clearCouponLink();
             void saveAddress(destination).catch(failure => tell(failure.message));
             go('history');
             await requestDeliveryPayment('start', result);
@@ -245,7 +291,7 @@ export function Cart({ paying }) {
             <small>O CPF identifica o destinatário na NFC-e para entrega em {data.settings.fiscalDelivery.city}, GO.</small>
           </label>}
           <PaymentMethodPicker label="Forma de pagamento online" method={method} onChange={setMethod} options={Object.keys(onlineMethods)} />
-          <button className="button primary" disabled={placing}>{placing ? 'Preparando pedido…' : 'Continuar para pagamento'}</button>
+          <button className="button primary" disabled={placing || checkingCoupon}>{placing ? 'Preparando pedido…' : 'Continuar para pagamento'}</button>
         </form> : <a className="button primary" href={href('checkout')}>Continuar para entrega <ArrowRight size={18} /></a>}
       </section>}
     </div>

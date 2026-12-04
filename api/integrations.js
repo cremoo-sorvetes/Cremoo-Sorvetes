@@ -1,9 +1,11 @@
-import { cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff, writeGateway } from '../server/cloud-store.js';
+import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff, writeGateway } from '../server/cloud-store.js';
 import { failure } from '../server/cash-gateway.js';
 import { checkResend, checkStone, resendSettings, stoneSettings } from '../server/integrations.js';
-import { campaigns, learnPurchases, marketingEmail, selectCampaign } from '../server/marketing.js';
+import { campaigns, marketingEmail } from '../server/marketing.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 import { isPartnerCode } from '../src/partner-program.js';
+import { customerInsights, prepareCoupon } from '../server/promotions.js';
+import { campaignDefaults, campaignForCustomer, campaignSettings, marketingOrigin, unsubscribeUser, validateCampaignActivation } from '../server/campaign-delivery.js';
 
 const integrations = {
   stone: { id: 'stone-connect', settings: stoneSettings, check: checkStone },
@@ -18,24 +20,45 @@ function visibleSettings(config) {
 
 async function previewMarketing(db, req) {
   if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
-  const base = process.env.CREMOO_PUBLIC_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL && 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL);
-  const origin = URL.parse(base ?? '');
-  if (origin?.protocol !== 'https:' || origin.username || origin.password) throw failure(503, 'Configure a origem HTTPS da loja para visualizar os e-mails.');
+  const action = req.body?.action;
+  if (action === 'coupon') {
+    const coupon = prepareCoupon(req.body);
+    if (coupon.customerId) {
+      const { data, error } = await db.auth.admin.getUserById(coupon.customerId);
+      if (error || !data?.user || data.user.is_anonymous || isStaff(data.user)) throw failure(404, 'Conta de cliente indisponível.');
+    }
+    await changeShop(db, state => {
+      const current = state.coupons?.[coupon.code];
+      if (current && (current.customerId !== coupon.customerId || current.segment !== coupon.segment)) {
+        throw failure(409, 'Crie outro código para vincular o cupom a um público diferente.');
+      }
+      return { data: { ...state, coupons: { ...state.coupons, [coupon.code]: coupon } } };
+    });
+    return { coupon };
+  }
+  if (action === 'settings') {
+    const { data } = await loadShop(db);
+    const config = campaignSettings(req.body, data.coupons ?? {});
+    await validateCampaignActivation(db, config);
+    await writeGateway(db, 'config', 'marketing-campaigns', config);
+    return { config };
+  }
+  const origin = marketingOrigin();
+  const config = await readGateway(db, 'config', 'marketing-campaigns') ?? campaignDefaults;
   const { template, customerId } = req.body ?? {};
-  if (!customerId) return { templates: Object.keys(campaigns).map(id => marketingEmail(id, { origin })) };
+  if (!customerId) return { config, lastRun: await readGateway(db, 'config', 'marketing-last-run'),
+    templates: Object.keys(campaigns).map(id => marketingEmail(id, { origin })) };
   if (!isPartnerCode(customerId) || (template && !Object.hasOwn(campaigns, template))) throw failure(422, 'Confira o cliente e a campanha.');
   const [{ data: { user } = {}, error }, { data }] = await Promise.all([db.auth.admin.getUserById(customerId), loadShop(db)]);
   if (error || !user || user.is_anonymous || isStaff(user)) throw failure(404, 'Cliente indisponível.');
   const profile = marketingPreferences(user.user_metadata?.marketing);
   if (!profile.subscribed || !user.email_confirmed_at) throw failure(409, 'O cliente ainda não confirmou o e-mail ou a adesão ao marketing.');
-  const purchases = learnPurchases(data.orders, customerId);
-  const favorite = data.products.find(product => product.id === purchases.favoriteId && product.active)?.name;
-  const suggested = selectCampaign({ ...purchases, favoriteId: favorite ? purchases.favoriteId : null });
-  const email = marketingEmail(template || suggested, { name: user.user_metadata?.name, profile, favorite, origin });
-  return { email, suggested, purchases: { count: purchases.count, days: purchases.days, interval: purchases.interval } };
+  const insight = customerInsights(data, customerId);
+  const { email } = campaignForCustomer(data, user, config, { ...insight, campaign: template }, origin);
+  return { email, suggested: insight.segment, purchases: { count: insight.profile.count, days: insight.profile.days, interval: insight.profile.interval } };
 }
 
-export default jsonHandler(async req => {
+const handleIntegration = jsonHandler(async req => {
   const db = cloudDatabase();
   requireStaff(await identity(db, req));
   const provider = req.query?.provider;
@@ -54,3 +77,30 @@ export default jsonHandler(async req => {
   await writeGateway(db, 'config', integration.id, record);
   return { config: visibleSettings(record) };
 });
+
+export default async function integrationHandler(req, res) {
+  if (req.query?.provider !== 'marketing-unsubscribe') return handleIntegration(req, res);
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  try {
+    if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
+    const id = unsubscribeUser(req.query.token);
+    if (req.method === 'POST') {
+      const db = cloudDatabase();
+      const { data, error } = await db.auth.admin.getUserById(id);
+      if (error && error.status !== 404) throw failure(503, 'Tente novamente em instantes.');
+      if (data?.user && !isStaff(data.user) && data.user.user_metadata?.marketing?.subscribed === true) {
+        const result = await db.auth.admin.updateUserById(id, { user_metadata: { marketing: { subscribed: false } } });
+        if (result.error) throw failure(503, 'Tente novamente em instantes.');
+      }
+    }
+    const message = req.method === 'POST' ? '<p>Você saiu da lista de marketing da CREMOO.</p>'
+      : '<p>Confirme abaixo para sair da lista de marketing da CREMOO.</p><form method="post"><button>Confirmar descadastro</button></form>';
+    return res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(
+      '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>Preferências CREMOO</title><body style="background:#fff4df;color:#41251d;font:18px system-ui;padding:24px">' +
+      '<main style="margin:40px auto;max-width:460px"><h1>Descadastro de e-mail</h1>' + message + '</main></body></html>');
+  } catch (error) {
+    return res.status(error.status || 500).json({ error: error.status ? error.message : 'Não foi possível concluir o descadastro.' });
+  }
+}

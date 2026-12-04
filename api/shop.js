@@ -1,20 +1,57 @@
-import { cartLines, registerOrder } from '../src/store.js';
+import { cartLines, registerOrder, subtotal } from '../src/store.js';
 import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-address.js';
 import { failure } from '../server/cash-gateway.js';
 import { fiscalConfig, scheduleFiscalOrder } from '../server/fiscal.js';
 import { fiscalCpf } from '../src/fiscal-fields.js';
-import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop, identity, isStaff, jsonHandler, loadShop, requireStaff, saveShop, updateAdminState } from '../server/cloud-store.js';
+import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop, identity, isStaff, jsonHandler, loadShop, requireStaff, saveShop, updateAdminState, writeGateway } from '../server/cloud-store.js';
+import { couponCode, customerInsights, quoteCoupon } from '../server/promotions.js';
 
-async function customers(db) {
+async function customers(db, shop) {
   const profiles = [];
+  const orders = new Map();
+  for (const order of shop.orders) {
+    if (!order.customerId) continue;
+    if (!orders.has(order.customerId)) orders.set(order.customerId, []);
+    orders.get(order.customerId).push(order);
+  }
   for (let page = 1; ; page++) {
     const result = await db.auth.admin.listUsers({ page, perPage: 100 });
     if (result.error) throw failure(503, 'Não foi possível consultar os clientes.');
     const users = result.data.users.filter(user => !user.is_anonymous && !isStaff(user));
-    const codes = await customerCodes(db, users.map(user => user.id));
-    profiles.push(...users.map(user => ({ ...customerProfile(user, codes.get(user.id)), photoVersion: user.updated_at })));
+    if (users.length) {
+      const [codes, devices] = await Promise.all([
+        customerCodes(db, users.map(user => user.id)),
+        db.from('cremoo_gateway').select('id,data').eq('kind', 'config').in('id', users.map(user => 'device-' + user.id))
+      ]);
+      const byId = new Map((devices.data ?? []).map(row => [row.id, row.data.label]));
+      profiles.push(...users.map(user => {
+        const insight = customerInsights(shop, user.id, orders.get(user.id) ?? []);
+        return { ...customerProfile(user, codes.get(user.id)), photoVersion: user.updated_at,
+          segment: insight.segment, mostOrdered: insight.mostOrdered, device: byId.get('device-' + user.id) ?? null };
+      }));
+    }
     if (!result.data.nextPage || result.data.users.length < 100) return profiles;
   }
+}
+
+function mobileDevice(userAgent, model) {
+  if (typeof userAgent !== 'string') return null;
+  if (/iPhone/i.test(userAgent)) return 'iPhone';
+  if (!/Android/i.test(userAgent) || !/Mobile/i.test(userAgent)) return null;
+  const clean = typeof model === 'string' ? model.trim() : '';
+  return /^[\p{L}\p{N}][\p{L}\p{N} _+.-]{1,39}$/u.test(clean) && clean !== 'K' ? 'Android · ' + clean : 'Android';
+}
+
+function deliveryItems(state, cart) {
+  const entries = Object.entries(cart ?? {});
+  if (!entries.length || entries.length > 40 || entries.some(([key, qty]) => key.length > 2048 || !Number.isSafeInteger(qty) || qty < 1 || qty > 100)) {
+    throw failure(400, 'Confira os itens da sacola.');
+  }
+  let items;
+  try { items = cartLines(state.products, cart, state.addons); }
+  catch { throw failure(409, 'Revise as opções dos itens da sacola.'); }
+  if (items.length !== entries.length || items.some(item => !item.active || !item.valid)) throw failure(409, 'Revise os produtos disponíveis na sacola.');
+  return items;
 }
 
 export default jsonHandler(async req => {
@@ -25,7 +62,7 @@ export default jsonHandler(async req => {
     if (staff) requireStaff(user);
     const { revision, data } = await loadShop(db);
     if (staff) {
-      const [profiles, fiscal] = await Promise.all([customers(db), fiscalConfig(db)]);
+      const [profiles, fiscal] = await Promise.all([customers(db, data), fiscalConfig(db)]);
       return { revision, data: { ...data, customers: profiles, fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv) } };
     }
     const [codes, fiscal] = await Promise.all([customerCodes(db, user ? [user.id] : []), fiscalConfig(db)]);
@@ -36,6 +73,10 @@ export default jsonHandler(async req => {
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   const user = await identity(db, req);
   const body = req.body ?? {};
+  if (body.action === 'coupon') {
+    const { data } = await loadShop(db);
+    return quoteCoupon(data, user.id, body.code, subtotal(deliveryItems(data, body.cart)), data.settings.fee);
+  }
   if (body.action === 'admin') {
     requireStaff(user);
     if (!Number.isInteger(body.revision) || !body.patch || typeof body.patch !== 'object') throw failure(400, 'Alteração inválida.');
@@ -61,13 +102,11 @@ export default jsonHandler(async req => {
     throw failure(400, `Informe o CPF para a nota fiscal e um endereço completo em ${fiscal.city}, GO.`);
   }
   const address = deliveryAddress ? deliveryAddressText(deliveryAddress) : typeof body.address === 'string' ? body.address.trim() : '';
-  const entries = Object.entries(cart ?? {});
   if (typeof onlineId !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(onlineId)
     || (Object.hasOwn(body, 'deliveryAddress') && !deliveryAddress)
     || (!deliveryAddress && (!address || address.length > 300))
     || typeof contact?.name !== 'string' || !contact.name.trim() || contact.name.length > 120
-    || typeof contact?.phone !== 'string' || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))
-    || !entries.length || entries.length > 40 || entries.some(([key, qty]) => key.length > 2048 || !Number.isSafeInteger(qty) || qty < 1 || qty > 100)) {
+    || typeof contact?.phone !== 'string' || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))) {
     throw failure(400, 'Confira a sacola e os dados de entrega.');
   }
   const result = await changeShop(db, current => {
@@ -76,14 +115,16 @@ export default jsonHandler(async req => {
       if (existing.customerId !== user.id) throw failure(409, 'Este identificador já foi usado.');
       return { order: existing };
     }
-    let items;
-    try { items = cartLines(current.products, cart, current.addons); }
-    catch { return { error: 'Revise as opções dos itens da sacola.' }; }
-    if (items.length !== entries.length) return { error: 'Alguns produtos da sacola saíram do cardápio.' };
+    const items = deliveryItems(current, cart);
+    const coupon = couponCode(body.coupon) ? quoteCoupon(current, user.id, body.coupon, subtotal(items), current.settings.fee) : null;
+    if (coupon && coupon.discount !== body.couponDiscount) throw failure(409, 'O desconto mudou. Aplique novamente o cupom para conferir o total.');
     return registerOrder(current, { channel: 'Delivery', method, items, address, deliveryAddress, contact, onlineId,
       customerId: user.id, fee: current.settings.fee, referralCode: body.referralCode,
+      discount: coupon?.discount, couponCode: coupon?.code,
       fiscalCpf: fiscal?.enabled && fiscal.delivery ? cpf : undefined });
   });
   if (result.error) throw failure(409, result.error);
+  const device = mobileDevice(req.headers['user-agent'], body.deviceModel);
+  if (device) await writeGateway(db, 'config', 'device-' + user.id, { label: device }).catch(() => {});
   return { order: customerShop({ orders: [result.order], products: [], addons: [], settings: {} }, user).orders[0] };
 });

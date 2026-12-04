@@ -21,6 +21,15 @@ export function learnPurchases(allOrders, userId, now = Date.now()) {
     .filter(order => Number.isFinite(order.timestamp) && order.timestamp <= now)
     .sort((a, b) => b.timestamp - a.timestamp);
   const recent = orders.filter(order => now - order.timestamp <= 120 * DAY);
+  const totals = new Map();
+  for (const order of orders) {
+    for (const { id, qty, name } of order.items ?? []) {
+      if (!id || !Number.isSafeInteger(qty) || qty <= 0) continue;
+      const previous = totals.get(id);
+      totals.set(id, { id, name: previous?.name || name, qty: (previous?.qty ?? 0) + qty });
+    }
+  }
+  const [mostOrdered] = [...totals.values()].sort((a, b) => b.qty - a.qty);
   const items = new Map();
   for (const order of recent) {
     for (const id of new Set((order.items ?? []).map(item => item.id).filter(Boolean))) {
@@ -32,7 +41,8 @@ export function learnPurchases(allOrders, userId, now = Date.now()) {
   const gaps = purchaseDays.slice(1).map((day, index) => purchaseDays[index] - day).sort((a, b) => a - b);
   const interval = gaps.length < 2 ? null : gaps[Math.floor(gaps.length / 2)];
   return { count: orders.length, recent: recent.length, days: orders.length ? Math.floor((now - orders[0].timestamp) / DAY) : null,
-    distinct: items.size, favoriteId: favoriteCount >= 2 ? favoriteId : null, interval };
+    distinct: items.size, favoriteId: favoriteCount >= 2 ? favoriteId : null, interval, mostOrdered: mostOrdered ?? null,
+    lastOrderId: orders[0]?.id ?? null, lastPurchase: orders[0]?.timestamp ?? null };
 }
 
 export function selectCampaign(profile) {
@@ -46,7 +56,7 @@ export function selectCampaign(profile) {
   return profile.distinct >= 3 ? 'explore' : 'routine';
 }
 
-export function marketingEmail(id, { name, profile, favorite, origin }) {
+export function marketingEmail(id, { name, profile, favorite, origin, purchases, coupon, copy, subject, unsubscribe }) {
   const { title, intro, button, label } = campaigns[id];
   const choices = marketingPreferences(profile);
   const firstName = typeof name === 'string' ? name.trim().split(/\s+/)[0].slice(0, 32) : '';
@@ -65,10 +75,31 @@ export function marketingEmail(id, { name, profile, favorite, origin }) {
     '45-59': 'Combine um sabor conhecido com um acompanhamento diferente.',
     '60+': 'Comece pelo sabor de que você mais gosta e monte o copo no seu ritmo.'
   }[choices.ageRange];
-  const descriptions = [intro, id === 'favorite' && favorite ? 'Uma sugestão para começar: ' + favorite + '.' : null, occasion ?? tempo, occasion && tempo].filter(Boolean);
+  const last = purchases?.lastPurchase ? new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' })
+    .format(purchases.lastPurchase) : '';
+  const starter = favorite && purchases?.count > 1
+    ? (id === 'missing' || id === 'winback'
+        ? favorite + ' apareceu algumas vezes nos seus pedidos. Se bateu saudade, dá para começar por ele.'
+        : favorite + ' já apareceu mais de uma vez nos seus pedidos. Que tal repetir ou mudar a cobertura desta vez?')
+    : id === 'second' && last ? 'Seu primeiro pedido foi em ' + last + '. Se gostou da combinação, dá para repetir ou experimentar outro sabor.' : intro;
+  const words = { nome: firstName || 'cliente', favorito: favorite || 'um sabor do cardápio',
+    dias: purchases?.days == null ? 'ainda sem pedidos' : String(purchases.days), pedidos: String(purchases?.count ?? 0) };
+  const personalize = message => message?.replace(/\{(nome|favorito|dias|pedidos)\}/g, (_, key) => words[key]) ?? '';
+  const custom = personalize(copy);
+  const emailSubject = personalize(subject).replace(/[\r\n]+/g, ' ').trim().slice(0, 160) || title;
+  const descriptions = [custom || starter, occasion ?? tempo, occasion && tempo].filter(Boolean);
   const base = new URL(origin);
   const catalog = new URL('/#/delivery', base);
   const preferences = new URL('/#/profile', base);
-  const html = campaignLayout(id, { title, label, greeting, descriptions, button, catalog, preferences, origin: base });
-  return { id, label, subject: title, html, text: [greeting, title, ...descriptions, button + ' ' + catalog, 'Descadastro ' + preferences].join('\n\n') };
+  if (coupon) {
+    catalog.searchParams.set('cupom', coupon.code);
+    const amount = coupon.type === 'percent' ? (coupon.amount / 100).toLocaleString('pt-BR') + '%'
+      : (coupon.amount / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    descriptions.push(`Use ${coupon.code} para ganhar ${amount} de desconto no delivery.`);
+    if (coupon.minimum) descriptions.push('Válido em pedidos a partir de ' + (coupon.minimum / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + ' em produtos.');
+    if (coupon.expires) descriptions.push('Use até ' + coupon.expires.split('-').reverse().join('/') + '.');
+  }
+  const html = campaignLayout(id, { title, label, greeting, descriptions, button, catalog, preferences, origin: base, unsubscribe });
+  return { id, label, subject: emailSubject, html, text: [greeting, title, ...descriptions, button + ' ' + catalog,
+    'Descadastro ' + (unsubscribe || preferences)].join('\n\n') };
 }

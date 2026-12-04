@@ -28,7 +28,7 @@ const themes = {
 const bodyFont = "'DM Sans','Trebuchet MS',Arial,sans-serif";
 const displayFont = "Fraunces,Georgia,'Times New Roman',serif";
 
-export function campaignLayout(id, { title, label, greeting, descriptions, button, catalog, preferences, origin }) {
+export function campaignLayout(id, { title, label, greeting, descriptions, button, catalog, preferences, origin, unsubscribe }) {
   const { palette, image, photoFirst } = themes[id];
   const { masthead, paper, ink, accent, logo, dark } = palette;
   const artwork = escapeEmail(new URL('/art/emails/' + image + '.jpg', origin));
@@ -66,7 +66,8 @@ export function campaignLayout(id, { title, label, greeting, descriptions, butto
     </tr></table>
   </td></tr>
   <tr><td class="inset copy" align="center" bgcolor="#f4e5d8" style="padding:21px 36px;border-top:1px solid #e4cabc;color:#643f35;font:400 13px/1.5 ${bodyFont}">
-    <strong>CREMOO Sorvetes</strong><br><a href="${escapeEmail(preferences)}" style="color:#8e1531;text-decoration:underline">Preferências de e-mail e descadastro</a>
+    <strong>CREMOO Sorvetes</strong><br><a href="${escapeEmail(preferences)}" style="color:#8e1531;text-decoration:underline">Preferências de e-mail</a>
+    ${unsubscribe ? ' · <a href="' + escapeEmail(unsubscribe) + '" style="color:#8e1531;text-decoration:underline">Descadastrar</a>' : ''}
   </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->

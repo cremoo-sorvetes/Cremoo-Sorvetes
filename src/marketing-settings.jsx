@@ -5,6 +5,7 @@ import { campaigns, marketingEmail } from '../server/marketing.js';
 import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
 import { useShop } from './ui';
+import { CampaignControls, CouponControls } from './campaign-controls';
 
 const endpoint = '/api/integrations?provider=marketing';
 const authTemplates = [
@@ -22,13 +23,19 @@ export function MarketingSettings() {
   const [customerId, setCustomerId] = useState('');
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState(null);
+  const [configuration, setConfiguration] = useState(null);
+  const [lastRun, setLastRun] = useState(null);
   const [mobile, setMobile] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    cloudRequest(endpoint).then(result => { if (active) setTemplates(result.templates); })
-      .catch(() => {});
+    cloudRequest(endpoint).then(result => {
+      if (!active) return;
+      setTemplates(result.templates);
+      setConfiguration(result.config);
+      setLastRun(result.lastRun);
+    }).catch(failure => { if (active) setError(failure.message); });
     return () => { active = false; };
   }, []);
 
@@ -60,7 +67,10 @@ export function MarketingSettings() {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return <section className="panel settings marketing-settings" aria-labelledby="marketing-templates">
+  return <>
+  {configuration && <CampaignControls settings={configuration} lastRun={lastRun} onSaved={setConfiguration} />}
+  <CouponControls />
+  <section className="panel settings marketing-settings" aria-labelledby="marketing-templates">
     <h2 id="marketing-templates">Modelos de e-mail</h2>
     <div className="form-grid">
       <OptionPicker label="Modelo" value={selected} options={available.map(item => ({ value: item.id, label: item.label }))}
@@ -98,5 +108,5 @@ export function MarketingSettings() {
       </div>
       <iframe className={mobile ? 'marketing-preview-mobile' : undefined} title={'Prévia de ' + current.label} sandbox="" srcDoc={html} loading="lazy" />
     </div>}
-  </section>;
+  </section></>;
 }
