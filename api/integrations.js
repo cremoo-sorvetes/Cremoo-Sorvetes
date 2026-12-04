@@ -27,6 +27,7 @@ export default jsonHandler(async req => {
   const next = integration.settings(req.body ?? {}, saved);
   const testId = await integration.check(next);
   const record = { ...next, checkedAt: new Date().toISOString(), ...(testId && { testId }) };
+  if (provider === 'stone') await writeGateway(db, 'config', 'stone-checkout-' + record.mode, { mode: record.mode, key: record.key });
   await writeGateway(db, 'config', integration.id, record);
   return { config: visibleSettings(record) };
 });

@@ -39,7 +39,7 @@ function InfluencerSummary({ account }) {
     <div className="row between"><b>Comissões acumuladas</b><strong>{money(commissionTotal)}</strong></div>
     {!commissions.length ? <small>Nenhuma venda paga pelo link.</small>
       : <ul className="plain-list partner-list">{commissions.map(item => <li className="row between" key={item.orderId}>
-        <span>Pedido #{item.orderId}<small>{date(item.created)}</small></span><b>{money(item.amount)}</b>
+        <span>Pedido #{item.orderId}<small>{item.paidAt ? 'Pago em ' + date(item.paidAt) : date(item.created)}</small></span><b>{money(item.amount)}</b>
       </li>)}</ul>}
   </div>;
 }
@@ -128,12 +128,48 @@ export function ProfilePartners({ initialAccount, customerId }) {
   const pendingPayout = account && account.dueTotal + account.upcomingTotal > 0;
   if (!influencer && !courier && !pendingPayout) return null;
   return <div className="profile-partners">
-    {influencer && <section className="partner-block"><h2>Influencer</h2><InfluencerSummary account={account} /></section>}
+    {influencer && <section className="partner-block"><h2>Influencer</h2><InfluencerSummary account={account} />
+      {!courier && !pendingPayout && <PixForm pix={account.pix} refresh={refresh} />}
+    </section>}
     {(courier || pendingPayout) && <section className="partner-block">
       <h2>{courier ? 'Entregas e repasses' : 'Repasses pendentes'}</h2>
       <PixForm pix={account.pix} refresh={refresh} /><CourierSummary account={account} />
     </section>}
   </div>;
+}
+
+function StonePayout({ account, customerId, role }) {
+  const { reload } = useShop();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(null);
+  const pending = account.pendingPayouts.find(item => item.role === role);
+  const amount = pending?.amount ?? (role === 'courier' ? account.dueTotal
+    : account.commissionDue.reduce((sum, item) => sum + item.amount, 0));
+  if (!pending && (!amount || !account.pix)) return null;
+  return <form onSubmit={async event => {
+    event.preventDefault();
+    if (busy) return;
+    const id = pending?.id ?? attempt ?? crypto.randomUUID();
+    setBusy(true);
+    setError('');
+    setNotice('');
+    setAttempt(id);
+    try {
+      const result = await partnerRequest({ action: 'stone-payout', customerId, role, payoutId: id, amount, confirm: !pending });
+      if (result.state !== 'pending') setAttempt(null);
+      setNotice({ paid: 'Pix liquidado pela Stone.', pending: 'Pix enviado para processamento. Consulte o status antes de novo pagamento.',
+        failed: 'O Pix foi encerrado sem pagamento pela Stone.', sandbox: 'Pix de teste liquidado. O saldo real continua em aberto.' }[result.state]);
+    } catch (failure) { setError(failure.message); }
+    finally { await reload().catch(() => {}); setBusy(false); }
+  }}>
+    <h3>Repasse por Pix Stone</h3>
+    {!pending && <label className="check"><input type="checkbox" required /> Confirmo o repasse de {money(amount)} para a chave Pix cadastrada</label>}
+    <button className="button outline" disabled={busy}>{busy ? 'Consultando…' : pending ? 'Consultar Pix de ' + money(amount) : 'Enviar Pix de ' + money(amount)}</button>
+    {error && <p className="error" role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+  </form>;
 }
 
 function PartnerRoleEditor({ customer, role, close }) {
@@ -175,13 +211,17 @@ function PartnerRoleEditor({ customer, role, close }) {
       </div>}
       <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar cargo'}</button>
     </form>
-    {influencer && profile && <InfluencerSummary account={account} />}
+    {influencer && profile && <>
+      <InfluencerSummary account={account} />
+      {account.pix ? <CopyValue label={`Chave Pix · ${pixTypes[account.pix.type]}`} value={account.pix.key} />
+        : <p className="notice">O influencer precisa cadastrar sua chave Pix no perfil.</p>}
+    </>}
     {!influencer && profile && <div className="partner-block">
       <p className="muted">Cada entrega concluída usa a taxa registrada no pedido. O repasse vence no domingo seguinte.</p>
       {account.pix ? <CopyValue label={`Chave Pix · ${pixTypes[account.pix.type]}`} value={account.pix.key} />
         : <p className="notice">O entregador ainda precisa cadastrar sua chave Pix no perfil.</p>}
       <CourierSummary account={account} />
-      {account.dueTotal > 0 && account.pix && <form onSubmit={async event => {
+      {account.dueTotal > 0 && account.pix && !account.pendingPayouts.some(item => item.role === 'courier') && <form onSubmit={async event => {
         event.preventDefault();
         if (saving) return;
         const id = payoutId ?? crypto.randomUUID();
@@ -193,11 +233,12 @@ function PartnerRoleEditor({ customer, role, close }) {
           form.reset();
         }
       }}>
-        <h3>Confirmar Pix realizado</h3>
+        <h3>Registrar Pix realizado fora do sistema</h3>
         <label>Referência do comprovante<input name="reference" maxLength={120} required /></label>
         <button className="button outline" disabled={saving}>Registrar pagamento de {money(account.dueTotal)}</button>
       </form>}
     </div>}
+    {profile && <StonePayout account={account} customerId={customer.id} role={role} />}
     {error && <p className="error" role="alert">{error}</p>}
   </Dialog>;
 }

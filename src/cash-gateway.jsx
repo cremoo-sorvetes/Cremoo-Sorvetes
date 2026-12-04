@@ -5,7 +5,7 @@ import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
 import { ProviderLogo } from './provider-logo';
 
-const asaasModes = [
+const bankingModes = [
   { value: 'sandbox', label: 'Sandbox · testes' },
   { value: 'production', label: 'Produção · cobranças reais' }
 ];
@@ -42,26 +42,24 @@ export function GatewaySettings() {
     setMessage('');
     try {
       setConfig(await gateway('settings', {
-        mode, payer: fields.get('payer').trim(), key: fields.get('key'), days: fields.get('days')
+        mode, accountId: fields.get('accountId').trim(), days: fields.get('days')
       }));
-      form.elements.namedItem('key').value = '';
       setMessage('Gateway validado e salvo.');
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
 
-  return <section className="panel settings gateway-settings" aria-labelledby="asaas-title">
-    <div className="row between settings-card-heading"><h2 id="asaas-title"><ProviderLogo provider="asaas" /></h2><span className={config ? 'badge good' : 'badge'}>{config ? 'Configurado' : 'Aguardando configuração'}</span></div>
-    <p className="muted">Cobrança online do delivery e boletos para os depósitos do caixa.</p>
+  return <section className="panel settings gateway-settings" aria-labelledby="banking-title">
+    <div className="row between settings-card-heading"><h2 id="banking-title"><ProviderLogo provider="stone-banking" /> Banking</h2><span className={config ? 'badge good' : 'badge'}>{config ? 'Configurado' : 'Aguardando configuração'}</span></div>
+    <p className="muted">Cash-in por boleto de depósito e cash-out por Pix na Conta Stone.</p>
     {ready && <form onSubmit={submit}>
       <div className="form-grid settings-field-grid">
-        <OptionPicker label="Ambiente" value={mode} options={asaasModes} onChange={setMode} />
-        <label>ID do pagador no Asaas<input name="payer" defaultValue={config?.payer ?? ''} placeholder="cus_..." pattern="cus_[a-zA-Z0-9]+" required />
-          <small>Use o ID do cliente cadastrado na sua conta Asaas.</small></label>
+        <OptionPicker label="Ambiente" value={mode} options={bankingModes} onChange={setMode} />
+        <label>ID da Conta Stone<input key={mode} name="accountId" defaultValue={config?.mode === mode ? config.accountId : ''} maxLength={36} required />
+          <small>Use o account_id da Stone Banking. O Client ID e a chave RSA ficam na Vercel.</small></label>
         <label>Vencimento após emissão (dias)<input name="days" type="number" min="1" max="30" defaultValue={config?.days ?? 2} required /></label>
-        <label>Chave de API<input name="key" type="password" autoComplete="new-password" required={config?.mode !== mode} placeholder={config?.mode === mode ? 'Preencha para substituir a chave' : undefined} /></label>
       </div>
-      {mode === 'production' && <p className="notice">Em produção, fechar um caixa com cédulas para depósito emite uma cobrança pelo Asaas.</p>}
+      {mode === 'production' && <p className="notice">Boleto e Pix de produção movimentam a Conta Stone real.</p>}
       <button className="button primary" disabled={busy}>{busy ? 'Validando…' : 'Validar e salvar gateway'}</button>
     </form>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -88,6 +86,22 @@ export function useDepositBoleto() {
 }
 
 export function DepositBoleto({ shift, deposits }) {
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  async function download() {
+    setPdfBusy(true);
+    setPdfError('');
+    try {
+      const { file } = await gateway('pdf', { id: shift.id });
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(file), char => char.charCodeAt(0))], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'boleto-caixa-' + shift.businessDay + '.pdf';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (failure) { setPdfError(failure.message); }
+    finally { setPdfBusy(false); }
+  }
   if (shift.deposit === undefined) return <p className="muted">Contagem de cédulas indisponível neste fechamento antigo.</p>;
   if (!shift.deposit) return <p className="muted">Sem cédulas disponíveis para depósito após reservar o fundo de caixa.</p>;
   const attempt = deposits.attempts[shift.id];
@@ -95,11 +109,13 @@ export function DepositBoleto({ shift, deposits }) {
   return <section className="deposit-boleto" aria-label="Boleto de depósito">
     <strong>Depósito em cédulas · {money(shift.deposit)}</strong>
     {boleto ? <>
-      <small>Asaas · {boleto.mode === 'sandbox' ? 'Sandbox · ' : ''}Vencimento {boleto.dueDate?.split('-').reverse().join('/')}</small>
-      <a className="button outline" href={boleto.pdfUrl} target="_blank" rel="noopener noreferrer">Abrir boleto em PDF</a>
+      <small>{boleto.provider ?? 'Asaas'} · {boleto.mode === 'sandbox' ? 'Sandbox · ' : ''}Vencimento {boleto.dueDate?.split('-').reverse().join('/')}</small>
+      {boleto.provider === 'Stone' ? <button className="button outline" disabled={pdfBusy} onClick={download}>Baixar boleto em PDF</button>
+        : <a className="button outline" href={boleto.pdfUrl} target="_blank" rel="noopener noreferrer">Abrir boleto em PDF</a>}
+      {pdfError && <p className="error" role="alert">{pdfError}</p>}
     </> : <>
       {attempt?.error && <p className="error" role="alert">{attempt.error} <a href={href('settings-gateways')}>Gateways</a></p>}
-      <button className="button outline" disabled={attempt?.busy} onClick={() => deposits.issue(shift)}>{attempt?.busy ? 'Consultando o Asaas…' : 'Emitir ou consultar boleto'}</button>
+      <button className="button outline" disabled={attempt?.busy} onClick={() => deposits.issue(shift)}>{attempt?.busy ? 'Consultando o gateway…' : 'Emitir ou consultar boleto'}</button>
     </>}
   </section>;
 }

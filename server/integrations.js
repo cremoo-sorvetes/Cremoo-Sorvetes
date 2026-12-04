@@ -20,23 +20,33 @@ export function stoneSettings(input, previous) {
   const sameAccount = previous?.mode === mode && previous?.stoneCode === stoneCode;
   const key = String(input.key ?? '').trim() || (sameAccount ? previous.key : '');
   if (!['sandbox', 'production'].includes(mode)) throw failure(422, 'Escolha o ambiente da chave Stone.');
+  if (mode === 'sandbox' && input.delivery === true && process.env.CREMOO_STONE_ALLOW_SANDBOX_CHECKOUT !== '1') {
+    throw failure(422, 'Ative o checkout de testes em uma implantação separada.');
+  }
   if (!/^\d{4,20}$/.test(stoneCode)) throw failure(422, 'Informe o StoneCode do estabelecimento, somente números.');
   if (serial && !/^[A-Za-z0-9-]{4,40}$/.test(serial)) throw failure(422, 'Confira o número de série da maquininha.');
   if (serviceReferer.length > 100 || /[\r\n]/.test(serviceReferer)) throw failure(422, 'Confira o identificador ServiceRefererName do Partner Hub.');
   if (!/^sk_[A-Za-z0-9_-]{6,200}$/.test(key) || key.startsWith('sk_test_') !== (mode === 'sandbox')) {
     throw failure(422, 'Informe a Secret Key Pagar.me correspondente ao ambiente selecionado.');
   }
-  return { mode, stoneCode, serial, serviceReferer, key };
+  return { mode, stoneCode, serial, serviceReferer, key, delivery: input.delivery === true };
 }
 
 export async function checkStone(settings, fetcher = fetch) {
   const query = new URLSearchParams({ page: '1', size: '1', code: 'CREMOO-CHECK-' + randomUUID() });
-  const { status, ok, body } = await providerRequest('https://api.pagar.me/core/v5/orders?' + query, {
+  const host = settings.mode === 'sandbox' ? 'sdx-api.pagar.me' : 'api.pagar.me';
+  const { status, ok, body } = await providerRequest('https://' + host + '/core/v5/orders?' + query, {
     method: 'GET',
     headers: { accept: 'application/json', authorization: 'Basic ' + Buffer.from(settings.key + ':').toString('base64') }
   }, 'Stone / Pagar.me', fetcher);
   if ([401, 403].includes(status)) throw failure(422, 'A Stone / Pagar.me recusou a chave ou a conta não tem acesso à consulta de pedidos.');
   if (!ok || !Array.isArray(body?.data)) throw failure(502, 'A Stone / Pagar.me não confirmou a consulta de conexão.');
+  if (settings.delivery) {
+    const links = await providerRequest('https://' + host + '/core/v5/paymentlinks?per_page=1', {
+      headers: { accept: 'application/json', 'user-agent': 'CREMOO/1.0', authorization: 'Basic ' + Buffer.from(settings.key + ':').toString('base64') }
+    }, 'Stone / Pagar.me', fetcher);
+    if (!links.ok || !Array.isArray(links.body?.data)) throw failure(422, 'Confirme a permissão para usar links de pagamento no Pagar.me.');
+  }
 }
 
 export function resendSettings(input, previous) {

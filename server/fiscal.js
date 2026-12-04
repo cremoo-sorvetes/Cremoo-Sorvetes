@@ -227,6 +227,7 @@ export async function submitNfce(order, config, reference, retry, fetcher = fetc
 const selectedChannel = (config, row) => row.channel === 'PDV' ? config.pdv : config.delivery;
 
 async function asaasFiscalPayment(db, order, config) {
+  if (order.onlinePayment?.provider === 'stone') return;
   if (config.mode !== 'production' || order.channel !== 'Delivery' || order.method !== 'Pix' || !config.asaasAcquirer) return;
   const [gateway, record] = await Promise.all([readGateway(db, 'config', 'asaas'), readGateway(db, 'delivery', order.onlinePayment.id)]);
   if (gateway?.mode !== 'production' || !gateway.key || !record?.checkoutId) return;

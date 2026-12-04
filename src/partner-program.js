@@ -32,26 +32,31 @@ export function partnerAccount(state, userId, now = new Date()) {
   const partner = state.partners?.[userId];
   if (!partner) return null;
   const today = brazilDay(now);
-  const payouts = (state.courierPayouts ?? []).filter(payout => payout.userId === userId);
+  const entries = (state.courierPayouts ?? []).filter(payout => payout.userId === userId);
+  const payouts = entries.filter(payout => payout.paidAt && payout.role !== 'influencer');
   const paid = new Map(payouts.flatMap(payout => payout.orderIds.map(id => [id, payout.paidAt])));
+  const paidCommissions = new Map(entries.filter(payout => payout.role === 'influencer' && payout.paidAt)
+    .flatMap(payout => payout.orderIds.map(id => [id, payout.paidAt])));
   const deliveries = [];
   const commissions = [];
   for (const order of state.orders) {
-    if (order.channel !== 'Delivery') continue;
+    if (order.channel !== 'Delivery' || order.onlinePayment?.mode === 'sandbox') continue;
     if (order.courier?.userId === userId && order.courier.deliveredAt && order.status === 'Entregue') {
       deliveries.push({ orderId: order.id, amount: order.courier.amount, deliveredAt: order.courier.deliveredAt,
         dueDate: payoutSunday(order.courier.deliveredAt), paidAt: paid.get(order.id) });
     }
     if (order.referral?.userId === userId && order.onlinePayment?.state === 'paid' && order.status !== 'Cancelado') {
-      commissions.push({ orderId: order.id, amount: order.referral.amount, created: order.created });
+      commissions.push({ orderId: order.id, amount: order.referral.amount, created: order.created, paidAt: paidCommissions.get(order.id) });
     }
   }
-  const due = deliveries.filter(item => !item.paidAt && item.dueDate <= today);
+  const due = deliveries.filter(item => item.amount > 0 && !item.paidAt && item.dueDate <= today);
   const upcoming = deliveries.filter(item => !item.paidAt && item.dueDate > today);
   const sum = items => items.reduce((total, item) => total + item.amount, 0);
+  const commissionDue = commissions.filter(item => item.amount > 0 && !item.paidAt);
+  const pendingPayouts = entries.filter(item => item.state === 'pending');
   return { influencer: partner.influencer, courier: partner.courier, pix: partner.pix,
     deliveries, commissions, payouts, due, dueTotal: sum(due), upcomingTotal: sum(upcoming),
-    paidTotal: sum(payouts), commissionTotal: sum(commissions) };
+    paidTotal: sum(payouts), commissionTotal: sum(commissions), commissionDue, pendingPayouts };
 }
 
 export function parsePix(type, input) {

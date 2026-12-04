@@ -61,7 +61,7 @@ export function DeliveryPaymentActions({ order }) {
   }
 
   if (!awaitingDeliveryPayment(order)) {
-    const label = { paid: 'Pagamento confirmado', cancelled: 'Pagamento cancelado', expired: 'Pagamento expirado', failed: 'O Asaas não conseguiu abrir a cobrança. Revise a configuração ou refaça o pedido.' }[payment.state];
+    const label = { paid: 'Pagamento confirmado', cancelled: 'Pagamento cancelado', expired: 'Pagamento expirado', failed: 'Não foi possível abrir a cobrança. Refaça o pedido.' }[payment.state];
     return <p className="muted">{label}{payment.mode === 'sandbox' && ' · Ambiente de testes'}</p>;
   }
   return <div className="delivery-payment-actions" aria-busy={busy}>
@@ -69,7 +69,8 @@ export function DeliveryPaymentActions({ order }) {
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="muted" role="status">{message}</p>}
     <div className="row actions">
-      {payment.url && <a className="button primary" href={payment.url}>Pagar no Asaas</a>}
+      {payment.url && <a className="button primary" href={payment.url} target={payment.provider === 'stone' ? '_blank' : undefined}
+        rel="noopener noreferrer">Abrir checkout de pagamento</a>}
       <button type="button" className="button outline" disabled={busy} onClick={() => run(payment.state === 'new' ? 'start' : 'status')}>
         {busy ? 'Consultando…' : payment.state === 'new' ? 'Abrir pagamento' : 'Consultar pagamento'}
       </button>

@@ -3,6 +3,7 @@ import React from 'react';
 const logos = {
   asaas: ['asaas.svg', 'Asaas'],
   stone: ['stone.png', 'Stone Connect'],
+  'stone-banking': ['stone.png', 'Stone'],
   resend: ['resend.svg', 'Resend'],
   focus: ['focus-nfe.svg', 'Focus NFe']
 };

@@ -39,11 +39,12 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 
 ## Pagamentos e dados
 
-- No painel da loja, configure o Asaas em **Configurações → Gateways → Asaas**. O ambiente e a chave cadastrados também são usados no checkout online do delivery.
-- Em **Configurações → Gateways → Stone Connect**, informe o StoneCode e a Secret Key correspondente. O teste consulta a API Pagar.me. A operação da maquininha no PDV exige habilitação pela Stone e integração transacional do terminal.
+- Em **Configurações → Gateways → Stone Connect**, informe o StoneCode e a Secret Key Pagar.me. Marque **Usar Pagar.me para novas cobranças do delivery** depois de validar o checkout. No Pagar.me, configure os eventos `order.paid`, `order.payment_failed` e `order.canceled` em `https://SEU-DOMINIO/api/delivery-payment/stone-webhook?token=SEU_TOKEN`. Use o mesmo segredo de pelo menos 32 caracteres em `CREMOO_STONE_WEBHOOK_TOKEN`. O webhook serve de aviso. O sistema confirma o resultado consultando a API.
+- Em **Configurações → Gateways → Stone Banking**, selecione o ambiente e informe o `account_id` da Conta Stone e o prazo do boleto. Cadastre na Vercel `CREMOO_STONE_BANKING_SANDBOX_CLIENT_ID` e `CREMOO_STONE_BANKING_SANDBOX_PRIVATE_KEY` para teste, ou `CREMOO_STONE_BANKING_PRODUCTION_CLIENT_ID` e `CREMOO_STONE_BANKING_PRODUCTION_PRIVATE_KEY` para operações reais. A chave é o PEM privado RSA correspondente à chave pública registrada na [Stone OpenBank](https://docs.openbank.stone.com.br/docs/guias/token-de-acesso/).
+- Com Banking configurado, o fechamento emite boletos de depósito pela Stone. Em **Clientes**, o administrador pode confirmar o envio por Pix dos saldos vencidos de entregadores e das comissões de influencers. Consulte o repasse pendente até a Stone confirmar a liquidação. Pix de sandbox fica fora do saldo real.
+- Valide o checkout em uma implantação de testes separada com `CREMOO_STONE_ALLOW_SANDBOX_CHECKOUT=1`. Confira Pix, crédito, webhook e estoque antes de ativar o checkout no site real. Valide também a emissão, registro e exportação de boleto e a sequência de criação, confirmação e liquidação do Pix de repasse.
 - Em **Configurações → Marketing → Resend**, informe um remetente de domínio verificado e uma chave com permissão de envio. A validação envia uma mensagem de teste para o simulador da Resend.
-- No Asaas, aponte o webhook para `https://SEU-DOMINIO/api/delivery-payment/webhook` e ative `CHECKOUT_PAID`, `CHECKOUT_CANCELED` e `CHECKOUT_EXPIRED`. Informe o mesmo token dedicado cadastrado na Vercel. A URL precisa aceitar as chamadas do Asaas.
-- Comece no ambiente **Sandbox**. Valide a criação de pedidos, a confirmação do pagamento e a emissão de boletos antes de usar credenciais de produção.
+- Até ativar cada integração Stone, instalações com Asaas configurado continuam criando cobranças pelo gateway anterior. Depois da troca, mantenha o webhook legado e as credenciais Asaas enquanto houver cobranças pendentes que já tenham sido criadas nele.
 - O catálogo e os registros começam vazios. Cadastre os produtos, acompanhamentos e estoque reais no painel da loja. Registros antigos do navegador não são importados automaticamente.
 - Débito e crédito em maquininha integrada no PDV ainda dependem da operadora e do modelo do terminal. Pagamentos externos continuam disponíveis no PDV.
 
@@ -53,4 +54,4 @@ O [emissor próprio opcional](fiscal-service/README.md) oferece ambientes separa
 
 Em um Supabase existente, aplique a [migração da fila fiscal](supabase/migrations/202612030002_fiscal_payment_outbox.sql) no SQL Editor antes de ativar a emissão. Em **Configurações → Emissão fiscal · SEFAZ GO**, abra **Como configurar e testar**. Registre o certificado e o CSC por ambiente na Focus NFe.
 
-O sistema usa NFC-e modelo 65 para balcão e delivery local quando aplicável. Valide os códigos fiscais e cada canal em homologação. O cartão do checkout online e o terminal do PDV dependem dos dados fiscais da operadora. Consulte rejeições e reenvie após corrigir em **Emissões recentes**. A rotina diária do Supabase também consulta emissões com falha temporária.
+O sistema usa NFC-e modelo 65 para balcão e delivery local quando aplicável. Valide os códigos fiscais e cada canal em homologação. A emissão automática para um pagamento pelo checkout Stone requer os dados fiscais de autorização da adquirente, cuja coleta ainda precisa ser homologada. Consulte rejeições em **Emissões recentes**. A rotina diária consulta emissões com falha temporária.

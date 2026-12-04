@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto';
-import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, requireStaff } from '../server/cloud-store.js';
+import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff, writeGateway } from '../server/cloud-store.js';
 import { failure } from '../server/cash-gateway.js';
 import { deliveryStatuses, isPartnerCode, parsePix, partnerAccount, partnerRoles } from '../src/partner-program.js';
+import { stoneBank, stoneOperationKey } from '../server/stone-banking.js';
 
 const paidDelivery = order => order.channel === 'Delivery' &&
   (order.onlinePayment ? order.onlinePayment.state === 'paid' : deliveryStatuses.includes(order.status));
@@ -25,7 +26,7 @@ export function updatePartners(state, userId, body, now = new Date()) {
   if (action === 'pix') {
     const pix = parsePix(body.type, body.key);
     const partner = state.partners[userId];
-    if (!partner?.courier) throw failure(403, 'Este cadastro não tem perfil de entregador.');
+    if (!partner?.courier && !partner?.influencer) throw failure(403, 'Este cadastro não tem perfil de parceiro.');
     if (!pix) throw failure(400, 'Confira o tipo e o formato da chave Pix.');
     return { data: { ...state, partners: { ...state.partners, [userId]: { ...partner, pix } } } };
   }
@@ -62,6 +63,9 @@ export function updatePartners(state, userId, body, now = new Date()) {
     return { data: { ...state, orders: state.orders.map(item => item === order ? updated : item) } };
   }
   if (action === 'payout') {
+    if (state.courierPayouts.some(item => item.userId === customerId && item.role !== 'influencer' && item.state === 'pending')) {
+      throw failure(409, 'Consulte primeiro o Pix Stone que já está em andamento.');
+    }
     const reference = typeof body.reference === 'string' ? body.reference.trim().toUpperCase() : '';
     const existing = state.courierPayouts.find(item => item.id === body.payoutId);
     if (existing && existing.userId === customerId && existing.reference === reference) return {};
@@ -81,6 +85,79 @@ export function updatePartners(state, userId, body, now = new Date()) {
   throw failure(400, 'Operação inválida.');
 }
 
+async function payPartner(db, body) {
+  const { customerId, role, payoutId } = body;
+  if (!isPartnerCode(customerId) || !isPartnerCode(payoutId) || !partnerRoles.includes(role)) throw failure(400, 'Repasse inválido.');
+  const currentConfig = await readGateway(db, 'config', 'stone-banking');
+  let attempt = await readGateway(db, 'stone-payout', payoutId);
+  const { data: shop } = await loadShop(db);
+  const existing = shop.courierPayouts.find(item => item.id === payoutId && item.userId === customerId && item.role === role);
+  if (existing?.paidAt) return { state: 'paid' };
+  if (existing && existing.state !== 'pending') return { state: existing.state };
+  if (!attempt) {
+    if (!currentConfig) throw failure(409, 'Configure a Conta Stone em Gateways.');
+    if (body.confirm !== true) throw failure(400, 'Confirme o envio do repasse.');
+    const account = partnerAccount(shop, customerId);
+    const orders = role === 'courier' ? account?.due : account?.commissionDue;
+    const amount = orders?.reduce((sum, item) => sum + item.amount, 0) ?? 0;
+    if (!account?.pix || !amount || amount !== body.amount) throw failure(409, 'Confira o saldo atualizado e a chave Pix.');
+    const next = { mode: currentConfig.mode, accountId: currentConfig.accountId, customerId, role, amount,
+      key: account.pix.key, orderIds: orders.map(item => item.orderId) };
+    attempt = await writeGateway(db, 'stone-payout', payoutId, next, true) ? next : await readGateway(db, 'stone-payout', payoutId);
+  }
+  if (!attempt || attempt.customerId !== customerId || attempt.role !== role) throw failure(409, 'Repasse divergente.');
+  const claim = await changeShop(db, state => {
+    const previous = state.courierPayouts.find(item => item.id === payoutId);
+    if (previous) return { previous };
+    if (state.courierPayouts.some(item => item.userId === customerId && item.role === role && item.state === 'pending')) {
+      throw failure(409, 'Já há um Pix pendente. Consulte o repasse existente.');
+    }
+    const account = partnerAccount(state, customerId);
+    const orders = role === 'courier' ? account?.due : account?.commissionDue;
+    const found = orders?.filter(item => attempt.orderIds.includes(item.orderId)) ?? [];
+    if (account?.pix?.key !== attempt.key || found.length !== attempt.orderIds.length || found.reduce((sum, item) => sum + item.amount, 0) !== attempt.amount) {
+      throw failure(409, 'O saldo ou a chave Pix mudou. Revise o repasse.');
+    }
+    const hold = { id: payoutId, userId: customerId, role, provider: 'Stone', mode: attempt.mode,
+      orderIds: attempt.orderIds, amount: attempt.amount, state: 'pending' };
+    return { data: { ...state, courierPayouts: [hold, ...state.courierPayouts] } };
+  });
+  if (claim.previous?.state && claim.previous.state !== 'pending') return { state: claim.previous.state };
+  if (claim.previous && (claim.previous.userId !== customerId || claim.previous.role !== role)) throw failure(409, 'Repasse divergente.');
+  const base = '/pix/outbound_pix_payments';
+  if (!attempt.paymentId) {
+    const payment = await stoneBank(attempt, base, { operation: stoneOperationKey('pix-create', payoutId),
+      body: { account_id: attempt.accountId, amount: attempt.amount, key: attempt.key, description: 'Repasse CREMOO' } });
+    if (!isPartnerCode(payment.id) || payment.account_id !== attempt.accountId || payment.amount !== attempt.amount) {
+      throw failure(502, 'A Stone ainda não confirmou os dados do Pix.');
+    }
+    attempt = { ...attempt, paymentId: payment.id };
+    await writeGateway(db, 'stone-payout', payoutId, attempt);
+  }
+  const path = base + '/' + attempt.paymentId;
+  const lookup = { operation: stoneOperationKey('pix-lookup', payoutId) };
+  let payment = await stoneBank(attempt, path, lookup);
+  if (payment.id !== attempt.paymentId || payment.amount !== attempt.amount || payment.account_id !== attempt.accountId) {
+    throw failure(502, 'Os dados do Pix divergiram do repasse.');
+  }
+  if (payment.status === 'CREATED') {
+    await stoneBank(attempt, path + '/actions/confirm', { body: {}, operation: stoneOperationKey('pix-confirm', payoutId) });
+    payment = await stoneBank(attempt, path, lookup);
+  }
+  if (payment.id !== attempt.paymentId || payment.amount !== attempt.amount || payment.account_id !== attempt.accountId) {
+    throw failure(502, 'Os dados do Pix divergiram do repasse.');
+  }
+  const state = payment.status === 'SETTLED' ? (attempt.mode === 'production' ? 'paid' : 'sandbox')
+    : ['FAILED', 'REFUNDED', 'CANCELLED'].includes(payment.status) ? 'failed' : 'pending';
+  if (state !== 'pending') {
+    await changeShop(db, shop => ({ data: { ...shop, courierPayouts: shop.courierPayouts.map(item =>
+      item.id === payoutId && item.state === 'pending' ? { ...item, state, reference: payment.end_to_end_id || attempt.paymentId,
+        ...(state === 'paid' && { paidAt: payment.settled_at ?? new Date().toISOString() }) } : item) } }));
+    await notifyPartner(db, customerId);
+  }
+  return { state };
+}
+
 export default jsonHandler(async req => {
   if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
   const db = cloudDatabase();
@@ -91,6 +168,7 @@ export default jsonHandler(async req => {
   }
   const body = req.body ?? {};
   if (body.action !== 'pix') requireStaff(user);
+  if (body.action === 'stone-payout') return payPartner(db, body);
   if (body.action === 'configure') {
     if (!isPartnerCode(body.customerId)) throw failure(400, 'Cliente inválido.');
     const { data, error } = await db.auth.admin.getUserById(body.customerId);
