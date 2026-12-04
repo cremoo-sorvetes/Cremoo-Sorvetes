@@ -2,12 +2,12 @@
 declare(strict_types=1);
 
 use NFePHP\Common\Certificate;
-use NFePHP\DA\NFe\Danfce;
 use NFePHP\NFe\Complements;
 use NFePHP\NFe\Tools;
 
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/Nfce.php';
+require __DIR__ . '/Danfe.php';
 require __DIR__ . '/SefazSoap.php';
 
 ini_set('display_errors', '0');
@@ -335,10 +335,8 @@ try {
             header('Content-Type: application/xml');
             echo $xml;
         } else {
-            $danfe = new Danfce($xml);
-            $danfe->setPaperWidth($action === 'pdf58' ? 58 : 80);
             header('Content-Type: application/pdf');
-            echo $danfe->render();
+            echo renderCremooDanfe($xml, $action === 'pdf58' ? 58 : 80);
         }
         exit;
     }

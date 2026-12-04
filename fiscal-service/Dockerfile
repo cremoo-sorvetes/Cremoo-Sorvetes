@@ -9,6 +9,7 @@ COPY composer.* ./
 RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader \
     && mkdir -p /var/lib/cremoo-fiscal && chown www-data:www-data /var/lib/cremoo-fiscal
 COPY src/ src/
+COPY assets/ assets/
 USER www-data
 EXPOSE 8080
 CMD ["php", "-S", "0.0.0.0:8080", "src/index.php"]

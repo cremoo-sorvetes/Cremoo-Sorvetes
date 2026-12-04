@@ -95,7 +95,7 @@ export function NativeFiscalFileLinks({ orderId, xmlOnly = false }) {
     setError('');
     try {
       const { file } = await cloudRequest('/api/fiscal?' + new URLSearchParams({ order: orderId, file: type }));
-      downloadBase64(file, `nfce-${orderId}.${type === 'xml' ? 'xml' : 'pdf'}`, type === 'xml' ? 'application/xml' : 'application/pdf');
+      downloadBase64(file, type === 'xml' ? `nfce-${orderId}.xml` : `danfe-${orderId}-${type.slice(3)}mm.pdf`, type === 'xml' ? 'application/xml' : 'application/pdf');
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }

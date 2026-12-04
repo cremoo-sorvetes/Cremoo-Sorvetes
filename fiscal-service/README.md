@@ -9,7 +9,7 @@ O serviço é opcional. A Focus NFe continua disponível em **Configurações �
 3. Use um Supabase separado e uma implantação de testes da CREMOO. Configure na Vercel `CREMOO_FISCAL_NATIVE_URL`, `CREMOO_FISCAL_NATIVE_TOKEN` com o mesmo valor de `FISCAL_API_TOKEN` e `CREMOO_FISCAL_NATIVE_ALLOW_SHOP_TESTS=1`.
 4. Em **Configurações → Fiscal → Emissor próprio**, carregue o A1 de homologação, consulte o status da SEFAZ e configure os produtos com a contabilidade. A ativação exige a confirmação de serviço disponível no mesmo CNPJ. As notas já encaminhadas à Focus permanecem associadas à Focus.
 5. Em um segundo processo, execute `php src/worker.php` com o mesmo `FISCAL_API_TOKEN` e `FISCAL_CREMOO_URL` apontando para a origem HTTPS da implantação de testes. Ele consulta a fila do Supabase pela API da Vercel e retoma as tentativas pendentes.
-6. Valide emissão, consulta após perda de resposta, cancelamento, inutilização e impressão. Use uma série de testes validada com a contabilidade. O PDF tem opções de 58 mm e 80 mm e pode ser impresso usando o driver da impressora.
+6. Valide emissão, consulta após perda de resposta, cancelamento, inutilização e impressão. Use uma série de testes validada com a contabilidade. O PDF térmico da CREMOO usa o XML autorizado para montar o DANFE e está disponível em 58 mm e 80 mm. Use a largura correspondente no driver da impressora, com escala de 100%.
 
 | Variável do serviço | Valor |
 | --- | --- |

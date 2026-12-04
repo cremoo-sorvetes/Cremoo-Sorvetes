@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useState } from 'react';
-import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, ShoppingCart, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, Printer, ShoppingCart, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
 import { availableAddons, cartLines, date, exportCsv, isPendingDelivery, money, orderPayments, posCollections, searchText, startingPrice, subtotal, visibleToStore } from './store';
 import { availableStock, saleAvailability } from './recipe-stock.js';
 import { ProductSupply } from './product-supply';
@@ -18,6 +18,15 @@ import { FiscalInvoice } from './fiscal-settings';
 import { settingsSections } from './settings-sections';
 
 const DeliveryLive = lazy(() => import('./delivery-live').then(module => ({ default: module.DeliveryLive })));
+const PreparationPrint = lazy(() => import('./order-print').then(module => ({ default: module.PreparationPrint })));
+
+function PreparationPrintButton({ order }) {
+  const [preview, setPreview] = useState(false);
+  return <>
+    <button className="button outline" type="button" onClick={() => setPreview(true)}><Printer size={18} aria-hidden="true" /> Ver comanda de copa</button>
+    {preview && <Suspense><PreparationPrint order={order} close={() => setPreview(false)} /></Suspense>}
+  </>;
+}
 
 export const adminLinks = [
   ['finance', 'Visão geral', ChartBar], ['pos', 'PDV / Vendas', ShoppingCart],
@@ -70,6 +79,7 @@ export function Pos() {
   const [category, setCategory] = useState('Todos');
   const [discount, setDiscount] = useState(0);
   const [modal, setModal] = useState('');
+  const [receipt, setReceipt] = useState(null);
   const [selected, setSelected] = useState(null);
   const [supplyId, setSupplyId] = useState(null);
   const items = cartLines(data.products, data.posCart, data.addons);
@@ -143,8 +153,13 @@ export function Pos() {
     {modal === 'clear' && <Dialog title="Limpar pedido?" close={() => setModal('')}><p>Os itens e o vínculo do cliente serão removidos do pedido atual.</p><button className="button primary" onClick={() => { setData(current => ({ ...current, posCart: {}, posCustomerId: null })); setDiscount(0); setModal(''); }}>Limpar itens</button></Dialog>}
     {modal === 'payment' && <PosPayment fiscal={data.fiscalPdv} total={base - applied} customer={linkedCustomer} close={() => setModal('')} confirm={async payment => {
       const order = await checkout('posCart', { ...payment, channel: 'PDV', discount: applied, customerId: data.posCustomerId });
-      if (order) { setModal(''); setDiscount(0); tell(`Venda #${order.id} registrada.`); }
+      if (order) { setModal(''); setDiscount(0); setReceipt(order); }
     }} />}
+    {receipt && <Dialog title={`Venda #${receipt.id} registrada`} close={() => setReceipt(null)}>
+      <p>Total pago <strong>{money(receipt.total)}</strong></p>
+      <PreparationPrintButton order={receipt} />
+      {data.fiscalPdv && <FiscalInvoice order={receipt} staff />}
+    </Dialog>}
   </>;
 }
 
@@ -221,6 +236,7 @@ export function Orders({ initialChannel = '' }) {
         href={`https://www.google.com/maps/search/?api=1&query=${deliveryLocation.latitude}%2C${deliveryLocation.longitude}`}
         target="_blank" rel="noopener noreferrer">Ver localização no mapa</a></p>}
       {orderPayments(order).map(({ method, amount }) => <p key={method}>{method} · {money(amount)}</p>)}
+      {order.status !== 'Cancelado' && <PreparationPrintButton key={order.id} order={order} />}
       <FiscalInvoice order={order} staff />
       {order.referral && <p>Influencer <b>{influencer?.name ?? 'Cadastro indisponível'}</b> · {money(order.referral.amount)}</p>}
       {exchanges.length > 0 && <><h3>Trocas deste cupom</h3><CashOperations operations={exchanges} /></>}
