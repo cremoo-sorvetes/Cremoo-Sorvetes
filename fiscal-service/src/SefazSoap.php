@@ -9,9 +9,10 @@ final class SefazSoap extends SoapBase implements SoapInterface
     public function send($url, $operation = '', $action = '', $soapver = SOAP_1_2, $parameters = [], $namespaces = [], $request = '', $soapheader = null)
     {
         $target = parse_url($url);
-        if (($target['scheme'] ?? '') !== 'https' || ($target['host'] ?? '') !== 'homolog.sefaz.go.gov.br'
+        $host = fiscalTpAmb() === 1 ? 'nfe.sefaz.go.gov.br' : 'homolog.sefaz.go.gov.br';
+        if (($target['scheme'] ?? '') !== 'https' || ($target['host'] ?? '') !== $host
             || isset($target['user']) || isset($target['port'])) {
-            throw new RuntimeException('Endpoint SEFAZ fora do ambiente de homologação.');
+            throw new RuntimeException('Endpoint SEFAZ fora do ambiente configurado.');
         }
         $envelope = $this->makeEnvelopeSoap($request, $namespaces, $soapver, $soapheader);
         $handle = curl_init($url);

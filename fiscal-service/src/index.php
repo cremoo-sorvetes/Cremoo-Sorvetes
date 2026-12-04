@@ -13,7 +13,6 @@ require __DIR__ . '/SefazSoap.php';
 ini_set('display_errors', '0');
 ini_set('default_socket_timeout', '8');
 umask(0077);
-const ENVIRONMENT = 'homologation';
 
 function jsonResponse(array $data, int $status = 200): never
 {
@@ -78,10 +77,14 @@ function openTools(PDO $db, string $key, array $issuer): Tools
     }
     $data = json_decode(decryptFiscal($record, $key), true, 8, JSON_THROW_ON_ERROR);
     [$cert] = certificateData(base64_decode($data['pfx'], true), $data['password'], $issuer);
+    $csc = trim((string)getenv('FISCAL_CSC'));
+    $cscId = trim((string)getenv('FISCAL_CSC_ID'));
+    if (fiscalEnvironment() === 'production' && ($csc === '' || !preg_match('/^[0-9]{1,6}$/D', $cscId) || (int)$cscId === 0)) {
+        throw new DomainException('Configure o CSC e o ID do CSC de produção para o QR Code da NFC-e.');
+    }
     $tools = new Tools(json_encode([
-        'tpAmb' => 2, 'razaosocial' => $issuer['name'], 'cnpj' => $issuer['cnpj'], 'siglaUF' => 'GO',
-        'schemes' => SCHEMA_SET, 'versao' => '4.00', 'CSC' => (string)getenv('FISCAL_CSC'),
-        'CSCid' => (string)getenv('FISCAL_CSC_ID'),
+        'tpAmb' => fiscalTpAmb(), 'razaosocial' => $issuer['name'], 'cnpj' => $issuer['cnpj'], 'siglaUF' => 'GO',
+        'schemes' => SCHEMA_SET, 'versao' => '4.00', 'CSC' => $csc, 'CSCid' => $cscId,
     ], JSON_THROW_ON_ERROR), $cert);
     $tools->model(65);
     $tools->loadSoapClass(new SefazSoap($cert));
@@ -97,7 +100,7 @@ function queryDoc(PDO $db, string $reference): array|false
 
 function outcome(array $row): array
 {
-    return ['environment' => ENVIRONMENT, 'cnpj' => $row['issuer'], 'key' => $row['access_key'],
+    return ['environment' => fiscalEnvironment(), 'cnpj' => $row['issuer'], 'key' => $row['access_key'],
         'status' => $row['status'], 'code' => $row['code'], 'message' => $row['message'],
         'number' => $row['number'], 'series' => $row['series'], 'protocol' => $row['protocol']];
 }
@@ -125,7 +128,7 @@ function sendOrReconcile(PDO $db, Tools $tools, string $key, array $row, bool $n
         archiveResponse($db, $ref, 'consulta', $response, $key);
         $lookup = new DOMXPath(fiscalDom($response));
         if (xpathText($lookup, '/*/*[local-name()="cStat"]') === '217'
-            && xpathText($lookup, '/*/*[local-name()="tpAmb"]') === '2') {
+            && xpathText($lookup, '/*/*[local-name()="tpAmb"]') === (string)fiscalTpAmb()) {
             if ($row['status'] === 'retry') $response = '';
             if ($row['status'] === 'blocked' && $corrected && $issuer) {
                 $updated = makeNfce($corrected, $issuer, (int)$row['number'], $tools);
@@ -148,6 +151,9 @@ function sendOrReconcile(PDO $db, Tools $tools, string $key, array $row, bool $n
         archiveResponse($db, $ref, 'emissao', $response, $key);
     }
     $path = new DOMXPath(fiscalDom($response));
+    if (xpathText($path, '/*/*[local-name()="tpAmb"]') !== (string)fiscalTpAmb()) {
+        throw new RuntimeException('A resposta fiscal pertence a outro ambiente.');
+    }
     $protocolNode = $path->query('//*[local-name()="protNFe"]/*[local-name()="infProt"]')->item(0);
     $code = xpathText($path, '/*/*[local-name()="cStat"]');
     if ($protocolNode !== null) {
@@ -156,7 +162,7 @@ function sendOrReconcile(PDO $db, Tools $tools, string $key, array $row, bool $n
         $digest = xpathText($signedPath, '//*[local-name()="Signature"]//*[local-name()="DigestValue"]');
         $protocol = xpathText($path, '*[local-name()="nProt"]', $protocolNode);
         if (in_array($code, ['100', '120', '150'], true)
-            && xpathText($path, '*[local-name()="tpAmb"]', $protocolNode) === '2'
+            && xpathText($path, '*[local-name()="tpAmb"]', $protocolNode) === (string)fiscalTpAmb()
             && xpathText($path, '*[local-name()="chNFe"]', $protocolNode) === $row['access_key']
             && $digest !== '' && $digest === xpathText($path, '*[local-name()="digVal"]', $protocolNode)
             && preg_match('/^\d{15}$/D', $protocol)) {
@@ -183,17 +189,22 @@ try {
     if (!$token || strlen($token) < 32 || !hash_equals('Bearer ' . $token, $_SERVER['HTTP_AUTHORIZATION'] ?? '')) {
         jsonResponse(['error' => 'Acesso restrito ao servidor da CREMOO.'], 401);
     }
+    $mode = fiscalEnvironment();
+    if (($_SERVER['HTTP_X_CREMOO_FISCAL_MODE'] ?? 'homologation') !== $mode) {
+        jsonResponse(['error' => 'O endereço do serviço fiscal pertence a outro ambiente.'], 409);
+    }
     $key = base64_decode(getenv('FISCAL_STORAGE_KEY') ?: '', true);
     if ($key === false || strlen($key) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
         throw new DomainException('Configure a chave de armazenamento no serviço fiscal.');
     }
     $issuer = issuerConfiguration();
     $directory = getenv('FISCAL_DATA_DIR') ?: '/var/lib/cremoo-fiscal';
-    $lock = fopen($directory . '/issuer.lock', 'c');
+    $lock = fopen($directory . ($mode === 'production' ? '/issuer-production.lock' : '/issuer.lock'), 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
         jsonResponse(['error' => 'O emissor está processando outra operação.'], 503);
     }
-    $db = new PDO('sqlite:' . $directory . '/fiscal.sqlite', null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    $database = $mode === 'production' ? '/fiscal-production.sqlite' : '/fiscal.sqlite';
+    $db = new PDO('sqlite:' . $directory . $database, null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
     $db->exec("CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS documents (reference TEXT PRIMARY KEY, issuer TEXT NOT NULL, series INTEGER NOT NULL,
         number INTEGER NOT NULL, access_key TEXT NOT NULL UNIQUE, status TEXT NOT NULL, code TEXT, message TEXT,
@@ -219,11 +230,16 @@ try {
     }
     if ($path === '/status' && $method === 'POST') {
         $tools = openTools($db, $key, $issuer);
-        $xml = $tools->sefazStatus('GO', 2);
+        $xml = $tools->sefazStatus('GO', fiscalTpAmb());
         archiveResponse($db, '', 'status', $xml, $key);
         $decoded = new DOMXPath(fiscalDom($xml));
-        if (xpathText($decoded, '/*/*[local-name()="tpAmb"]') !== '2') throw new RuntimeException('Ambiente incorreto.');
-        jsonResponse(['environment' => ENVIRONMENT, 'cnpj' => $issuer['cnpj'], 'serviceCode' => xpathText($decoded, '/*/*[local-name()="cStat"]')]);
+        if (xpathText($decoded, '/*/*[local-name()="tpAmb"]') !== (string)fiscalTpAmb()) throw new RuntimeException('Ambiente incorreto.');
+        jsonResponse(['environment' => $mode, 'cnpj' => $issuer['cnpj'], 'serviceCode' => xpathText($decoded, '/*/*[local-name()="cStat"]')]);
+    }
+    if ($path === '/validation' && $method === 'GET' && $mode === 'homologation') {
+        $statement = $db->prepare('SELECT 1 FROM documents WHERE issuer = ? AND protocol IS NOT NULL AND authorized_xml IS NOT NULL LIMIT 1');
+        $statement->execute([$issuer['cnpj']]);
+        jsonResponse(['environment' => $mode, 'cnpj' => $issuer['cnpj'], 'authorized' => (bool)$statement->fetchColumn()]);
     }
     if ($path === '/logs' && $method === 'GET') {
         jsonResponse(['events' => $db->query('SELECT id, reference, event, created_at FROM events ORDER BY id DESC LIMIT 50')->fetchAll()]);
@@ -270,11 +286,11 @@ try {
         $reserve = $db->prepare('INSERT OR IGNORE INTO inutilized VALUES (?, ?, ?)');
         for ($number = $first; $number <= $last; $number++) $reserve->execute([$issuer['cnpj'], $issuer['series'], $number]);
         $db->commit();
-        $response = openTools($db, $key, $issuer)->sefazInutiliza((int)$issuer['series'], $first, $last, $reason, 2);
+        $response = openTools($db, $key, $issuer)->sefazInutiliza((int)$issuer['series'], $first, $last, $reason, fiscalTpAmb());
         archiveResponse($db, "$first-$last", 'inutilizacao', $response, $key);
         $decoded = new DOMXPath(fiscalDom($response));
         $code = xpathText($decoded, '//*[local-name()="infInut"]/*[local-name()="cStat"]');
-        jsonResponse(['status' => $code === '102' && xpathText($decoded, '//*[local-name()="infInut"]/*[local-name()="tpAmb"]') === '2' ? 'closed' : 'blocked',
+        jsonResponse(['status' => $code === '102' && xpathText($decoded, '//*[local-name()="infInut"]/*[local-name()="tpAmb"]') === (string)fiscalTpAmb() ? 'closed' : 'blocked',
             'code' => $code, 'message' => xpathText($decoded, '//*[local-name()="infInut"]/*[local-name()="xMotivo"]')]);
     }
     if (!preg_match('~^/documents/(CREMOONFCE\d{1,16})(?:/(xml|pdf58|pdf80|cancel))?$~D', $path ?? '', $matches)) {
@@ -298,7 +314,7 @@ try {
         $code = xpathText($decoded, $scope . '/*[local-name()="cStat"]');
         $confirmed = in_array($code, ['135', '155'], true)
             && xpathText($decoded, $scope . '/*[local-name()="chNFe"]') === $row['access_key']
-            && xpathText($decoded, $scope . '/*[local-name()="tpAmb"]') === '2';
+            && xpathText($decoded, $scope . '/*[local-name()="tpAmb"]') === (string)fiscalTpAmb();
         if ($confirmed) jsonResponse(updateStatus($db, $reference, 'closed', $code, 'Cancelamento autorizado pela SEFAZ.'));
         if ($code === '573') {
             $lookupXml = $tools->sefazConsultaChave($row['access_key']);
@@ -307,7 +323,7 @@ try {
             $scope = '/*/*[local-name()="cStat"]';
             if (in_array(xpathText($lookup, $scope), ['101','151'], true)
                 && xpathText($lookup, '/*/*[local-name()="chNFe"]') === $row['access_key']
-                && xpathText($lookup, '/*/*[local-name()="tpAmb"]') === '2') {
+                && xpathText($lookup, '/*/*[local-name()="tpAmb"]') === (string)fiscalTpAmb()) {
                 jsonResponse(updateStatus($db, $reference, 'closed', $code, 'Cancelamento confirmado por consulta à SEFAZ.'));
             }
         }
@@ -326,8 +342,8 @@ try {
         }
         exit;
     }
-    if ($action || $method !== 'POST' || ($body['mode'] ?? '') !== ENVIRONMENT || !is_array($body['invoice'] ?? null)) {
-        jsonResponse(['error' => 'Operação disponível somente em homologação.'], 422);
+    if ($action || $method !== 'POST' || ($body['mode'] ?? '') !== $mode || !is_array($body['invoice'] ?? null)) {
+        jsonResponse(['error' => 'Confira o ambiente e os dados da operação fiscal.'], 422);
     }
     if ($row && in_array($row['status'], ['authorized', 'closed'], true)) jsonResponse(outcome($row));
     if ($row && $row['status'] === 'blocked' && empty($body['retry'])) jsonResponse(outcome($row));

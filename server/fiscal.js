@@ -79,12 +79,20 @@ export function validateFiscalSettings(input, previous, products, provider = 'fo
   }
   if (enabled) {
     if (provider === 'focus' && !key) throw fiscalIssue('Informe o token da Focus NFe.');
+    if (provider === 'native' && !['1', '4'].includes(regime)) throw fiscalIssue('O emissor próprio aceita os perfis implementados do Simples Nacional e MEI.');
     if (!(pdv || delivery)) throw fiscalIssue('Selecione pelo menos um canal.');
     if (pdv && !['17', '20'].includes(input.posPix)) throw fiscalIssue('Selecione o tipo de Pix para uso no balcão.');
     for (const product of products) {
       if (!product.active) continue;
       const missing = incompleteFiscalFields(Object.hasOwn(rules, product.id) ? rules[product.id] : null, regime);
       if (missing.length) throw fiscalIssue(`${product.name} · Complete ${missing.map(field => field.label).join(', ')}.`);
+      if (provider === 'native') {
+        const rule = rules[product.id];
+        if (!['102', '103', '300', '400'].includes(rule.icms_situacao_tributaria)
+          || !/^0[4-9]$/.test(rule.pis_situacao_tributaria) || !/^0[4-9]$/.test(rule.cofins_situacao_tributaria)) {
+          throw fiscalIssue(`${product.name} · A tributação informada ainda não é atendida pelo emissor próprio.`);
+        }
+      }
     }
   }
   return {
@@ -247,10 +255,13 @@ export async function processFiscalOrder(db, orderId, { retry = false, config, s
   const leaseId = randomUUID();
   const now = new Date();
   const native = config.provider === 'native';
-  const { data: taken, error: claimError } = await fiscalTable(db).update({ lease_id: leaseId,
+  const claim = fiscalTable(db).update({ lease_id: leaseId,
     lease_until: new Date(now.getTime() + 45000).toISOString(), environment: config.mode, issuer: config.cnpj,
     ...(native && { document: { ...row.document, provider: 'native' } }) })
-    .eq('order_id', row.order_id).eq('status', row.status).lte('lease_until', now.toISOString()).select('order_id').maybeSingle();
+    .eq('order_id', row.order_id).eq('status', row.status).lte('lease_until', now.toISOString());
+  if (row.environment) claim.eq('environment', row.environment);
+  else claim.is('environment', null);
+  const { data: taken, error: claimError } = await claim.select('order_id').maybeSingle();
   if (claimError) throw failure(503, 'Não foi possível reservar a emissão fiscal.');
   if (!taken) return row;
   const reference = 'CREMOONFCE' + row.order_id;
@@ -276,9 +287,9 @@ export function scheduleFiscalOrder(db, orderId) {
   waitUntil(processFiscalOrder(db, orderId).catch(() => {}));
 }
 
-export async function retryFiscalQueue(db, onlyProvider) {
+export async function retryFiscalQueue(db, onlyProvider, onlyMode) {
   const config = await fiscalConfig(db);
-  if (!config?.enabled || (onlyProvider && config.provider !== onlyProvider)) return;
+  if (!config?.enabled || (onlyProvider && config.provider !== onlyProvider) || (onlyMode && config.mode !== onlyMode)) return;
   const channels = [config.pdv && 'PDV', config.delivery && 'Delivery'].filter(Boolean);
   const providerFilter = config.provider === 'native' ? ',document->>provider.eq.native' : ',document->>provider.is.null';
   const { data: rows, error } = await fiscalTable(db).select('order_id')

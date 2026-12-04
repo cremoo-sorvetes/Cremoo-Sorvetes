@@ -8,6 +8,19 @@ const SCHEMA_SET = 'PL_010_V1.30';
 const HM_BUYER = 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL';
 const HM_ITEM = 'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL';
 
+function fiscalEnvironment(): string
+{
+    $mode = getenv('FISCAL_ENVIRONMENT');
+    if ($mode === false || $mode === 'homologation') return 'homologation';
+    if ($mode === 'production') return 'production';
+    throw new DomainException('Configure um ambiente fiscal válido no serviço.');
+}
+
+function fiscalTpAmb(): int
+{
+    return fiscalEnvironment() === 'production' ? 1 : 2;
+}
+
 function fiscalDom(string $xml): DOMDocument
 {
     $dom = new DOMDocument();
@@ -27,7 +40,7 @@ function makeNfce(array $invoice, array $issuer, int $number, Tools $tools): str
     if (($invoice['cnpj_emitente'] ?? '') !== $issuer['cnpj']
         || ($invoice['codigo_municipio_emitente'] ?? '') !== $issuer['municipality']
         || !in_array((string)($invoice['regime_tributario_emitente'] ?? ''), ['1', '4'], true)) {
-        throw new DomainException('Confira CNPJ, município e CRT. O piloto aceita os perfis simples de homologação.');
+        throw new DomainException('Confira CNPJ, município e CRT. O emissor próprio aceita os perfis implementados do Simples Nacional e MEI.');
     }
     $make = new Make();
     $make->taginfNFe((object)['versao' => '4.00']);
@@ -37,7 +50,7 @@ function makeNfce(array $invoice, array $issuer, int $number, Tools $tools): str
         'cUF' => 52, 'cNF' => str_pad((string)random_int(1, 99999999), 8, '0', STR_PAD_LEFT),
         'natOp' => $invoice['natureza_operacao'], 'mod' => 65, 'serie' => $issuer['series'], 'nNF' => $number,
         'dhEmi' => $now->format(DATE_ATOM), 'tpNF' => 1, 'idDest' => 1, 'cMunFG' => $issuer['municipality'],
-        'tpImp' => 4, 'tpEmis' => 1, 'tpAmb' => 2, 'finNFe' => 1, 'indFinal' => 1,
+        'tpImp' => 4, 'tpEmis' => 1, 'tpAmb' => fiscalTpAmb(), 'finNFe' => 1, 'indFinal' => 1,
         'indPres' => $localDelivery ? 4 : 1, 'indIntermed' => $localDelivery ? 0 : null, 'procEmi' => 0, 'verProc' => 'Cremoo 1.0',
     ]);
     $make->tagemit((object)[
@@ -48,7 +61,11 @@ function makeNfce(array $invoice, array $issuer, int $number, Tools $tools): str
         'cMun' => $issuer['municipality'], 'xMun' => $issuer['city'], 'CEP' => $issuer['cep'], 'UF' => 'GO', 'cPais' => 1058, 'xPais' => 'BRASIL',
     ]);
     if (!empty($invoice['cpf_destinatario'])) {
-        $make->tagdest((object)['CPF' => $invoice['cpf_destinatario'], 'xNome' => HM_BUYER, 'indIEDest' => 9]);
+        $make->tagdest((object)[
+            'CPF' => $invoice['cpf_destinatario'],
+            'xNome' => fiscalTpAmb() === 2 ? HM_BUYER : ($invoice['nome_destinatario'] ?? null),
+            'indIEDest' => 9,
+        ]);
         if ($localDelivery) {
             $make->tagenderDest((object)[
                 'xLgr' => $invoice['logradouro_destinatario'], 'nro' => $invoice['numero_destinatario'],
@@ -73,7 +90,7 @@ function makeNfce(array $invoice, array $issuer, int $number, Tools $tools): str
             throw new DomainException('O perfil tributário deste item exige um grupo ainda não homologado no emissor próprio.');
         }
         $make->tagprod((object)[
-            'item' => $item, 'cProd' => $line['codigo_produto'], 'xProd' => $item === 1 ? HM_ITEM : $line['descricao'],
+            'item' => $item, 'cProd' => $line['codigo_produto'], 'xProd' => fiscalTpAmb() === 2 && $item === 1 ? HM_ITEM : $line['descricao'],
             'cEAN' => $line['codigo_barras_comercial'] ?? 'SEM GTIN', 'cEANTrib' => $line['codigo_barras_tributavel'] ?? 'SEM GTIN',
             'NCM' => $line['codigo_ncm'], 'CFOP' => $line['cfop'], 'uCom' => $line['unidade_comercial'],
             'qCom' => $line['quantidade_comercial'], 'vUnCom' => $line['valor_unitario_comercial'], 'vProd' => $line['valor_bruto'],

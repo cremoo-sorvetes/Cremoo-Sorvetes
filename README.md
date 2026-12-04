@@ -49,7 +49,7 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 
 ## Emissão fiscal em Goiás
 
-O [emissor próprio opcional](fiscal-service/README.md) está disponível para homologação em uma loja de testes. A configuração da Focus NFe continua disponível no mesmo submenu fiscal.
+O [emissor próprio opcional](fiscal-service/README.md) oferece ambientes separados de homologação e produção. A emissão real depende da implantação do serviço fiscal, da validação em homologação e da ativação no painel. A configuração da Focus NFe continua disponível no mesmo submenu fiscal.
 
 Em um Supabase existente, aplique a [migração da fila fiscal](supabase/migrations/202612030002_fiscal_payment_outbox.sql) no SQL Editor antes de ativar a emissão. Em **Configurações → Emissão fiscal · SEFAZ GO**, abra **Como configurar e testar**. Registre o certificado e o CSC por ambiente na Focus NFe.
 

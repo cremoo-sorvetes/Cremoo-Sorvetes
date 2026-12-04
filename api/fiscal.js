@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff, writeGateway } from '../server/cloud-store.js';
 import { fiscalColumns, fiscalConfig, fiscalProviderKey, fiscalTable, processFiscalOrder, retryFiscalQueue, validateFiscalSettings, verifyFiscalToken } from '../server/fiscal.js';
 import { failure } from '../server/cash-gateway.js';
-import { nativeAvailable, nativeFiscal } from '../server/native-fiscal.js';
+import { nativeConnection, nativeFiscal } from '../server/native-fiscal.js';
 
 const publicSettings = config => {
   if (!config) return null;
@@ -13,13 +13,14 @@ const publicSettings = config => {
 export default jsonHandler(async req => {
   const db = cloudDatabase();
   if (req.method === 'POST' && req.query?.worker === 'native') {
-    const secret = process.env.CREMOO_FISCAL_NATIVE_TOKEN;
+    const mode = req.query.mode ?? 'homologation';
+    const connection = nativeConnection(mode);
     const received = Buffer.from(typeof req.headers.authorization === 'string' ? req.headers.authorization : '');
-    const expected = Buffer.from('Bearer ' + (secret ?? ''));
-    if (!nativeAvailable() || received.length !== expected.length || !timingSafeEqual(expected, received)) {
+    const expected = Buffer.from('Bearer ' + (connection?.token ?? ''));
+    if (!connection || received.length !== expected.length || !timingSafeEqual(expected, received)) {
       throw failure(401, 'Processador fiscal não autorizado.');
     }
-    await retryFiscalQueue(db, 'native');
+    await retryFiscalQueue(db, 'native', mode);
     return { ok: true };
   }
   const user = await identity(db, req);
@@ -43,7 +44,7 @@ export default jsonHandler(async req => {
       if (!['xml', 'pdf58', 'pdf80'].includes(file) || !accessible || data.document?.provider !== 'native') {
         throw failure(404, 'Arquivo fiscal indisponível.');
       }
-      const response = await nativeFiscal('/documents/CREMOONFCE' + orderId + '/' + file, undefined, { binary: true });
+      const response = await nativeFiscal('/documents/CREMOONFCE' + orderId + '/' + file, undefined, { mode: data.environment, binary: true });
       return { file: Buffer.from(await response.arrayBuffer()).toString('base64') };
     }
     return { invoice: data };
@@ -61,7 +62,9 @@ export default jsonHandler(async req => {
     } else queue.not('environment', 'is', null);
     const { data: rows, error } = await queue;
     return { settings: publicSettings(config) ?? (modelConfig && { rules: modelConfig.rules, models: modelConfig.models }),
-      activeProvider, nativeConfigured: Boolean(nativeAvailable()), rows: rows ?? [], storageReady: !error };
+      activeProvider, nativeConfigured: {
+        homologation: Boolean(nativeConnection('homologation')), production: Boolean(nativeConnection('production'))
+      }, rows: rows ?? [], storageReady: !error };
   }
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   const body = req.body ?? {};
@@ -69,26 +72,28 @@ export default jsonHandler(async req => {
     if (typeof body.orderId !== 'string' || !/^\d{1,16}$/.test(body.orderId)) throw failure(400, 'Pedido inválido.');
     return { invoice: (await processFiscalOrder(db, body.orderId, { retry: true })) ?? null };
   }
-  if (body.action === 'native-status') return nativeFiscal('/status', {});
-  if (body.action === 'native-logs') return nativeFiscal('/logs');
+  const mode = body.mode ?? 'homologation';
+  if (body.action === 'native-status') return nativeFiscal('/status', {}, { mode });
+  if (body.action === 'native-logs') return nativeFiscal('/logs', undefined, { mode });
   if (body.action === 'native-export') {
-    const response = await nativeFiscal('/export', { month: body.month }, { binary: true });
+    const response = await nativeFiscal('/export', { month: body.month }, { mode, binary: true });
     return { file: Buffer.from(await response.arrayBuffer()).toString('base64') };
   }
   if (body.action === 'native-certificate') {
     if (typeof body.pfx !== 'string' || body.pfx.length > 350000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.pfx)
       || typeof body.password !== 'string' || !body.password || body.password.length > 200) throw failure(400, 'Confira o certificado A1 e a senha.');
-    return nativeFiscal('/certificate', { pfx: body.pfx, password: body.password });
+    return nativeFiscal('/certificate', { pfx: body.pfx, password: body.password }, { mode });
   }
   if (body.action === 'native-cancel' || body.action === 'native-inutilize') {
     if (body.action === 'native-inutilize') {
-      return nativeFiscal('/inutilize', { first: body.first, last: body.last, justification: body.justification });
+      return nativeFiscal('/inutilize', { first: body.first, last: body.last, justification: body.justification }, { mode });
     }
     if (typeof body.orderId !== 'string' || !/^\d{1,16}$/.test(body.orderId)) throw failure(400, 'Pedido inválido.');
     const { data: row, error } = await fiscalTable(db).select(fiscalColumns).eq('order_id', body.orderId).maybeSingle();
     if (error) throw failure(503, 'A fila fiscal está indisponível.');
     if (row?.document?.provider !== 'native' || !['authorized', 'closed'].includes(row.status)) throw failure(409, 'Nota do emissor próprio indisponível.');
-    const result = await nativeFiscal('/documents/CREMOONFCE' + body.orderId + '/cancel', { justification: body.justification });
+    if (mode !== row.environment) throw failure(409, 'O ambiente do documento mudou. Atualize o histórico.');
+    const result = await nativeFiscal('/documents/CREMOONFCE' + body.orderId + '/cancel', { justification: body.justification }, { mode: row.environment });
     if (result.status === 'closed') {
       const { error: writeError } = await fiscalTable(db).update({ status: 'closed', document: { ...row.document, message: result.message } }).eq('order_id', body.orderId);
       if (writeError) throw failure(503, 'O evento foi recebido pelo emissor. Consulte novamente para reconciliar a nota no painel.');
@@ -103,20 +108,29 @@ export default jsonHandler(async req => {
   if (selectedProvider === 'native') next.key = '';
   if (selectedProvider === 'focus' && next.key && (next.key !== previous?.key || !previous?.enabled && next.enabled)) await verifyFiscalToken(next);
   if (selectedProvider === 'native' && next.enabled) {
-    if (next.mode !== 'homologation') throw failure(409, 'O emissor próprio está liberado apenas para homologação.');
-    if (process.env.CREMOO_FISCAL_NATIVE_ALLOW_SHOP_TESTS !== '1') throw failure(409, 'Habilite o emissor próprio somente em uma implantação de testes.');
     const active = activeProvider === 'focus' && await fiscalConfig(db, 'focus');
-    if (active?.enabled && active.mode === 'production') throw failure(409, 'A emissão real pela Focus está ativa. Use uma loja de homologação separada.');
-    const check = await nativeFiscal('/status', {});
-    if (check.environment !== 'homologation' || check.cnpj !== next.cnpj || check.serviceCode !== '107') {
-      throw failure(409, 'Confira o CNPJ e a disponibilidade da SEFAZ em homologação.');
+    if (next.mode === 'homologation') {
+      if (process.env.CREMOO_FISCAL_NATIVE_ALLOW_SHOP_TESTS !== '1') throw failure(409, 'Habilite a homologação somente em uma implantação de testes.');
+      if (active?.enabled && active.mode === 'production') throw failure(409, 'A emissão real pela Focus está ativa. Use uma loja de homologação separada.');
+    } else {
+      if ((!previous?.enabled || previous.mode !== 'production' || activeProvider !== 'native' || previous.cnpj !== next.cnpj)
+        && body.confirmProduction !== true) throw failure(409, 'Confirme a ativação de notas reais no painel.');
+      if (process.env.CREMOO_FISCAL_NATIVE_ALLOW_SHOP_TESTS === '1') throw failure(409, 'Use uma implantação de produção separada.');
+      const evidence = await nativeFiscal('/validation', undefined, { mode: 'homologation' });
+      if (evidence.environment !== 'homologation' || evidence.cnpj !== next.cnpj || evidence.authorized !== true) {
+        throw failure(409, 'Autorize primeiro uma NFC-e pelo emissor próprio em homologação para este CNPJ.');
+      }
+    }
+    const check = await nativeFiscal('/status', {}, { mode: next.mode });
+    if (check.environment !== next.mode || check.cnpj !== next.cnpj || check.serviceCode !== '107') {
+      throw failure(409, 'Confira o CNPJ, o certificado e a disponibilidade da SEFAZ no ambiente selecionado.');
     }
   }
   if (next.enabled) {
     const { error, count } = await fiscalTable(db).select('order_id', { head: true, count: 'exact' })
       .eq('environment', 'homologation').eq('issuer', next.cnpj).eq('status', 'authorized');
     if (error) throw failure(503, 'Aplique a migração fiscal no Supabase antes de ativar.');
-    if (next.mode === 'production' && !count) throw failure(409, 'Autorize primeiro uma NFC-e em homologação para este CNPJ.');
+    if (selectedProvider === 'focus' && next.mode === 'production' && !count) throw failure(409, 'Autorize primeiro uma NFC-e em homologação para este CNPJ.');
   }
   const sameConfiguration = selectedProvider === activeProvider && next.mode === previous?.mode && next.cnpj === previous.cnpj;
   next.startedAt = sameConfiguration && previous.startedAt || (next.enabled ? new Date().toISOString() : null);
