@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { MagnifyingGlass } from '@phosphor-icons/react';
+import { CaretRight, MagnifyingGlass } from '@phosphor-icons/react';
 import { cloudRequest, supabase } from './cloud-client';
 import { parseCash } from './cash-closing.js';
 import { partnerAccount } from './partner-program.js';
@@ -7,6 +7,7 @@ import { date, money, searchCustomers } from './store';
 import { Dialog, Empty, useShop } from './ui';
 import { OptionPicker } from './option-picker';
 import { CustomerAvatar } from './customer-avatar';
+import { ClientProfile } from './client-profile';
 import { campaigns } from '../server/marketing.js';
 
 export const partnerRequest = body => cloudRequest('/api/partners', body);
@@ -250,9 +251,11 @@ export function Clients() {
   const [filter, setFilter] = useState('');
   const [segment, setSegment] = useState('');
   const [editing, setEditing] = useState(null);
+  const [profileId, setProfileId] = useState(null);
   const customers = searchCustomers(data.customers, query).filter(item => (!filter || data.partners[item.id]?.[filter]?.active)
     && (!segment || item.segment === segment));
   const customer = data.customers.find(item => item.id === editing?.id);
+  const profile = data.customers.find(item => item.id === profileId);
   return <>
     <div className="section-heading"><h1>Clientes</h1></div>
     <div className="filter-row client-filters"><label className="search"><MagnifyingGlass size={20} />
@@ -265,10 +268,12 @@ export function Clients() {
     {!customers.length ? <Empty>Nenhum cliente encontrado.</Empty> : <div className="table-wrap"><table>
       <thead><tr><th scope="col">Cliente</th><th scope="col">ID</th><th scope="col">Comportamento</th><th scope="col">Produto mais pedido</th>
         <th scope="col">Último celular no delivery</th><th scope="col">Cargos</th></tr></thead>
-      <tbody>{customers.map(item => <tr key={item.id}><td><div className="client-identity">
+      <tbody>{customers.map(item => <tr key={item.id}><td><button className="client-identity client-profile-trigger" type="button"
+        aria-label={`Ver perfil de ${item.name}`} aria-haspopup="dialog" onClick={() => setProfileId(item.id)}>
         <CustomerAvatar customer={item} staff decorative />
-        <div><b>{item.name}</b><small>{item.email}</small></div>
-      </div></td><td>{item.code ?? '—'}</td>
+        <span><b>{item.name}</b><small>{item.email}</small></span>
+        <CaretRight size={16} aria-hidden="true" />
+      </button></td><td>{item.code ?? '—'}</td>
         <td>{item.segment ? <span className="badge">{campaigns[item.segment]?.label}</span> : '—'}</td>
         <td>{item.mostOrdered || '—'}</td><td>{item.device || 'Não informado'}</td>
         <td><div className="row actions">{Object.entries({ influencer: 'Influencer', courier: 'Entregador' }).map(([role, label]) => <button
@@ -277,6 +282,7 @@ export function Clients() {
           onClick={() => setEditing({ id: item.id, role })}>{label}</button>)}</div></td>
       </tr>)}</tbody>
     </table></div>}
+    {profile && <ClientProfile key={profile.id} customer={profile} close={() => setProfileId(null)} />}
     {customer && editing && <PartnerRoleEditor key={`${editing.id}:${editing.role}`} customer={customer} role={editing.role} close={() => setEditing(null)} />}
   </>;
 }

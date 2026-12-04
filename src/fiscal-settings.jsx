@@ -36,10 +36,11 @@ function DocumentLinks({ document }) {
 
 export function FiscalInvoice({ order, staff = false }) {
   const [invoice, setInvoice] = useState();
+  const [readError, setReadError] = useState(false);
   const [sending, setSending] = useState(false);
   const [mailError, setMailError] = useState('');
   const anchor = useRef(null);
-  const eligible = order.channel === 'PDV' || order.onlinePayment?.state === 'paid';
+  const eligible = staff || order.channel === 'PDV' || order.onlinePayment?.state === 'paid';
   useEffect(() => {
     if (!eligible) return;
     let active = true;
@@ -53,10 +54,11 @@ export function FiscalInvoice({ order, staff = false }) {
         const result = await fiscalRequest(undefined, order.id);
         if (active) {
           setInvoice(result.invoice);
+          setReadError(false);
           settled = (['authorized', 'closed'].includes(result.invoice?.status) && !['pending', 'retry'].includes(result.invoice?.email?.status)) ||
-            (!result.invoice && Date.now() - Date.parse(order.created) > 86400000);
+            (!result.invoice && (order.status === 'Cancelado' || Date.now() - Date.parse(order.created) > 86400000));
         }
-      } catch {}
+      } catch { if (active) setReadError(true); }
       finally { busy = false; }
     }
     const observer = globalThis.IntersectionObserver && new IntersectionObserver(entries => {
@@ -67,7 +69,7 @@ export function FiscalInvoice({ order, staff = false }) {
     else void read();
     const timer = window.setInterval(read, staff && order.channel === 'PDV' ? 4_000 : 30_000);
     return () => { active = false; observer?.disconnect(); window.clearInterval(timer); };
-  }, [order.id, order.created, order.channel, eligible, staff]);
+  }, [order.id, order.created, order.channel, order.status, eligible, staff]);
   async function sendReceipt() {
     if (sending) return;
     setSending(true);
@@ -89,6 +91,8 @@ export function FiscalInvoice({ order, staff = false }) {
     {invoice.status === 'authorized' && (invoice.document?.provider === 'native'
       ? <Suspense>{salePrint && <CombinedFiscalPrint order={order} />}<NativeFiscalFileLinks orderId={order.id} /></Suspense>
       : <><DocumentLinks document={invoice.document} />{salePrint && <small>Imprima o DANFE da Focus e depois abra a comanda de copa.</small>}</>)}
+    {staff && invoice.status === 'closed' && invoice.document?.provider === 'native' && invoice.document.protocol &&
+      <Suspense><NativeFiscalFileLinks orderId={order.id} xmlOnly /></Suspense>}
     {staff && mail && <div>
       <p role="status">{{ pending: 'Nota na fila de e-mail', retry: 'Envio por e-mail pendente', review: 'Envio por e-mail requer conferência', sent: 'Nota encaminhada por e-mail' }[mail.status]}</p>
       {mail.message && <small>{mail.message}</small>}
@@ -96,7 +100,8 @@ export function FiscalInvoice({ order, staff = false }) {
         {sending ? 'Enviando…' : 'Tentar envio da nota'}</button>}
       {mailError && <p className="error" role="alert">{mailError}</p>}
     </div>}
-  </section> : staff && <p className="muted">{invoice === undefined ? 'Consultando a nota fiscal…' : 'Nenhuma nota fiscal disponível para este pedido.'}</p>}</div>;
+  </section> : staff && <p className="muted" role="status">{readError ? 'Não foi possível consultar a nota fiscal. A consulta será repetida.'
+    : invoice === undefined ? 'Consultando a nota fiscal…' : 'Nenhuma nota fiscal disponível para este pedido.'}</p>}</div>;
 }
 
 export function FiscalSettings() {
