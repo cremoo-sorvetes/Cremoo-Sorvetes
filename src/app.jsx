@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { lazy, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { ShopProvider, go, href, useShop } from './ui';
@@ -37,29 +37,33 @@ const admin = {
   suppliers: React.createElement(route(loadInventory, 'Suppliers')), addons: React.createElement(route(() => import('./product-options'), 'Addons')),
   'pos-collections': React.createElement(route(loadMenu, 'PosCollections')),
   ...Object.fromEntries(settingsSections.map(([page]) => [page,
-    <Suspense fallback={<p role="status">Carregando configurações…</p>}><Settings page={page} /></Suspense>
+    <Settings page={page} />
   ]))
 };
 const currentPage = () => location.hash.replace(/^#\/?/, '') || 'delivery';
 
 function App() {
   const [page, setPage] = useState(currentPage);
-  useEffect(() => {
-    const update = () => {
-      const renderPage = () => {
-        setPage(currentPage());
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      };
-      if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        document.startViewTransition(() => flushSync(renderPage));
-      } else {
-        renderPage();
-      }
-    };
-    window.addEventListener('hashchange', update);
-    return () => window.removeEventListener('hashchange', update);
-  }, []);
   const isAdmin = Object.hasOwn(admin, page);
+  const update = useEffectEvent(() => {
+    const nextPage = currentPage();
+    const renderPage = () => setPage(nextPage);
+    if (isAdmin && Object.hasOwn(admin, nextPage)) {
+      startTransition(renderPage);
+    } else if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.startViewTransition(() => flushSync(renderPage));
+    } else {
+      renderPage();
+    }
+  });
+  useEffect(() => {
+    const onHashChange = () => update();
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [page]);
   const directory = ['pos', 'orders', 'delivery-orders', 'clients', 'settings-marketing'].includes(page);
   return <ShopProvider staff={isAdmin} directory={directory}><ShopScreen page={page} isAdmin={isAdmin} /></ShopProvider>;
 }
