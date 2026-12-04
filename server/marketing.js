@@ -1,4 +1,5 @@
 import { marketingPreferences } from '../src/marketing-preferences.js';
+import { campaignLayout } from './email-layout.js';
 
 const DAY = 86400000;
 export const campaigns = {
@@ -45,8 +46,6 @@ export function selectCampaign(profile) {
   return profile.distinct >= 3 ? 'explore' : 'routine';
 }
 
-const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-
 export function marketingEmail(id, { name, profile, favorite, origin }) {
   const { title, intro, button, label } = campaigns[id];
   const choices = marketingPreferences(profile);
@@ -70,7 +69,6 @@ export function marketingEmail(id, { name, profile, favorite, origin }) {
   const base = new URL(origin);
   const catalog = new URL('/#/delivery', base);
   const preferences = new URL('/#/profile', base);
-  const logo = new URL('/art/cremoo-logo-fundo-creme.png', base);
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f8efdd;color:#321916;font-family:Arial,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#fffaf1;border-radius:20px"><tr><td align="center" style="padding:24px;background:#fbedd4;border-radius:20px 20px 0 0"><img src="${escape(logo)}" width="156" alt="CREMOO"></td></tr><tr><td style="padding:28px;line-height:1.55;font-size:16px"><p style="color:#b81035;font-weight:bold">${escape(greeting)}</p><h1 style="line-height:1.12;font-size:32px">${escape(title)}</h1>${descriptions.map(line => `<p>${escape(line)}</p>`).join('')}<p style="margin:28px 0"><a href="${escape(catalog)}" style="display:inline-block;background:#b81035;color:#fff;text-decoration:none;border-radius:24px;padding:12px 20px;font-weight:bold">${escape(button)}</a></p></td></tr><tr><td style="padding:16px 28px 24px;color:#65473e;font-size:14px">CREMOO · <a href="${escape(preferences)}" style="color:#a10d2c">Preferências de e-mail e descadastro</a></td></tr></table></td></tr></table></body></html>`;
+  const html = campaignLayout(id, { title, label, greeting, descriptions, button, catalog, preferences, origin: base });
   return { id, label, subject: title, html, text: [greeting, title, ...descriptions, button + ' ' + catalog, 'Descadastro ' + preferences].join('\n\n') };
 }

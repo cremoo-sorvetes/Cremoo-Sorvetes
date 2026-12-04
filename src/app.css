@@ -160,7 +160,8 @@ td:first-child { min-width: 124px; }
 .marketing-admin > .settings { max-width: none; margin-top: 0; }
 .marketing-settings { display: grid; gap: 16px; }
 .marketing-preview { display: grid; gap: 8px; min-width: 0; }
-.marketing-preview iframe { width: 100%; height: 570px; border: 1px solid var(--border); border-radius: 16px; }
+.marketing-preview iframe { display: block; margin: 0 auto; width: 100%; height: 740px; border: 1px solid var(--border); border-radius: 16px; background: #efe2d4; }
+.marketing-preview iframe.marketing-preview-mobile { max-width: 390px; }
 .marketing-preferences summary { cursor: pointer; font-weight: 800; }
 .marketing-preferences form { margin-top: 16px; }
 .settings-card-heading { flex-wrap: wrap; }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import signup from '../supabase/templates/signup.html?raw';
 import recovery from '../supabase/templates/recovery.html?raw';
+import { campaigns, marketingEmail } from '../server/marketing.js';
 import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
 import { useShop } from './ui';
@@ -13,24 +14,29 @@ const authTemplates = [
 
 export function MarketingSettings() {
   const { data } = useShop();
-  const [templates, setTemplates] = useState([]);
+  const [templates, setTemplates] = useState(() => {
+    const origin = document.querySelector('meta[property="og:url"]')?.content || location.origin;
+    return Object.keys(campaigns).map(id => marketingEmail(id, { origin }));
+  });
   const [selected, setSelected] = useState('signup');
   const [customerId, setCustomerId] = useState('');
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState(null);
+  const [mobile, setMobile] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
     cloudRequest(endpoint).then(result => { if (active) setTemplates(result.templates); })
-      .catch(failure => { if (active) setError(failure.message); });
+      .catch(() => {});
     return () => { active = false; };
   }, []);
 
   const available = [...authTemplates, ...templates];
   const current = preview?.email ?? available.find(item => item.id === selected);
   const auth = authTemplates.some(item => item.id === selected);
-  const html = current?.html.replaceAll('{{ .SiteURL }}', location.origin).replaceAll('{{ .Token }}', '••••••');
+  const html = current?.html.replaceAll('{{ .SiteURL }}', location.origin).replaceAll('{{ .Token }}', '••••••')
+    .replace(/src="https?:\/\/[^/"\s]+\/art\//g, 'src="' + location.origin + '/art/');
   const filter = query.trim().toLocaleLowerCase('pt-BR');
   const matches = data.customers.filter(item => item.id === customerId || !filter
     || item.name.toLocaleLowerCase('pt-BR').includes(filter) || item.code?.includes(filter));
@@ -83,8 +89,14 @@ export function MarketingSettings() {
       {' · Campanha sugerida — ' + templates.find(item => item.id === preview.suggested)?.label}
     </p>}
     {current && <div className="marketing-preview">
-      <p><strong>Assunto</strong> · {current.subject}</p>
-      <iframe title={'Prévia de ' + current.label} sandbox="" srcDoc={html} loading="lazy" />
+      <div className="row between actions">
+        <p><strong>Assunto</strong> · {current.subject}</p>
+        <div className="row actions" aria-label="Largura da prévia">
+          <button className={mobile ? 'button outline' : 'button primary'} aria-pressed={!mobile} type="button" onClick={() => setMobile(false)}>Desktop</button>
+          <button className={mobile ? 'button primary' : 'button outline'} aria-pressed={mobile} type="button" onClick={() => setMobile(true)}>Celular</button>
+        </div>
+      </div>
+      <iframe className={mobile ? 'marketing-preview-mobile' : undefined} title={'Prévia de ' + current.label} sandbox="" srcDoc={html} loading="lazy" />
     </div>}
   </section>;
 }
