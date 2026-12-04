@@ -105,7 +105,7 @@ export function LoadingScreen({ settings, onComplete, interactive = false, stati
     <div className="shop-loading-frame">
       {!staticOnly && !failed && <video className="shop-loading-video"
         ref={videoRef} src="/art/carregamento-cremoo.mp4" width="1920" height="1080"
-        autoPlay={!interactive} muted={!interactive} playsInline preload="auto"
+        autoPlay={!interactive} muted={!interactive} playsInline preload={interactive && !started ? 'metadata' : 'auto'}
         disablePictureInPicture disableRemotePlayback aria-hidden="true"
         onPlaying={() => setHasFrame(true)} />}
       {(!hasFrame || failed) && <div className="shop-loading-placeholder">

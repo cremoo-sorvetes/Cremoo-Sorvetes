@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { lazy, Suspense, useId, useRef, useState } from 'react';
 import { ArrowRight, Bag, CaretDown, Eye, EyeSlash, House, MagnifyingGlass, Plus, Receipt, Sliders, User, X } from '@phosphor-icons/react';
 import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, searchText, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
@@ -13,10 +13,12 @@ import { addressDraft, deliveryAddressText, normalizeDeliveryAddress } from './d
 import { DeliveryAddressFields } from './delivery-address-fields';
 import { CollectionIcon } from './collection-icon';
 import { isPartnerCode } from './partner-program.js';
-import { ProfilePartners } from './partners-ui';
 import { MarketingPreferences } from './marketing-preferences-form';
-import { FiscalInvoice } from './fiscal-settings';
 import { fiscalCpf } from './fiscal-fields';
+import { Turnstile, turnstileSiteKey } from './turnstile.jsx';
+
+const ProfilePartners = lazy(() => import('./partners-ui').then(module => ({ default: module.ProfilePartners })));
+const FiscalInvoice = lazy(() => import('./fiscal-settings').then(module => ({ default: module.FiscalInvoice })));
 
 function referralCode() {
   const code = new URLSearchParams(location.search).get('ref');
@@ -195,6 +197,7 @@ export function Cart({ paying }) {
   const [couponMessage, setCouponMessage] = useState('');
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const checkoutAttempt = useRef(null);
+  const placingLock = useRef(false);
   const accountHeading = useRef(null);
   const items = cartLines(data.products, data.cart, data.addons);
   const fee = items.length ? data.settings.fee : 0;
@@ -250,7 +253,7 @@ export function Cart({ paying }) {
         </form>}
         {paying ? <form onSubmit={async event => {
           event.preventDefault();
-          if (placing) return;
+          if (placingLock.current) return;
           if (!customer) return setAccountMode('login');
           if (couponInput.trim() && !applied) return tell('Aplique ou remova o cupom antes de continuar.');
           const form = new FormData(event.currentTarget);
@@ -264,6 +267,7 @@ export function Cart({ paying }) {
           const signature = JSON.stringify([data.session, data.cart, method, destination, contact, cpf, ref, applied?.code, applied?.discount]);
           if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, id: crypto.randomUUID() };
           const onlineId = checkoutAttempt.current.id;
+          placingLock.current = true;
           setPlacing(true);
           try {
             const deviceModel = (await Promise.race([
@@ -279,7 +283,7 @@ export function Cart({ paying }) {
             await requestDeliveryPayment('start', result);
             await reload();
           } catch (failure) { tell(failure.message); }
-          finally { setPlacing(false); }
+          finally { placingLock.current = false; setPlacing(false); }
         }}>
           {fields.map(({ name, label, type, autoComplete, fallback }) => <label key={name}>{label}
             <input required name={name} type={type} autoComplete={autoComplete} value={draft[name] ?? fallback ?? ''}
@@ -350,7 +354,7 @@ export function History() {
       })}</ul>
       <p className="muted">{order.address} · {order.method}{order.onlinePayment ? ' online' : ' na entrega'}</p>
       {order.onlinePayment && <DeliveryPaymentActions order={order} />}
-      <FiscalInvoice order={order} />
+      <Suspense><FiscalInvoice order={order} /></Suspense>
       <div className="row between total"><strong>{money(order.total)}</strong>{!awaitingDeliveryPayment(order) && <button className="button primary" onClick={() => reorder(order)}>Refazer pedido</button>}</div>
     </article>)}</div>
   </div>;
@@ -367,12 +371,27 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
   const [recoveryUser, setRecoveryUser] = useState('');
   const [notice, setNotice] = useState('');
   const [resendAfter, setResendAfter] = useState(0);
+  const authLock = useRef(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [challengeAttempt, setChallengeAttempt] = useState(0);
   const credentials = step === 'credentials';
+  const captchaRequired = Boolean(turnstileSiteKey && !recoveryUser && !(recovery && resetSession));
+  const captchaOptions = captchaToken ? { captchaToken } : {};
+  const challenge = captchaRequired && <Turnstile onToken={setCaptchaToken} attempt={challengeAttempt} />;
+
+  function releaseAuth() {
+    authLock.current = false;
+    setPending(false);
+    if (turnstileSiteKey) {
+      setCaptchaToken('');
+      setChallengeAttempt(value => value + 1);
+    }
+  }
 
   async function sendCode(email, recovery) {
     const response = recovery
-      ? await supabase.auth.resetPasswordForEmail(email, { redirectTo: new URL('/', location.origin).href })
-      : await supabase.auth.resend({ type: 'signup', email });
+      ? await supabase.auth.resetPasswordForEmail(email, { ...captchaOptions, redirectTo: new URL('/', location.origin).href })
+      : await supabase.auth.resend({ type: 'signup', email, options: captchaOptions });
     if (response.error) throw response.error;
     setResendAfter(Date.now() + 60_000);
     setNotice(recovery ? 'Se existir uma conta com esse e-mail, você receberá o código de recuperação.' : 'Confira o código no seu e-mail.');
@@ -380,6 +399,8 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (authLock.current || captchaRequired && !captchaToken) return;
+    authLock.current = true;
     const form = new FormData(event.currentTarget);
     const email = form.get('email')?.trim().toLowerCase() || accountEmail;
     const password = form.get('password');
@@ -394,12 +415,12 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
         return;
       }
       if (step === 'signup-code') {
-        const response = await supabase.auth.verifyOtp({ email, token: form.get('code').trim(), type: 'signup' });
+        const response = await supabase.auth.verifyOtp({ email, token: form.get('code').trim(), type: 'signup', options: captchaOptions });
         if (response.error || !response.data.session) return setError('Código inválido ou vencido. Confira o e-mail ou solicite outro código.');
       } else if (step === 'recovery-code' || recovery && resetSession) {
         let expected = recoveryUser || resetSession;
         if (!expected) {
-          const verified = await supabase.auth.verifyOtp({ email, token: form.get('code').trim(), type: 'recovery' });
+          const verified = await supabase.auth.verifyOtp({ email, token: form.get('code').trim(), type: 'recovery', options: captchaOptions });
           if (verified.error || !verified.data.user) return setError('Código inválido ou vencido. Solicite um novo código, se precisar.');
           expected = verified.data.user.id;
           setRecoveryUser(expected);
@@ -419,7 +440,7 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
         back.search = '';
         const ref = referralCode();
         if (ref) back.searchParams.set('ref', ref);
-        const response = await supabase.auth.signUp({ email, password, options: { data: { name, phone }, emailRedirectTo: back.href } });
+        const response = await supabase.auth.signUp({ email, password, options: { ...captchaOptions, data: { name, phone }, emailRedirectTo: back.href } });
         if (response.error) return setError('Não foi possível criar a conta com esses dados.');
         if (!response.data.session) {
           setAccountEmail(email);
@@ -428,7 +449,7 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
           return;
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({ email, password, options: captchaOptions });
         if (error) return setError(error.name === 'AuthRetryableFetchError' || error.status >= 500
           ? 'O serviço de login está indisponível. Tente novamente em instantes.'
           : 'Confira o e-mail, a senha e a confirmação da conta.');
@@ -438,7 +459,7 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
     } catch {
       setError('Não foi possível concluir a solicitação. Tente novamente em instantes.');
     } finally {
-      setPending(false);
+      releaseAuth();
     }
   }
 
@@ -462,15 +483,18 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
         </>}
       {error && <p role="alert" className="error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {challenge}
       <div className="row actions">
-        <button className="button primary" disabled={pending}>{pending ? 'Aguarde…' : asking ? 'Enviar código' : recovering ? 'Salvar nova senha' : 'Confirmar código'}</button>
-        {!asking && !verified && <button className="button outline" type="button" disabled={pending} onClick={async () => {
+        <button className="button primary" disabled={pending || captchaRequired && !captchaToken}>{pending ? 'Aguarde…' : asking ? 'Enviar código' : recovering ? 'Salvar nova senha' : 'Confirmar código'}</button>
+        {!asking && !verified && <button className="button outline" type="button" disabled={pending || captchaRequired && !captchaToken} onClick={async () => {
+          if (authLock.current || captchaRequired && !captchaToken) return;
           if (Date.now() < resendAfter) return setError('Aguarde um minuto entre os envios.');
+          authLock.current = true;
           setPending(true);
           setError('');
           try { await sendCode(accountEmail, recovering); }
           catch { setError('Não foi possível reenviar agora. Tente novamente em instantes.'); }
-          finally { setPending(false); }
+          finally { releaseAuth(); }
         }}>Reenviar código</button>}
         {!verified && <button className="button outline" type="button" disabled={pending} onClick={() => {
           if (asking) return go('login');
@@ -486,7 +510,8 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
       <label htmlFor={passwordId}>Senha</label><div className="password-row"><input id={passwordId} name="password" type={visible ? 'text' : 'password'} autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} required /><button type="button" className="icon outline" aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setVisible(!visible)}>{visible ? <EyeSlash size={21} /> : <Eye size={21} />}</button></div>
       {signup && <small>Use pelo menos 8 caracteres.</small>}
       {error && <p role="alert" className="error">{error}</p>}
-      <button className="button primary" disabled={pending}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</button>
+      {challenge}
+      <button className="button primary" disabled={pending || captchaRequired && !captchaToken}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</button>
       {!signup && <a className="account-switch" href={href('recover')}>Esqueci minha senha</a>}
   </form>;
 }
@@ -558,7 +583,7 @@ export function Profile() {
         onChange={update => setEditedAddress(previous => update(previous ?? addressDraft(deliveryAddress)))} />
       <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar perfil'}</button>
     </form>
-    <ProfilePartners key={customer.id} initialAccount={data.myPartner} customerId={customer.id} />
+    <Suspense><ProfilePartners key={customer.id} initialAccount={data.myPartner} customerId={customer.id} /></Suspense>
     <MarketingPreferences key={'marketing-' + customer.id} customer={customer} save={updateProfile} />
     <button className="button outline" onClick={async () => {
       try { await signOut(); }

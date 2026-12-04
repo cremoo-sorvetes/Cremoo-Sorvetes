@@ -7,6 +7,7 @@ import { availableAddonStock, availableStock, ingredientUnits } from '../src/rec
 import { packageUnits, productStockMode } from '../src/inventory-cost.js';
 import { partnerAccount } from '../src/partner-program.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
+import { protectRequest } from './request-limits.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons'];
@@ -17,6 +18,9 @@ export function cloudDatabase(env = process.env) {
 }
 
 export async function identity(db, req, required = true) {
+  if (req.headers.authorization && (typeof req.headers.authorization !== 'string' || !/^Bearer [^\s]+$/.test(req.headers.authorization))) {
+    throw failure(401, 'Entre na sua conta para continuar.');
+  }
   const token = req.headers.authorization?.match(/^Bearer ([^\s]+)$/)?.[1];
   if (!token && !required) return null;
   if (!token) throw failure(401, 'Entre na sua conta para continuar.');
@@ -34,9 +38,12 @@ export function requireStaff(user) {
   if (!isStaff(user)) throw failure(403, 'Esta página é exclusiva da equipe da loja.');
 }
 
-export async function loadShop(db) {
-  const { data, error } = await db.from('cremoo_shop').select('revision,data').eq('id', 1).single();
+export async function loadShop(db, knownRevision) {
+  const query = db.from('cremoo_shop').select('revision,data').eq('id', 1);
+  const conditional = Number.isSafeInteger(knownRevision) && knownRevision >= 0;
+  const { data, error } = await (conditional ? query.neq('revision', knownRevision).maybeSingle() : query.single());
   if (error) throw failure(503, 'A loja está indisponível. Verifique a configuração do banco.');
+  if (!data && conditional) return { unchanged: true, revision: knownRevision };
   return { revision: data.revision, data: { ...structuredClone(initialData), ...data.data } };
 }
 
@@ -140,9 +147,11 @@ export function jsonHandler(work) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
+      protectRequest(req);
       const data = await work(req);
       return res.status(200).json(data);
     } catch (error) {
+      if (error.retryAfter) res.setHeader('Retry-After', String(error.retryAfter));
       return res.status(error.status || 500).json({ error: error.status ? error.message : 'Não foi possível concluir a operação.' });
     }
   };

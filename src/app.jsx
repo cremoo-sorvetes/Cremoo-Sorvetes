@@ -1,31 +1,41 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { Account, Cart, Catalog, CustomerShell, History, Profile } from './customer';
-import { AdminShell, Orders, Pos, Reports } from './admin';
-import { Cash } from './cash';
-import { Inventory, Suppliers } from './inventory';
-import { DeliveryChime } from './delivery-chime';
-import { DeliveryPaymentSync } from './delivery-payment.jsx';
-import { Addons } from './product-options';
-import { MenuAdmin, PosCollections } from './menu-admin';
 import { ShopProvider, go, href, useShop } from './ui';
 import { LoadingScreen } from './loading-screen';
-import { Clients } from './partners-ui';
 import { settingsSections } from './settings-sections';
 import './app.css';
 import './cremoo.css';
 import './motion.css';
 
+const route = (load, name) => lazy(() => load().then(module => ({ default: module[name] })));
+const loadCustomer = () => import('./customer');
+const loadAdmin = () => import('./admin');
+const loadInventory = () => import('./inventory');
+const loadMenu = () => import('./menu-admin');
+const Account = route(loadCustomer, 'Account');
+const Cart = route(loadCustomer, 'Cart');
+const Catalog = route(loadCustomer, 'Catalog');
+const CustomerShell = route(loadCustomer, 'CustomerShell');
+const AdminShell = route(loadAdmin, 'AdminShell');
+const DeliveryChime = route(() => import('./delivery-chime'), 'DeliveryChime');
+const DeliveryPaymentSync = route(() => import('./delivery-payment.jsx'), 'DeliveryPaymentSync');
+const Orders = route(loadAdmin, 'Orders');
+const Reports = route(loadAdmin, 'Reports');
+const Inventory = route(loadInventory, 'Inventory');
 const customer = {
-  delivery: <Catalog />, search: <Catalog searching />, history: <History />, profile: <Profile />,
+  delivery: <Catalog />, search: <Catalog searching />,
+  history: React.createElement(route(loadCustomer, 'History')), profile: React.createElement(route(loadCustomer, 'Profile')),
   signup: <Account signup />, login: <Account />, recover: <Account recovery />, cart: <Cart />, checkout: <Cart paying />
 };
 const Settings = lazy(() => import('./settings'));
 const admin = {
-  finance: <Reports dashboard />, reports: <Reports />, orders: <Orders />, 'delivery-orders': <Orders initialChannel="Delivery" />, cash: <Cash />,
-  pos: <Pos />, clients: <Clients />, menu: <MenuAdmin />, inventory: <Inventory />, alerts: <Inventory alerts />,
-  suppliers: <Suppliers />, addons: <Addons />, 'pos-collections': <PosCollections />,
+  finance: <Reports dashboard />, reports: <Reports />, orders: <Orders />, 'delivery-orders': <Orders initialChannel="Delivery" />,
+  cash: React.createElement(route(() => import('./cash'), 'Cash')),
+  pos: React.createElement(route(loadAdmin, 'Pos')), clients: React.createElement(route(() => import('./partners-ui'), 'Clients')),
+  menu: React.createElement(route(loadMenu, 'MenuAdmin')), inventory: <Inventory />, alerts: <Inventory alerts />,
+  suppliers: React.createElement(route(loadInventory, 'Suppliers')), addons: React.createElement(route(() => import('./product-options'), 'Addons')),
+  'pos-collections': React.createElement(route(loadMenu, 'PosCollections')),
   ...Object.fromEntries(settingsSections.map(([page]) => [page,
     <Suspense fallback={<p role="status">Carregando configurações…</p>}><Settings page={page} /></Suspense>
   ]))
@@ -50,24 +60,20 @@ function App() {
     return () => window.removeEventListener('hashchange', update);
   }, []);
   const isAdmin = Object.hasOwn(admin, page);
-  return <ShopProvider staff={isAdmin}><ShopScreen page={page} isAdmin={isAdmin} /></ShopProvider>;
+  const directory = ['pos', 'orders', 'delivery-orders', 'clients', 'settings-marketing'].includes(page);
+  return <ShopProvider staff={isAdmin} directory={directory}><ShopScreen page={page} isAdmin={isAdmin} /></ShopProvider>;
 }
 
 function ShopScreen({ page, isAdmin }) {
   const { data, admin: authorized, signedIn, starting, error, reload, signOut, tell, resetSession } = useShop();
-  const [opening, setOpening] = useState(true);
   const [deliveryOpened, setDeliveryOpened] = useState(false);
   const isDelivery = Object.hasOwn(customer, page);
   const accountPage = ['login', 'signup', 'recover'].includes(page) || (isAdmin && !authorized);
-  const finishOpening = useCallback(() => setOpening(false), []);
-  const finishDelivery = useCallback(() => {
-    setDeliveryOpened(true);
-    finishOpening();
-  }, [finishOpening]);
+  const finishDelivery = useCallback(() => setDeliveryOpened(true), []);
 
   useEffect(() => {
-    if (starting && !isDelivery) setOpening(true);
-  }, [starting, isDelivery]);
+    if (isDelivery) void loadCustomer().catch(() => {});
+  }, [isDelivery]);
   useEffect(() => {
     if (resetSession && page !== 'recover') go('recover');
   }, [resetSession, page]);
@@ -75,16 +81,16 @@ function ShopScreen({ page, isAdmin }) {
   if (isDelivery && !deliveryOpened) {
     return <LoadingScreen key="delivery-opening" settings={data.settings} interactive onComplete={finishDelivery} />;
   }
-  if ((starting && !accountPage) || (opening && !isDelivery)) {
-    return <LoadingScreen key="loading" settings={data.settings} staticOnly={isDelivery} onComplete={finishOpening} />;
+  if (starting && !accountPage) {
+    return <LoadingScreen key="loading" settings={data.settings} staticOnly />;
   }
   const Shell = isAdmin && authorized ? AdminShell : CustomerShell;
   const content = isAdmin ? admin[page] : Object.hasOwn(customer, page) ? customer[page] : (
     <section className="panel"><h1>Página não encontrada</h1><a href={href('delivery')}>Voltar ao cardápio</a></section>
   );
-  return <>
-    <DeliveryPaymentSync />
-    {isAdmin && authorized && <DeliveryChime />}
+  return <Suspense fallback={<LoadingScreen settings={data.settings} staticOnly />}>
+    <Suspense>{signedIn && data.orders.some(order => ['pending', 'starting'].includes(order.onlinePayment?.state)) && <DeliveryPaymentSync />}
+      {isAdmin && authorized && <DeliveryChime />}</Suspense>
     <Shell page={page} key={page}>
       {isAdmin && !authorized ? <Account staff /> : accountPage || !error ? content
         : <section className="panel narrow">
@@ -102,7 +108,7 @@ function ShopScreen({ page, isAdmin }) {
           </div>
         </section>}
     </Shell>
-  </>;
+  </Suspense>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

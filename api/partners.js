@@ -3,6 +3,7 @@ import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, re
 import { failure } from '../server/cash-gateway.js';
 import { deliveryStatuses, isPartnerCode, parsePix, partnerAccount, partnerRoles } from '../src/partner-program.js';
 import { stoneBank, stoneOperationKey } from '../server/stone-banking.js';
+import { limitAction } from '../server/request-limits.js';
 
 const paidDelivery = order => order.channel === 'Delivery' &&
   (order.onlinePayment ? order.onlinePayment.state === 'paid' : deliveryStatuses.includes(order.status));
@@ -168,6 +169,8 @@ export default jsonHandler(async req => {
   }
   const body = req.body ?? {};
   if (body.action !== 'pix') requireStaff(user);
+  const payout = ['stone-payout', 'payout'].includes(body.action);
+  await limitAction(db, req, payout ? 'partner-payout' : 'partner-change', { userId: user.id, limit: payout ? 12 : 45 });
   if (body.action === 'stone-payout') return payPartner(db, body);
   if (body.action === 'configure') {
     if (!isPartnerCode(body.customerId)) throw failure(400, 'Cliente inválido.');

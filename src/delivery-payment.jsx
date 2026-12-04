@@ -17,7 +17,7 @@ export function DeliveryPaymentSync() {
     let active = true;
     let busy = false;
     async function refresh() {
-      if (busy) return;
+      if (busy || document.hidden) return;
       busy = true;
       try {
         for (const id of ids.split(',')) {
@@ -32,10 +32,12 @@ export function DeliveryPaymentSync() {
     refresh();
     const timer = window.setInterval(refresh, 20_000);
     window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
     };
   }, [ids, reload]);
   return null;

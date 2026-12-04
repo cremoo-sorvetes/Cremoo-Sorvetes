@@ -33,6 +33,12 @@ Importe `cremoo-sorvetes/Cremoo-Sorvetes` com a branch `main` e a raiz padrão. 
 
 As variáveis com prefixo `VITE_` são públicas. Mantenha as demais somente nas configurações da Vercel.
 
+## Proteção das operações
+
+- As operações de checkout e cupom usam limites por conta e por IP, e a maioria das ações administrativas usa limite por conta. O servidor responde com `429` e o tempo de espera quando a cota é excedida. Os contadores ficam na tabela existente `cremoo_gateway`, com identificadores protegidos por HMAC e limpeza diária de registros expirados. `CREMOO_RATE_LIMIT_SECRET` é opcional. Se omitido, a chave de serviço do Supabase fica restrita ao servidor e é usada para esse HMAC.
+- O login usa os [limites nativos do Supabase Auth](https://supabase.com/docs/guides/auth/rate-limits). Para acrescentar a verificação contra bots, configure o [Cloudflare Turnstile no Supabase](https://supabase.com/docs/guides/auth/auth-captcha) e defina a chave pública `VITE_TURNSTILE_SITE_KEY` na Vercel. A chave secreta do Turnstile fica no Supabase. Valide cadastro, login, recuperação e reenvio na implantação de testes antes de ativar no projeto real.
+- A política de conteúdo permite Supabase, Turnstile, Google Fonts e o serviço de CEP por geolocalização usados no projeto. Se o domínio da API do Supabase for alterado para um domínio próprio, atualize a política em `vercel.json` na mesma implantação.
+
 ## E-mails da CREMOO
 
 - No Supabase, em **Authentication → Emails**, configure o [SMTP da Resend](https://supabase.com/docs/guides/auth/auth-smtp) com um domínio verificado e mantenha a confirmação de cadastro habilitada. Configure a **Site URL** com o endereço público da loja para carregar a marca nos e-mails.

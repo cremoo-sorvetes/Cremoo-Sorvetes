@@ -1,10 +1,11 @@
-import { cartLines, registerOrder, subtotal } from '../src/store.js';
+import { awaitingDeliveryPayment, cartLines, registerOrder, subtotal } from '../src/store.js';
 import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-address.js';
 import { failure } from '../server/cash-gateway.js';
 import { fiscalConfig, scheduleFiscalOrder } from '../server/fiscal.js';
 import { fiscalCpf } from '../src/fiscal-fields.js';
 import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop, identity, isStaff, jsonHandler, loadShop, requireStaff, saveShop, updateAdminState, writeGateway } from '../server/cloud-store.js';
 import { couponCode, customerInsights, quoteCoupon } from '../server/promotions.js';
+import { limitAction } from '../server/request-limits.js';
 
 async function customers(db, shop) {
   const profiles = [];
@@ -60,25 +61,33 @@ export default jsonHandler(async req => {
     const staff = req.query.view === 'staff';
     const user = await identity(db, req, staff);
     if (staff) requireStaff(user);
-    const { revision, data } = await loadShop(db);
+    const directory = staff && req.query.directory === '1';
+    const provided = req.query.since;
+    const known = !directory && typeof provided === 'string' && /^\d{1,9}$/.test(provided) ? Number(provided) : undefined;
+    const { revision, data, unchanged } = await loadShop(db, known);
+    if (unchanged) return { revision, unchanged: true };
     if (staff) {
-      const [profiles, fiscal] = await Promise.all([customers(db, data), fiscalConfig(db)]);
-      return { revision, data: { ...data, customers: profiles, fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv) } };
+      if (directory) return { customers: await customers(db, data) };
+      const compact = req.query.compact === '1';
+      const [profiles, fiscal] = await Promise.all([compact ? null : customers(db, data), fiscalConfig(db)]);
+      return { revision, data: { ...data, ...(profiles && { customers: profiles }), fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv) } };
     }
     const [codes, fiscal] = await Promise.all([customerCodes(db, user ? [user.id] : []), fiscalConfig(db)]);
     const view = customerShop(data, user, codes.get(user?.id));
     if (fiscal?.enabled && fiscal.delivery) view.settings.fiscalDelivery = { city: fiscal.city };
-    return { data: view };
+    return { revision, data: view };
   }
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   const user = await identity(db, req);
   const body = req.body ?? {};
   if (body.action === 'coupon') {
+    await limitAction(db, req, 'coupon', { userId: user.id, limit: 12, ipLimit: 60 });
     const { data } = await loadShop(db);
     return quoteCoupon(data, user.id, body.code, subtotal(deliveryItems(data, body.cart)), data.settings.fee);
   }
   if (body.action === 'admin') {
     requireStaff(user);
+    await limitAction(db, req, 'shop-admin', { userId: user.id, limit: 90 });
     if (!Number.isInteger(body.revision) || !body.patch || typeof body.patch !== 'object') throw failure(400, 'Alteração inválida.');
     const current = await loadShop(db);
     if (current.revision !== body.revision || !await saveShop(db, body.revision, updateAdminState(current.data, body.patch))) {
@@ -93,6 +102,7 @@ export default jsonHandler(async req => {
     return { revision: body.revision + 1 };
   }
   if (body.action !== 'checkout') throw failure(400, 'Operação inválida.');
+  await limitAction(db, req, 'checkout', { userId: user.id, limit: 12, ipLimit: 60 });
   const { cart, method, contact, onlineId } = body;
   const deliveryAddress = normalizeDeliveryAddress(body.deliveryAddress);
   const fiscal = await fiscalConfig(db);
@@ -114,6 +124,9 @@ export default jsonHandler(async req => {
     if (existing) {
       if (existing.customerId !== user.id) throw failure(409, 'Este identificador já foi usado.');
       return { order: existing };
+    }
+    if (current.orders.filter(order => order.customerId === user.id && awaitingDeliveryPayment(order)).length >= 3) {
+      throw failure(409, 'Você já tem três pedidos aguardando pagamento. Acompanhe ou cancele um deles no histórico.');
     }
     const items = deliveryItems(current, cart);
     const coupon = couponCode(body.coupon) ? quoteCoupon(current, user.id, body.coupon, subtotal(items), current.settings.fee) : null;

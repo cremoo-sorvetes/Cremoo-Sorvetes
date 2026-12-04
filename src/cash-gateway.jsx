@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { money } from './store';
 import { href, useShop } from './ui';
 import { cloudRequest } from './cloud-client';
@@ -70,8 +70,10 @@ export function GatewaySettings() {
 export function useDepositBoleto() {
   const { flushCloud, reload } = useShop();
   const [attempts, setAttempts] = useState({});
+  const locked = useRef(new Set());
   async function issue(shift) {
-    if (!shift.deposit || shift.boleto || attempts[shift.id]?.busy) return;
+    if (!shift.deposit || shift.boleto || locked.current.has(shift.id)) return;
+    locked.current.add(shift.id);
     setAttempts(current => ({ ...current, [shift.id]: { busy: true } }));
     try {
       if (!await flushCloud()) throw new Error('Aguarde o fechamento ser registrado no banco da loja.');
@@ -80,7 +82,7 @@ export function useDepositBoleto() {
       setAttempts(current => ({ ...current, [shift.id]: {} }));
     } catch (failure) {
       setAttempts(current => ({ ...current, [shift.id]: { error: failure.message } }));
-    }
+    } finally { locked.current.delete(shift.id); }
   }
   return { attempts, issue };
 }

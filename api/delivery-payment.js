@@ -4,6 +4,7 @@ import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, re
 import { applyOnlinePayment } from '../src/store.js';
 import { onlineMethods } from '../src/delivery-payment.js';
 import { scheduleFiscalOrder } from '../server/fiscal.js';
+import { limitAction } from '../server/request-limits.js';
 import { createStoneCheckout, stoneCheckoutState, stoneClosedOrder, stoneLinkId } from '../server/stone-checkout.js';
 
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -169,6 +170,8 @@ export default jsonHandler(async req => {
   if (action === 'stone-webhook') return stoneWebhook(db, req);
   if (!['start', 'status', 'cancel'].includes(action)) throw failure(404, 'Operação não encontrada.');
   const user = await identity(db, req);
+  await limitAction(db, req, action === 'status' ? 'delivery-status' : 'delivery-change',
+    { userId: user.id, limit: action === 'status' ? 90 : 18 });
   const id = req.body?.id;
   if (!uuid.test(id)) throw failure(400, 'Identificador de pagamento inválido.');
   const { data } = await loadShop(db);

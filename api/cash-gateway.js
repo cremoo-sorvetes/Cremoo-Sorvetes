@@ -2,16 +2,19 @@ import { asaas, failure } from '../server/cash-gateway.js';
 import { changeShop, cloudDatabase, identity, jsonHandler, loadShop, readGateway, requireStaff, writeGateway } from '../server/cloud-store.js';
 import { cashDate } from '../src/cash-closing.js';
 import { stoneAccountId, stoneBank, stoneOperationKey } from '../server/stone-banking.js';
+import { limitAction } from '../server/request-limits.js';
 
 const publicConfig = config => config && { mode: config.mode, accountId: config.accountId, days: config.days, provider: 'Stone' };
 
 export default jsonHandler(async req => {
   const db = cloudDatabase();
-  requireStaff(await identity(db, req));
+  const user = await identity(db, req);
+  requireStaff(user);
   const action = req.query.action;
   const config = await readGateway(db, 'config', 'stone-banking');
   if (action === 'settings' && req.method === 'GET') return publicConfig(config);
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
+  await limitAction(db, req, 'cash-gateway', { userId: user.id, limit: 20 });
   if (action === 'settings') {
     const { mode, accountId, days } = req.body ?? {};
     const validity = Number(days);

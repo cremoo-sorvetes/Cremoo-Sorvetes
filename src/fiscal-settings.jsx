@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
 import { ProviderLogo } from './provider-logo';
@@ -35,28 +35,44 @@ function DocumentLinks({ document }) {
 
 export function FiscalInvoice({ order, staff = false }) {
   const [invoice, setInvoice] = useState(null);
+  const anchor = useRef(null);
+  const eligible = order.channel === 'PDV' || order.onlinePayment?.state === 'paid';
   useEffect(() => {
+    if (!eligible) return;
     let active = true;
+    let visible = !globalThis.IntersectionObserver;
+    let busy = false;
+    let settled = false;
     async function read() {
+      if (!visible || busy || settled || document.hidden) return;
+      busy = true;
       try {
         const result = await fiscalRequest(undefined, order.id);
-        if (active) setInvoice(result.invoice);
+        if (active) {
+          setInvoice(result.invoice);
+          settled = ['authorized', 'closed'].includes(result.invoice?.status) ||
+            (!result.invoice && Date.now() - Date.parse(order.created) > 86400000);
+        }
       } catch {}
+      finally { busy = false; }
     }
-    if (order.channel === 'PDV' || order.onlinePayment?.state === 'paid') {
-      void read();
-      const timer = window.setInterval(read, 12000);
-      return () => { active = false; window.clearInterval(timer); };
-    }
-  }, [order.id, order.channel, order.onlinePayment?.state]);
-  if (!invoice) return null;
-  return <section className="fiscal-invoice">
+    const observer = globalThis.IntersectionObserver && new IntersectionObserver(entries => {
+      visible = entries.some(entry => entry.isIntersecting);
+      if (visible) void read();
+    }, { rootMargin: '120px' });
+    if (observer && anchor.current) observer.observe(anchor.current);
+    else void read();
+    const timer = window.setInterval(read, 30_000);
+    return () => { active = false; observer?.disconnect(); window.clearInterval(timer); };
+  }, [order.id, order.created, eligible]);
+  if (!eligible) return null;
+  return <div ref={anchor}>{invoice && <section className="fiscal-invoice">
     <strong>Nota fiscal{staff && invoice.environment === 'homologation' ? ' · Homologação' : ''}</strong>
     <p>{statusLabels[invoice.status]}{invoice.document?.number ? ' · Nº ' + invoice.document.number : ''}</p>
     {staff && invoice.document?.message && <p>{invoice.document.message}</p>}
     {invoice.status === 'authorized' && invoice.document?.provider === 'native'
       ? <Suspense><NativeFiscalFileLinks orderId={order.id} /></Suspense> : <DocumentLinks document={invoice.document} />}
-  </section>;
+  </section>}</div>;
 }
 
 export function FiscalSettings() {

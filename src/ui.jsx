@@ -10,7 +10,7 @@ export const useShop = () => useContext(Context);
 export const href = page => '#/' + page;
 export const go = page => { location.hash = '/' + page; };
 
-export function ShopProvider({ children, staff }) {
+export function ShopProvider({ children, staff, directory }) {
   const [data, render] = useState(() => {
     let cart = {};
     try { cart = JSON.parse(sessionStorage.getItem('cremoo-cart')) ?? {}; } catch {}
@@ -29,6 +29,8 @@ export function ShopProvider({ children, staff }) {
   const queue = useRef(Promise.resolve(true));
   const epoch = useRef(0);
   const activeUser = useRef(null);
+  const requests = useRef(new Map());
+  const appliedView = useRef(null);
   const admin = session?.user?.app_metadata?.cremoo_role === 'admin';
   const staffView = Boolean(staff && admin);
   const userId = session?.user.id ?? null;
@@ -39,18 +41,41 @@ export function ShopProvider({ children, staff }) {
     render(next);
   }, []);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async ({ conditional = false } = {}) => {
     if (!supabase || inFlight.current || activeUser.current !== userId) return;
     const before = epoch.current;
-    try {
-      const next = await cloudRequest('/api/shop' + (staffView ? '?view=staff' : ''));
-      if (before !== epoch.current || inFlight.current || (staffView && next.revision < revision.current)) return;
-      revision.current = next.revision ?? 0;
-      apply({ ...initialData, ...next.data, cart: current.current.cart, posCart: current.current.posCart,
-        posCustomerId: current.current.posCustomerId, deliveryAddress: current.current.deliveryAddress, session: userId });
-      setLoaded(viewKey);
-      setError('');
-    } catch (failure) { if (before === epoch.current) setError(failure.message); }
+    const kind = conditional ? 'poll' : 'full';
+    const existing = requests.current.get(viewKey);
+    if (existing?.epoch === before && (conditional || existing.kind === 'full')) return existing.task;
+    if (existing?.epoch === before) await existing.task;
+    if (before !== epoch.current || activeUser.current !== userId || inFlight.current) return;
+    const replaced = requests.current.get(viewKey);
+    if (replaced?.epoch === before && replaced.kind === 'full') return replaced.task;
+    const search = new URLSearchParams(staffView ? { view: 'staff', compact: '1' } : {});
+    if (conditional && appliedView.current === viewKey) search.set('since', revision.current);
+    const record = { epoch: before, kind };
+    record.task = (async () => {
+      try {
+        const next = await cloudRequest('/api/shop' + (search.size ? '?' + search : ''));
+        if (before !== epoch.current || inFlight.current || (appliedView.current === viewKey && next.revision < revision.current)) return;
+        if (!next.unchanged) {
+          const previous = current.current;
+          const sameView = appliedView.current === viewKey;
+          revision.current = next.revision ?? 0;
+          appliedView.current = viewKey;
+          apply({ ...initialData, ...next.data, ...(staffView && sameView && { customers: previous.customers }),
+            cart: previous.cart, posCart: previous.posCart, posCustomerId: previous.posCustomerId, deliveryAddress: previous.deliveryAddress, session: userId });
+        }
+        setLoaded(viewKey);
+        setError('');
+      } catch (failure) {
+        if (before === epoch.current && (!conditional || appliedView.current !== viewKey)) setError(failure.message);
+      } finally {
+        if (requests.current.get(viewKey) === record) requests.current.delete(viewKey);
+      }
+    })();
+    requests.current.set(viewKey, record);
+    return record.task;
   }, [apply, staffView, userId, viewKey]);
 
   useEffect(() => {
@@ -88,15 +113,38 @@ export function ShopProvider({ children, staff }) {
 
   useEffect(() => {
     if (starting) return;
-    reload();
-    const timer = window.setInterval(reload, 8000);
-    window.addEventListener('focus', reload);
+    const refresh = () => { if (!document.hidden) void reload(); };
+    const poll = () => { if (!document.hidden) void reload({ conditional: true }); };
+    refresh();
+    const timer = window.setInterval(poll, staffView ? 12_000 : 25_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
     return () => {
       epoch.current++;
       window.clearInterval(timer);
-      window.removeEventListener('focus', reload);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
     };
-  }, [reload, starting]);
+  }, [reload, staffView, starting]);
+
+  useEffect(() => {
+    if (!staffView || !directory || loaded !== viewKey) return;
+    let active = true;
+    let busy = false;
+    async function refresh() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const { customers } = await cloudRequest('/api/shop?view=staff&directory=1');
+        if (active && Array.isArray(customers) && activeUser.current === userId) apply({ ...current.current, customers });
+      } catch (failure) { if (active) tell(failure.message); }
+      finally { busy = false; }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+  }, [apply, directory, loaded, staffView, userId, viewKey]);
 
   useEffect(() => {
     try { sessionStorage.setItem('cremoo-cart', JSON.stringify(data.cart)); } catch {}
@@ -214,13 +262,13 @@ export function ProductPhoto({ photo }) {
   if (!photo || !/^(data:image\/|https:\/\/)/i.test(photo)) {
     return <div className="product-photo placeholder" aria-hidden="true"><IceCream size={50} /></div>;
   }
-  return <img className="product-photo" src={photo} alt="" />;
+  return <img className="product-photo" src={photo} alt="" loading="lazy" decoding="async" />;
 }
 
 export function Brand({ settings, linked = true, onRed = false }) {
   const asset = onRed
-    ? { src: '/art/cremoo-logo-fundo-vermelho.png', width: 2171, height: 724 }
-    : { src: '/art/cremoo-logo-fundo-creme.png', width: 1280, height: 427 };
+    ? { src: '/art/cremoo-logo-web-vermelho.png', width: 560, height: 187 }
+    : { src: '/art/cremoo-logo-web-creme.png', width: 560, height: 187 };
   const logo = settings.name === 'CREMOO' ? <img {...asset} alt="CREMOO" /> : settings.name;
   return linked ? <a className="brand" href={href('delivery')} aria-label={`${settings.name} · Loja online`}>{logo}</a>
     : <span className="brand">{logo}</span>;

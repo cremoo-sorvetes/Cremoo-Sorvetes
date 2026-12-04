@@ -6,6 +6,7 @@ import { marketingPreferences } from '../src/marketing-preferences.js';
 import { isPartnerCode } from '../src/partner-program.js';
 import { customerInsights, prepareCoupon } from '../server/promotions.js';
 import { campaignDefaults, campaignForCustomer, campaignSettings, marketingOrigin, unsubscribeUser, validateCampaignActivation } from '../server/campaign-delivery.js';
+import { limitAction } from '../server/request-limits.js';
 
 const integrations = {
   stone: { id: 'stone-connect', settings: stoneSettings, check: checkStone },
@@ -60,7 +61,9 @@ async function previewMarketing(db, req) {
 
 const handleIntegration = jsonHandler(async req => {
   const db = cloudDatabase();
-  requireStaff(await identity(db, req));
+  const user = await identity(db, req);
+  requireStaff(user);
+  if (req.method === 'POST') await limitAction(db, req, 'integrations', { userId: user.id, limit: 20 });
   const provider = req.query?.provider;
   if (provider === 'marketing') return previewMarketing(db, req);
   if (typeof provider !== 'string' || !Object.hasOwn(integrations, provider)) throw failure(404, 'Integração não encontrada.');
@@ -87,6 +90,7 @@ export default async function integrationHandler(req, res) {
     const id = unsubscribeUser(req.query.token);
     if (req.method === 'POST') {
       const db = cloudDatabase();
+      await limitAction(db, req, 'marketing-optout', { userId: id, limit: 10 });
       const { data, error } = await db.auth.admin.getUserById(id);
       if (error && error.status !== 404) throw failure(503, 'Tente novamente em instantes.');
       if (data?.user && !isStaff(data.user) && data.user.user_metadata?.marketing?.subscribed === true) {
@@ -101,6 +105,7 @@ export default async function integrationHandler(req, res) {
       '<title>Preferências CREMOO</title><body style="background:#fff4df;color:#41251d;font:18px system-ui;padding:24px">' +
       '<main style="margin:40px auto;max-width:460px"><h1>Descadastro de e-mail</h1>' + message + '</main></body></html>');
   } catch (error) {
+    if (error.retryAfter) res.setHeader('Retry-After', String(error.retryAfter));
     return res.status(error.status || 500).json({ error: error.status ? error.message : 'Não foi possível concluir o descadastro.' });
   }
 }

@@ -3,6 +3,7 @@ import { cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, r
 import { fiscalColumns, fiscalConfig, fiscalProviderKey, fiscalTable, processFiscalOrder, retryFiscalQueue, validateFiscalSettings, verifyFiscalToken } from '../server/fiscal.js';
 import { failure } from '../server/cash-gateway.js';
 import { nativeConnection, nativeFiscal } from '../server/native-fiscal.js';
+import { limitAction } from '../server/request-limits.js';
 
 const publicSettings = config => {
   if (!config) return null;
@@ -67,6 +68,7 @@ export default jsonHandler(async req => {
       }, rows: rows ?? [], storageReady: !error };
   }
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
+  await limitAction(db, req, 'fiscal-change', { userId: user.id, limit: 22 });
   const body = req.body ?? {};
   if (body.action === 'retry') {
     if (typeof body.orderId !== 'string' || !/^\d{1,16}$/.test(body.orderId)) throw failure(400, 'Pedido inválido.');

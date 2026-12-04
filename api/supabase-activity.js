@@ -3,6 +3,7 @@ import { failure } from '../server/cash-gateway.js';
 import { cloudDatabase, jsonHandler } from '../server/cloud-store.js';
 import { retryFiscalQueue } from '../server/fiscal.js';
 import { runCampaigns } from '../server/campaign-delivery.js';
+import { cleanRequestLimits } from '../server/request-limits.js';
 
 export default jsonHandler(async req => {
   if (req.method !== 'GET') throw failure(405, 'Método não permitido.');
@@ -17,7 +18,7 @@ export default jsonHandler(async req => {
   const { error } = await db.from('cremoo_shop').select('id').eq('id', 1)
     .abortSignal(AbortSignal.timeout(10000)).single();
   if (error) throw failure(503, 'Supabase indisponível.');
-  const [fiscal, marketing] = await Promise.allSettled([retryFiscalQueue(db), runCampaigns(db)]);
+  const [fiscal, marketing] = await Promise.allSettled([retryFiscalQueue(db), runCampaigns(db), cleanRequestLimits(db)]);
   if (fiscal.status === 'rejected') throw fiscal.reason;
   if (marketing.status === 'rejected') throw marketing.reason;
   return { ok: true, marketing: marketing.value };
