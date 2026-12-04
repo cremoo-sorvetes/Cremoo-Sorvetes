@@ -23,6 +23,7 @@ export function DeliveryLive() {
     let reading = false;
     let dirty = false;
     let scheduled;
+    let expiryTimer;
 
     function schedule() {
       if (!alive || document.hidden) return;
@@ -38,7 +39,15 @@ export function DeliveryLive() {
       reading = true;
       try {
         const next = await cloudRequest('/api/delivery-activity');
-        if (alive) { setSnapshot(next); setError(''); }
+        if (alive) {
+          setSnapshot(next);
+          setError('');
+          clearTimeout(expiryTimer);
+          if (next.presenceExpiresAt) {
+            const remaining = Date.parse(next.presenceExpiresAt) - Date.parse(next.asOf);
+            expiryTimer = setTimeout(refresh, Math.max(100, remaining + 100));
+          }
+        }
       } catch (failure) {
         if (alive) setError(failure.message);
       } finally {
@@ -53,6 +62,8 @@ export function DeliveryLive() {
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'cremoo_delivery_visits' }, schedule)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cremoo_delivery_attempts' }, schedule)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'cremoo_delivery_attempts' }, schedule)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cremoo_delivery_presence' }, schedule)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'cremoo_delivery_presence' }, schedule)
       .subscribe(status => {
         if (alive) setConnected(status === 'SUBSCRIBED');
         if (status === 'SUBSCRIBED') schedule();
@@ -62,6 +73,7 @@ export function DeliveryLive() {
     return () => {
       alive = false;
       clearTimeout(scheduled);
+      clearTimeout(expiryTimer);
       clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', refresh);
       if (channel) void supabase.removeChannel(channel);
@@ -79,7 +91,7 @@ export function DeliveryLive() {
       <div className="delivery-live-grid">
         <section className="delivery-live-funnel" aria-labelledby="delivery-live-funnel-title">
           <div className="delivery-live-kpis">
-            <div><span><Users aria-hidden="true" size={19} /> Sessões ativas</span><strong>{snapshot.active}</strong><small>Nos últimos 2 min</small></div>
+            <div><span><Users aria-hidden="true" size={19} /> Sessões ativas</span><strong>{snapshot.active}</strong><small>Com o delivery visível agora</small></div>
             <div><span><ShoppingBag aria-hidden="true" size={18} /> Conversão do dia</span><strong>{percent.format(conversion)}</strong><small>{snapshot.converted} de {snapshot.sessions} sessões pagaram</small></div>
           </div>
           <h3 id="delivery-live-funnel-title">Funil de compra</h3>

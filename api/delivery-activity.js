@@ -17,8 +17,21 @@ export default jsonHandler(async req => {
     return data;
   }
 
-  const { id, steps } = req.body ?? {};
-  if (Number(req.headers['content-length']) > 1024 || !deliveryVisitId(id) || !steps || typeof steps !== 'object' || Array.isArray(steps)
+  const { id, steps, presence } = req.body ?? {};
+  if (Number(req.headers['content-length']) > 1024 || !deliveryVisitId(id)) throw failure(400, 'Evento de delivery inválido.');
+  if (presence !== undefined) {
+    if (steps !== undefined || !deliveryVisitId(presence?.connection) || typeof presence.visible !== 'boolean'
+      || !Number.isSafeInteger(presence.sequence) || presence.sequence < 1 || presence.sequence > 2147483647) {
+      throw failure(400, 'Presença do delivery inválida.');
+    }
+    await limitAction(db, req, 'delivery-presence', { userId: id, limit: 48, ipLimit: 240 });
+    const { error } = await db.rpc('cremoo_record_delivery_presence', {
+      visit_id: id, connection_id: presence.connection, event_sequence: presence.sequence, visible: presence.visible
+    });
+    if (error) throw failure(503, 'Não foi possível registrar a presença do delivery.');
+    return { recorded: true };
+  }
+  if (!steps || typeof steps !== 'object' || Array.isArray(steps)
     || Object.entries(steps).some(([stage, value]) => stage === 'method' ? typeof value !== 'string' || !Object.hasOwn(onlineMethods, value)
       : !['opened', 'cart', 'checkout'].includes(stage) || value !== true)) throw failure(400, 'Evento de delivery inválido.');
   await limitAction(db, req, 'delivery-activity-write', { userId: id, limit: 36, ipLimit: 180 });

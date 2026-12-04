@@ -18,7 +18,9 @@ export default jsonHandler(async req => {
   const { error } = await db.from('cremoo_shop').select('id').eq('id', 1)
     .abortSignal(AbortSignal.timeout(10000)).single();
   if (error) throw failure(503, 'Supabase indisponível.');
-  const [fiscal, marketing] = await Promise.allSettled([retryFiscalQueue(db), runCampaigns(db), cleanRequestLimits(db)]);
+  const expiredPresence = db.from('cremoo_delivery_presence').delete()
+    .lt('expires_at', new Date(Date.now() - 86400_000).toISOString());
+  const [fiscal, marketing] = await Promise.allSettled([retryFiscalQueue(db), runCampaigns(db), cleanRequestLimits(db), expiredPresence]);
   if (fiscal.status === 'rejected') throw fiscal.reason;
   if (marketing.status === 'rejected') throw marketing.reason;
   return { ok: true, marketing: marketing.value };

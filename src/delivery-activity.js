@@ -1,5 +1,6 @@
 const sessionKey = 'cremoo-delivery-visit';
 const inactivity = 30 * 60_000;
+const activityUrl = '/api/delivery-activity';
 const queued = new Map();
 let session;
 let sending = false;
@@ -25,7 +26,7 @@ async function flush() {
   const [id, steps] = queued.entries().next().value;
   queued.delete(id);
   try {
-    const response = await fetch('/api/delivery-activity', {
+    const response = await fetch(activityUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, steps }), keepalive: true, signal: AbortSignal.timeout(8000)
     });
@@ -48,16 +49,43 @@ export function trackDelivery(stage, method = true) {
 }
 
 export function observeDelivery() {
-  function presence() {
-    if (document.visibilityState === 'visible') trackDelivery();
+  const connection = crypto.randomUUID();
+  let sequence = 0;
+  let visibleVisit;
+
+  function send(id, visible) {
+    const body = JSON.stringify({ id, presence: { connection, sequence: ++sequence, visible } });
+    if (!visible && navigator.sendBeacon?.(activityUrl, new Blob([body], { type: 'application/json' }))) return;
+    void fetch(activityUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body, keepalive: true, signal: AbortSignal.timeout(8000)
+    }).catch(() => {});
   }
-  presence();
-  const heartbeat = setInterval(presence, 45_000);
-  document.addEventListener('visibilitychange', presence);
-  window.addEventListener('online', presence);
+
+  function leave() {
+    if (!visibleVisit) return;
+    send(visibleVisit, false);
+    visibleVisit = undefined;
+  }
+
+  function updatePresence() {
+    if (document.visibilityState !== 'visible') return leave();
+    visibleVisit = deliveryVisit();
+    send(visibleVisit, true);
+  }
+
+  updatePresence();
+  const heartbeat = setInterval(updatePresence, 15_000);
+  document.addEventListener('visibilitychange', updatePresence);
+  window.addEventListener('pagehide', leave);
+  window.addEventListener('pageshow', updatePresence);
+  window.addEventListener('online', updatePresence);
   return () => {
     clearInterval(heartbeat);
-    document.removeEventListener('visibilitychange', presence);
-    window.removeEventListener('online', presence);
+    document.removeEventListener('visibilitychange', updatePresence);
+    window.removeEventListener('pagehide', leave);
+    window.removeEventListener('pageshow', updatePresence);
+    window.removeEventListener('online', updatePresence);
+    leave();
   };
 }
