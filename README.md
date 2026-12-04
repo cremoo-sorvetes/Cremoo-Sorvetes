@@ -17,7 +17,7 @@ where lower(email) = lower('equipe@exemplo.com');
 
 A equipe acessa `/#/finance` com essa conta. Contas criadas pelo delivery têm acesso ao próprio perfil e histórico. Na versão hospedada, o cliente entra na conta para finalizar o pedido.
 
-Para habilitar **Delivery em tempo real** em um banco existente, execute as migrações de [atividade](supabase/migrations/202612040001_delivery_activity.sql) e [presença](supabase/migrations/202612040002_delivery_presence.sql). Sessões ativas têm uma aba do delivery visível. Se a conexão cair, a presença expira após 35 segundos sem sinal. O funil usa as sessões iniciadas no dia em `America/Sao_Paulo`. A liquidação entra na conversão quando o gateway confirma o pagamento em produção. A contagem de acessos começa a partir da instalação.
+Para habilitar **Delivery em tempo real** em um banco existente, execute as migrações de [atividade](supabase/migrations/202612040001_delivery_activity.sql), [presença](supabase/migrations/202612040002_delivery_presence.sql) e [cidades](supabase/migrations/202612040003_delivery_cities.sql). Sessões ativas têm uma aba do delivery visível. Se a conexão cair, a presença expira após 35 segundos sem sinal. O funil e o ranking de cidades usam as sessões iniciadas no dia em `America/Sao_Paulo`. O ranking usa a cidade aproximada informada pela Vercel. A liquidação entra na conversão quando o gateway confirma o pagamento em produção. A contagem de acessos começa a partir da instalação.
 
 ## Vercel
 

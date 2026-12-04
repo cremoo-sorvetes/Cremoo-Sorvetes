@@ -2,7 +2,7 @@ import { failure } from '../server/cash-gateway.js';
 import { cloudDatabase, identity, jsonHandler, requireStaff } from '../server/cloud-store.js';
 import { limitAction } from '../server/request-limits.js';
 import { onlineMethods } from '../src/delivery-payment.js';
-import { deliveryVisitId } from '../server/delivery-activity.js';
+import { deliveryVisitId, deliveryVisitLocation } from '../server/delivery-activity.js';
 
 export default jsonHandler(async req => {
   if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
@@ -25,7 +25,9 @@ export default jsonHandler(async req => {
       throw failure(400, 'Presença do delivery inválida.');
     }
     await limitAction(db, req, 'delivery-presence', { userId: id, limit: 48, ipLimit: 240 });
-    const { error } = await db.rpc('cremoo_record_delivery_presence', {
+    const location = presence.visible && deliveryVisitLocation(req.headers);
+    const { error } = await db.rpc(location ? 'cremoo_record_delivery_presence_with_location' : 'cremoo_record_delivery_presence', {
+      ...location,
       visit_id: id, connection_id: presence.connection, event_sequence: presence.sequence, visible: presence.visible
     });
     if (error) throw failure(503, 'Não foi possível registrar a presença do delivery.');

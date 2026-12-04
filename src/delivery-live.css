@@ -23,6 +23,13 @@
 .delivery-live-funnel li:last-child .delivery-live-track i { background: #367653; }
 .delivery-live-side, .delivery-live-methods { display: grid; gap: 10px; }
 .delivery-live-side h3 { margin-bottom: 10px; }
+.delivery-live-cities h3 { margin-bottom: 4px; }
+.delivery-live-cities p { margin-top: 9px; }
+.delivery-live-cities li + li { margin-top: 8px; }
+.delivery-live-cities li > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.delivery-live-cities li span { overflow-wrap: anywhere; }
+.delivery-live-cities li small { display: inline; }
+.delivery-live-cities li b { font-size: .85rem; white-space: nowrap; }
 .delivery-live-methods article { border-top: 1px solid var(--border); padding-top: 9px; }
 .delivery-live-methods article strong { color: var(--brand-deep); white-space: nowrap; }
 .delivery-live-methods dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 8px 0 0; }

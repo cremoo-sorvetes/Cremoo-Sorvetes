@@ -1,17 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import { CreditCard, Pulse, ShoppingBag, Users } from '@phosphor-icons/react';
+import { CreditCard, MapPin, Pulse, ShoppingBag, Users } from '@phosphor-icons/react';
 import { cloudRequest, supabase } from './cloud-client';
 import { money } from './store';
 import './delivery-live.css';
 
 const clock = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', timeStyle: 'medium' });
 const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
+const number = new Intl.NumberFormat('pt-BR');
 const stages = [['sessions', 'Acessos'], ['opened', 'App aberto'], ['cart', 'Sacola com itens'], ['checkout', 'No checkout'], ['converted', 'Pagaram']];
 const activityText = {
   visit: 'Novo acesso', opened: 'App aberto', cart: 'Produto na sacola', checkout: 'Checkout aberto', method: 'Forma selecionada',
   new: 'Pedido enviado para pagamento', starting: 'Preparando cobrança', pending: 'Aguardando pagamento',
   paid: 'Pagamento confirmado', failed: 'Pagamento recusado', cancelled: 'Pagamento cancelado', expired: 'Pagamento expirado'
 };
+
+function DeliveryCities({ cities }) {
+  return <section className="delivery-live-cities" aria-labelledby="delivery-live-cities-title">
+    <h3 id="delivery-live-cities-title"><MapPin size={19} aria-hidden="true" /> Cidades com mais acessos</h3>
+    <small>Sessões iniciadas hoje · localização aproximada</small>
+    {cities.length ? <ol>{cities.map(({ city, region, country, sessions }) => {
+      const place = country === 'BR' ? region : [region, country].filter(Boolean).join(', ');
+      return <li key={JSON.stringify([city, region, country])}>
+        <div><span>{city}{place && <small> · {place}</small>}</span><b>{number.format(sessions)} {sessions === 1 ? 'acesso' : 'acessos'}</b></div>
+        <div className="delivery-live-track" aria-hidden="true"><i style={{ width: `${100 * sessions / cities[0].sessions}%` }} /></div>
+      </li>;
+    })}</ol> : <p className="muted">Nenhuma cidade identificada hoje.</p>}
+  </section>;
+}
 
 export function DeliveryLive() {
   const [snapshot, setSnapshot] = useState(null);
@@ -106,6 +121,7 @@ export function DeliveryLive() {
           })}</ol>
         </section>
         <div className="delivery-live-side">
+          <DeliveryCities cities={snapshot.cities ?? []} />
           <section aria-labelledby="delivery-live-payments-title">
             <h3 id="delivery-live-payments-title"><CreditCard size={19} aria-hidden="true" /> Pagamentos por forma</h3>
             <div className="delivery-live-methods">{snapshot.payments.map(payment => <article key={payment.method}>
