@@ -10,6 +10,7 @@ const NativeFiscalEvent = lazy(() => loadNativeSettings().then(module => ({ defa
 const NativeFiscalFileLinks = lazy(() => loadNativeSettings().then(module => ({ default: module.NativeFiscalFileLinks })));
 const NativeFiscalTools = lazy(() => loadNativeSettings().then(module => ({ default: module.NativeFiscalTools })));
 const NativeFiscalArchive = lazy(() => loadNativeSettings().then(module => ({ default: module.NativeFiscalArchive })));
+const CombinedFiscalPrint = lazy(() => import('./order-print').then(module => ({ default: module.CombinedFiscalPrint })));
 const fiscalRequest = (body, order, provider) => {
   const query = new URLSearchParams();
   if (order) query.set('order', order);
@@ -18,7 +19,7 @@ const fiscalRequest = (body, order, provider) => {
 };
 const defaults = {
   cnpj: '', city: '', municipality: '', nature: 'VENDA AO CONSUMIDOR', mode: 'homologation',
-  regime: '', pdv: true, delivery: false, transport: '', transportMode: '0', posPix: '17', asaasAcquirer: '',
+  regime: '', pdv: true, delivery: false, transport: '', transportMode: '0', posPix: '17', stonePixAcquirer: '', stoneCardAcquirer: '',
   enabled: false, nonIntegrated: false, rules: {}, models: []
 };
 const options = entries => entries.map(([value, label]) => ({ value, label }));
@@ -28,13 +29,15 @@ const statusLabels = { pending: 'Na fila', retry: 'Aguardando consulta', blocked
 
 function DocumentLinks({ document }) {
   return <div className="row actions">
-    {document?.danfe && <a className="button outline" href={document.danfe} target="_blank" rel="noreferrer">Abrir DANFE</a>}
+    {document?.danfe && <a className="button outline" href={document.danfe} target="_blank" rel="noreferrer">Abrir notinha (DANFE)</a>}
     {document?.xml && <a className="button outline" href={document.xml} target="_blank" rel="noreferrer">Abrir XML</a>}
   </div>;
 }
 
 export function FiscalInvoice({ order, staff = false }) {
-  const [invoice, setInvoice] = useState(null);
+  const [invoice, setInvoice] = useState();
+  const [sending, setSending] = useState(false);
+  const [mailError, setMailError] = useState('');
   const anchor = useRef(null);
   const eligible = order.channel === 'PDV' || order.onlinePayment?.state === 'paid';
   useEffect(() => {
@@ -50,7 +53,7 @@ export function FiscalInvoice({ order, staff = false }) {
         const result = await fiscalRequest(undefined, order.id);
         if (active) {
           setInvoice(result.invoice);
-          settled = ['authorized', 'closed'].includes(result.invoice?.status) ||
+          settled = (['authorized', 'closed'].includes(result.invoice?.status) && !['pending', 'retry'].includes(result.invoice?.email?.status)) ||
             (!result.invoice && Date.now() - Date.parse(order.created) > 86400000);
         }
       } catch {}
@@ -62,17 +65,38 @@ export function FiscalInvoice({ order, staff = false }) {
     }, { rootMargin: '120px' });
     if (observer && anchor.current) observer.observe(anchor.current);
     else void read();
-    const timer = window.setInterval(read, 30_000);
+    const timer = window.setInterval(read, staff && order.channel === 'PDV' ? 4_000 : 30_000);
     return () => { active = false; observer?.disconnect(); window.clearInterval(timer); };
-  }, [order.id, order.created, eligible]);
+  }, [order.id, order.created, order.channel, eligible, staff]);
+  async function sendReceipt() {
+    if (sending) return;
+    setSending(true);
+    setMailError('');
+    try {
+      const { email } = await fiscalRequest({ action: 'send-receipt', orderId: String(order.id) });
+      if (email) setInvoice(current => ({ ...current, email }));
+    } catch (failure) { setMailError(failure.message); }
+    finally { setSending(false); }
+  }
+
   if (!eligible) return null;
-  return <div ref={anchor}>{invoice && <section className="fiscal-invoice">
+  const salePrint = staff && order.channel === 'PDV';
+  const mail = invoice?.email;
+  return <div ref={anchor}>{invoice ? <section className="fiscal-invoice">
     <strong>Nota fiscal{staff && invoice.environment === 'homologation' ? ' · Homologação' : ''}</strong>
     <p>{statusLabels[invoice.status]}{invoice.document?.number ? ' · Nº ' + invoice.document.number : ''}</p>
     {staff && invoice.document?.message && <p>{invoice.document.message}</p>}
-    {invoice.status === 'authorized' && invoice.document?.provider === 'native'
-      ? <Suspense><NativeFiscalFileLinks orderId={order.id} /></Suspense> : <DocumentLinks document={invoice.document} />}
-  </section>}</div>;
+    {invoice.status === 'authorized' && (invoice.document?.provider === 'native'
+      ? <Suspense>{salePrint && <CombinedFiscalPrint order={order} />}<NativeFiscalFileLinks orderId={order.id} /></Suspense>
+      : <><DocumentLinks document={invoice.document} />{salePrint && <small>Imprima o DANFE da Focus e depois abra a comanda de copa.</small>}</>)}
+    {staff && mail && <div>
+      <p role="status">{{ pending: 'Nota na fila de e-mail', retry: 'Envio por e-mail pendente', review: 'Envio por e-mail requer conferência', sent: 'Nota encaminhada por e-mail' }[mail.status]}</p>
+      {mail.message && <small>{mail.message}</small>}
+      {mail.status === 'retry' && <button type="button" className="button outline" disabled={sending} onClick={sendReceipt}>
+        {sending ? 'Enviando…' : 'Tentar envio da nota'}</button>}
+      {mailError && <p className="error" role="alert">{mailError}</p>}
+    </div>}
+  </section> : staff && <p className="muted">{invoice === undefined ? 'Consultando a nota fiscal…' : 'Nenhuma nota fiscal disponível para este pedido.'}</p>}</div>;
 }
 
 export function FiscalSettings() {
@@ -143,7 +167,7 @@ export function FiscalSettings() {
         <li>Credencie o estabelecimento na SEFAZ de Goiás. Na Focus NFe, cadastre o CNPJ, a Inscrição Estadual, o certificado digital A1, sua senha e o CSC com seu identificador para cada ambiente.</li>
         <li>Selecione Homologação e copie a chave desse ambiente da Focus NFe para o campo Token. Informe CNPJ, município, código IBGE, regime e natureza da operação conforme o cadastro fiscal.</li>
         <li>Cadastre um modelo fiscal com os dados que se repetem. Em Dados fiscais dos produtos, selecione os itens com a mesma tributação e aplique o modelo. Complete o NCM e os demais dados que variarem em cada item, conforme a contabilidade, e salve. Para o delivery, confirme o uso de NFC-e e informe os dados de transporte.</li>
-        <li>Ative em Homologação, faça uma venda de teste no canal habilitado e confira a autorização e o DANFE no histórico abaixo. Para testar o delivery, use o Asaas em sandbox.</li>
+        <li>Ative em Homologação, faça uma venda de teste no canal habilitado e confira a autorização e o DANFE no histórico abaixo. Para testar o delivery, use a Stone em sandbox em uma instalação de testes.</li>
         <li>Após a validação, troque para Produção, informe o token de produção e habilite os canais desejados. A emissão automática vale para novas vendas confirmadas a partir da ativação.</li>
       </ol>
       <p><a href="https://goias.gov.br/economia/consultas-e-servicos-2/" target="_blank" rel="noreferrer">Credenciamento e CSC em Goiás</a> · <a href="https://doc.focusnfe.com.br/docs/nfce-requisitos-de-credenciamento" target="_blank" rel="noreferrer">Configuração da Focus NFe</a></p>
@@ -202,10 +226,14 @@ export function FiscalSettings() {
           </label>
           <OptionPicker label="Modalidade de frete" value={config.transportMode} onChange={value => set('transportMode', value)}
             options={options([['0', 'Por conta do remetente'], ['2', 'Por conta de terceiros']])} />
-          <label>CNPJ da instituição do Pix (Asaas)<input value={config.asaasAcquirer} onChange={event => set('asaasAcquirer', event.target.value)} maxLength={18} />
-            <small>Confirme com o Asaas o CNPJ a informar na NFC-e. O sistema consulta o identificador da transação para vincular o Pix à nota.</small>
+          <label>CNPJ da credenciadora Stone · Pix<input value={config.stonePixAcquirer ?? ''} onChange={event => set('stonePixAcquirer', event.target.value)} maxLength={18}
+            required={config.enabled && mode === 'production'} />
+            <small>Use o CNPJ fiscal informado pela Stone para o Pix.</small>
           </label>
-          {mode === 'production' && <p className="notice">O cartão do checkout Asaas ainda exige um retorno da operadora com os dados fiscais da autorização.</p>}
+          <label>CNPJ da credenciadora Stone · Crédito<input value={config.stoneCardAcquirer ?? ''} onChange={event => set('stoneCardAcquirer', event.target.value)} maxLength={18}
+            required={config.enabled && mode === 'production'} />
+            <small>Use o CNPJ fiscal informado pela Stone para o cartão.</small>
+          </label>
         </div>}
         {config.pdv && <OptionPicker label="Pix no balcão" value={config.posPix} onChange={value => set('posPix', value)}
           options={options([['17', 'Dinâmico · gerado por venda'], ['20', 'Estático · chave ou QR fixo']])} />}

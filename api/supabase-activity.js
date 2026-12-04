@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { failure } from '../server/cash-gateway.js';
 import { cloudDatabase, jsonHandler } from '../server/cloud-store.js';
 import { retryFiscalQueue } from '../server/fiscal.js';
+import { retryFiscalReceiptEmails } from '../server/fiscal-mail.js';
 import { runCampaigns } from '../server/campaign-delivery.js';
 import { cleanRequestLimits } from '../server/request-limits.js';
 
@@ -20,8 +21,9 @@ export default jsonHandler(async req => {
   if (error) throw failure(503, 'Supabase indisponível.');
   const expiredPresence = db.from('cremoo_delivery_presence').delete()
     .lt('expires_at', new Date(Date.now() - 86400_000).toISOString());
-  const [fiscal, marketing] = await Promise.allSettled([retryFiscalQueue(db), runCampaigns(db), cleanRequestLimits(db), expiredPresence]);
+  const [fiscal, marketing, receipts] = await Promise.allSettled([retryFiscalQueue(db), runCampaigns(db), retryFiscalReceiptEmails(db), cleanRequestLimits(db), expiredPresence]);
   if (fiscal.status === 'rejected') throw fiscal.reason;
   if (marketing.status === 'rejected') throw marketing.reason;
+  if (receipts.status === 'rejected') throw receipts.reason;
   return { ok: true, marketing: marketing.value };
 });

@@ -90,7 +90,7 @@ export function customerShop(state, user, code) {
   return {
     ingredients: null,
     hiddenPosCollections: state.hiddenPosCollections ?? [],
-    products: state.products.filter(item => item.active).map(({ unitCost, minimum, recipe, sizes, ...item }) => {
+    products: state.products.filter(item => item.active).map(({ unitCost, minimum, recipe, sizes, preparation, ...item }) => {
       const product = { ...item, unitCost, recipe, sizes };
       const stock = availableStock(state, product);
       return {
@@ -103,7 +103,7 @@ export function customerShop(state, user, code) {
     }),
     addons: state.addons.filter(item => item.active).map(({ recipe, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
     orders: user ? state.orders.filter(order => order.channel === 'Delivery' && order.customerId === user.id)
-      .map(({ items, referral, courier, fiscalCpf, visitId, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, ...item }) => item) })) : [],
+      .map(({ items, referral, courier, fiscalCpf, visitId, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, preparation, ...item }) => item) })) : [],
     customers: profile ? [profile] : [],
     myPartner: user ? partnerAccount(state, user.id) : null,
     settings: { name: settings.name, unit: settings.unit, fee: settings.fee }
@@ -112,6 +112,10 @@ export function customerShop(state, user, code) {
 
 export function updateAdminState(current, patch) {
   const fields = Object.fromEntries(adminFields.filter(key => Object.hasOwn(patch, key)).map(key => [key, patch[key]]));
+  if (Object.hasOwn(fields, 'products') && (!Array.isArray(fields.products) || fields.products.some(product =>
+    !product || product.preparation != null && (typeof product.preparation !== 'string' || product.preparation.length > 600)))) {
+    throw failure(400, 'Confira as instruções de preparo dos produtos.');
+  }
   if (Object.hasOwn(fields, 'ingredients')) {
     const rows = fields.ingredients;
     if (!Array.isArray(rows) || rows.some(item => !item?.id || !item.name || !ingredientUnits.includes(item.unit)

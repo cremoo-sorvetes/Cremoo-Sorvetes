@@ -97,3 +97,18 @@ export async function stoneClosedOrder(config, order, record, gatewayId) {
     && Array.isArray(gatewayOrder.charges) && gatewayOrder.charges.length > 0
     && gatewayOrder.charges.every(charge => ['failed', 'canceled'].includes(charge.status));
 }
+
+export async function stoneFiscalAuthorization(config, order, fiscalAcquirer) {
+  const reference = 'cremoo-delivery-' + order.onlinePayment.id;
+  const result = await pagarme(config, '/orders?' + new URLSearchParams({ code: reference, page: '1', size: '2' }));
+  const matches = result.data?.filter(entry => entry.code === reference && entry.status === 'paid' && entry.currency === 'BRL' && entry.amount === order.total);
+  if (matches?.length !== 1 || !Array.isArray(matches[0].charges)) return null;
+  const method = methodFor(order);
+  const charges = matches[0].charges.filter(charge => charge.status === 'paid' && charge.payment_method === method && charge.amount === order.total);
+  if (charges.length !== 1) return null;
+  const transaction = charges[0].last_transaction;
+  if (transaction?.success !== true || transaction.amount !== order.total || transaction.transaction_type !== method) return null;
+  const code = method === 'pix' ? transaction.end_to_end_id : transaction.acquirer_auth_code;
+  if (typeof code !== 'string' || !(method === 'pix' ? /^E[0-9A-Za-z]{31}$/ : /^[0-9A-Za-z]{1,20}$/).test(code)) return null;
+  return { cnpj_credenciadora: fiscalAcquirer, numero_autorizacao: code };
+}

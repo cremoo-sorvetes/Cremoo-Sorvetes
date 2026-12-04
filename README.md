@@ -67,10 +67,12 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 
 ## Emissão fiscal em Goiás
 
-No PDV, após registrar uma venda, abra **Ver comanda de copa**. A mesma ação fica no detalhe do pedido em **Pedidos**, para retirada no balcão e delivery. A prévia permite imprimir em 58 mm ou 80 mm. A comanda é uma via interna de preparo. Quando houver uma NFC-e autorizada, o DANFE fica disponível na área da nota fiscal.
+No PDV, com o emissor próprio, aguarde a autorização da NFC-e e use **Imprimir notinha e comanda**. O PDF coloca o DANFE primeiro e a comanda de preparo depois. Com a Focus NFe, abra a notinha oficial e, em seguida, **Ver comanda de copa**. Os formatos de bobina são 58 mm e 80 mm. Cadastre as etapas em **Cardápio → Produtos → Instruções de preparo**. Cada pedido guarda as etapas vigentes no momento da compra. Em **Pedidos**, filtre por PDV ou Delivery e abra o pedido para consultar a nota e o envio.
+
+A [migração de e-mails fiscais](supabase/migrations/202612040004_fiscal_delivery_email.sql) cria a fila de envio das próximas NFC-e autorizadas do delivery. Configure a Resend em **Marketing** e os CNPJs fiscais de Pix e crédito fornecidos pela Stone em **Configurações → Fiscal**. O e-mail transacional vai para o endereço confirmado da conta, com PDF do emissor próprio ou link do DANFE oficial da Focus.
 
 O [emissor próprio opcional](fiscal-service/README.md) oferece ambientes separados de homologação e produção. A emissão real depende da implantação do serviço fiscal, da validação em homologação e da ativação no painel. A configuração da Focus NFe continua disponível no mesmo submenu fiscal.
 
 Em um Supabase existente, aplique a [migração da fila fiscal](supabase/migrations/202612030002_fiscal_payment_outbox.sql) no SQL Editor antes de ativar a emissão. Em **Configurações → Emissão fiscal · SEFAZ GO**, abra **Como configurar e testar**. Registre o certificado e o CSC por ambiente na Focus NFe.
 
-O sistema usa NFC-e modelo 65 para balcão e delivery local quando aplicável. Valide os códigos fiscais e cada canal em homologação. A emissão automática para um pagamento pelo checkout Stone requer os dados fiscais de autorização da adquirente, cuja coleta ainda precisa ser homologada. Consulte rejeições em **Emissões recentes**. A rotina diária consulta emissões com falha temporária.
+O sistema usa NFC-e modelo 65 para balcão e delivery local quando aplicável. Valide os códigos fiscais e cada canal em homologação. A emissão de produção consulta o pagamento da Stone e usa o identificador retornado para a forma correspondente. Consulte rejeições em **Emissões recentes**. A rotina diária consulta emissões com falha temporária.

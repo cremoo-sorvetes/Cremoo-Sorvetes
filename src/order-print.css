@@ -1,4 +1,6 @@
 .thermal-slip-controls { flex-wrap: wrap; }
+.thermal-slip-batch { margin-block: 10px; }
+.thermal-slip-batch small { margin-top: 6px; }
 .thermal-slip-controls button[aria-pressed="true"] { border-color: var(--brand); color: var(--brand-deep); background: var(--pink); }
 .thermal-slip-preview { overflow: auto; background: var(--cream); padding: 12px 8px; border: 1px solid var(--border); border-radius: 10px; }
 .thermal-slip { margin-inline: auto; padding: 3mm 2.5mm; color: #000; background: #fff; font: 9pt/1.35 'Courier New', monospace; overflow-wrap: anywhere; }
@@ -12,6 +14,8 @@
 .thermal-slip li { break-inside: avoid; }
 .thermal-slip li b { font-size: 10pt; }
 .thermal-slip-choice { padding-inline-start: 2mm; }
+.thermal-slip-preparation { margin-block: 1mm; padding-inline-start: 1.2mm; border-inline-start: 1px solid #000; }
+.thermal-slip-preparation div { white-space: pre-line; }
 .thermal-slip-amount { text-align: right; }
 .thermal-slip footer > div { display: flex; justify-content: space-between; gap: 2mm; }
 .thermal-slip footer b { white-space: nowrap; }

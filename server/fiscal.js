@@ -5,6 +5,8 @@ import { orderPayments } from '../src/store.js';
 import { asaas, failure } from './cash-gateway.js';
 import { loadShop, readGateway } from './cloud-store.js';
 import { submitNativeNfce } from './native-fiscal.js';
+import { fiscalReceiptEmail } from './fiscal-mail.js';
+import { stoneFiscalAuthorization } from './stone-checkout.js';
 
 export const fiscalProviderKey = provider => provider === 'native' ? 'native-nfce' : 'focus-nfce';
 export async function fiscalConfig(db, provider) {
@@ -68,6 +70,11 @@ export function validateFiscalSettings(input, previous, products, provider = 'fo
   const delivery = input.delivery === true;
   const transport = fiscalCnpj(input.transport) || fiscalCpf(input.transport);
   const asaasAcquirer = fiscalCnpj(input.asaasAcquirer);
+  const stonePixAcquirer = fiscalCnpj(input.stonePixAcquirer);
+  const stoneCardAcquirer = fiscalCnpj(input.stoneCardAcquirer);
+  if (input.stonePixAcquirer && !stonePixAcquirer || input.stoneCardAcquirer && !stoneCardAcquirer) {
+    throw fiscalIssue('Confira os CNPJs fiscais das credenciadoras informadas pela Stone.');
+  }
   if ((input.transport || (delivery && enabled)) && !transport) throw fiscalIssue('Informe o CPF ou CNPJ válido do responsável pelo transporte.');
   if (input.asaasAcquirer && !asaasAcquirer) throw fiscalIssue('Confira o CNPJ da instituição que processa o Pix do delivery.');
   const rules = {};
@@ -81,6 +88,9 @@ export function validateFiscalSettings(input, previous, products, provider = 'fo
     if (provider === 'focus' && !key) throw fiscalIssue('Informe o token da Focus NFe.');
     if (provider === 'native' && !['1', '4'].includes(regime)) throw fiscalIssue('O emissor próprio aceita os perfis implementados do Simples Nacional e MEI.');
     if (!(pdv || delivery)) throw fiscalIssue('Selecione pelo menos um canal.');
+    if (delivery && input.mode === 'production' && (!stonePixAcquirer || !stoneCardAcquirer)) {
+      throw fiscalIssue('Informe os CNPJs fiscais da Stone para Pix e cartão de crédito do delivery.');
+    }
     if (pdv && !['17', '20'].includes(input.posPix)) throw fiscalIssue('Selecione o tipo de Pix para uso no balcão.');
     for (const product of products) {
       if (!product.active) continue;
@@ -97,6 +107,7 @@ export function validateFiscalSettings(input, previous, products, provider = 'fo
   }
   return {
     cnpj, city, municipality, nature, key, mode: input.mode, regime, enabled, pdv, delivery, transport, asaasAcquirer,
+    stonePixAcquirer, stoneCardAcquirer,
     transportMode: input.transportMode === '2' ? '2' : '0',
     posPix: input.posPix === '20' ? '20' : '17',
     nonIntegrated: input.nonIntegrated === true,
@@ -241,6 +252,18 @@ async function asaasFiscalPayment(db, order, config) {
   return { cnpj_credenciadora: config.asaasAcquirer, numero_autorizacao: transaction.endToEndIdentifier };
 }
 
+async function fiscalPaymentAuthorization(db, order, config) {
+  if (order.onlinePayment?.provider !== 'stone') return asaasFiscalPayment(db, order, config);
+  if (config.mode !== 'production' || order.channel !== 'Delivery') return;
+  const acquirer = order.method === 'Pix' ? config.stonePixAcquirer : config.stoneCardAcquirer;
+  if (!acquirer) throw fiscalIssue('Informe o CNPJ fiscal da credenciadora Stone para esta forma de pagamento.');
+  const gateway = await readGateway(db, 'config', 'stone-checkout-production');
+  if (!gateway?.key || gateway.mode !== 'production') throw fiscalIssue('Configure o checkout Stone de produção em Gateways.');
+  const authorization = await stoneFiscalAuthorization(gateway, order, acquirer);
+  if (!authorization) throw failure(503, 'A autorização fiscal do pagamento ainda não foi localizada na Stone.');
+  return authorization;
+}
+
 export async function processFiscalOrder(db, orderId, { retry = false, config, state } = {}) {
   config ??= await fiscalConfig(db);
   if (!config?.enabled) return;
@@ -269,8 +292,8 @@ export async function processFiscalOrder(db, orderId, { retry = false, config, s
   let outcome;
   try {
     outcome = native
-      ? await submitNativeNfce(config, reference, buildNfce(order, config, await asaasFiscalPayment(db, order, config)), retry)
-      : await submitNfce(order, config, reference, retry, fetch, () => asaasFiscalPayment(db, order, config));
+      ? await submitNativeNfce(config, reference, buildNfce(order, config, await fiscalPaymentAuthorization(db, order, config)), retry)
+      : await submitNfce(order, config, reference, retry, fetch, () => fiscalPaymentAuthorization(db, order, config));
   }
   catch (error) {
     outcome = error.status === 422 ? { status: 'blocked', document: { message: error.message } }
@@ -281,6 +304,9 @@ export async function processFiscalOrder(db, orderId, { retry = false, config, s
     lease_until: outcome.status === 'retry' ? new Date(Date.now() + 30000).toISOString() : '-infinity' })
     .eq('order_id', row.order_id).eq('lease_id', leaseId).select(fiscalColumns).maybeSingle();
   if (error) throw failure(503, 'Não foi possível registrar o resultado fiscal.');
+  if (saved?.status === 'authorized' && saved.channel === 'Delivery' && saved.environment === 'production') {
+    await fiscalReceiptEmail(db, row.order_id, { invoice: saved, order }).catch(() => {});
+  }
   return saved;
 }
 

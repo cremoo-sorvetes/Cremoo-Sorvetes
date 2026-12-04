@@ -97,10 +97,12 @@ export function registerOrder(data, { channel, items, method, payments, discount
     ...(online && { onlinePayment: { id: onlineId, state: 'new' } }),
     ...(online && visitId && { visitId }),
     ...(payments && { payments: payments.map(({ method, amount }) => ({ method, amount })) }),
-    items: items.map(({ id, key, name, qty, price, sizeId, addonIds, choices }, index) => {
+    items: items.map(({ id, key, name, qty, price, sizeId, addonIds, choices, preparation }, index) => {
       const stockUses = plan[index].uses;
       const cost = stockCost(items[index], stockUses);
-      return { id, key, name, qty, price, sizeId, addonIds, choices, stockUses, ...(hasCost(cost) && { unitCost: cost }) };
+      return { id, key, name, qty, price, sizeId, addonIds, choices, stockUses,
+        ...(typeof preparation === 'string' && preparation.trim() && { preparation: preparation.trim().slice(0, 600) }),
+        ...(hasCost(cost) && { unitCost: cost }) };
     })
   };
   return {

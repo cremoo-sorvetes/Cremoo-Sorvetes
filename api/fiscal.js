@@ -4,6 +4,7 @@ import { fiscalColumns, fiscalConfig, fiscalProviderKey, fiscalTable, processFis
 import { failure } from '../server/cash-gateway.js';
 import { nativeConnection, nativeFiscal } from '../server/native-fiscal.js';
 import { limitAction } from '../server/request-limits.js';
+import { fiscalReceiptEmail, fiscalReceiptEmailStatus, retryFiscalReceiptEmails } from '../server/fiscal-mail.js';
 
 const publicSettings = config => {
   if (!config) return null;
@@ -22,6 +23,7 @@ export default jsonHandler(async req => {
       throw failure(401, 'Processador fiscal não autorizado.');
     }
     await retryFiscalQueue(db, 'native', mode);
+    if (mode === 'production') await retryFiscalReceiptEmails(db);
     return { ok: true };
   }
   const user = await identity(db, req);
@@ -48,7 +50,9 @@ export default jsonHandler(async req => {
       const response = await nativeFiscal('/documents/CREMOONFCE' + orderId + '/' + file, undefined, { mode: data.environment, binary: true });
       return { file: Buffer.from(await response.arrayBuffer()).toString('base64') };
     }
-    return { invoice: data };
+    const email = isStaff(user) && data?.channel === 'Delivery' && data.status === 'authorized' && data.environment === 'production'
+      ? await fiscalReceiptEmailStatus(db, orderId) : null;
+    return { invoice: data && { ...data, ...(email && { email }) } };
   }
   requireStaff(user);
   if (req.method === 'GET') {
@@ -70,6 +74,7 @@ export default jsonHandler(async req => {
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   await limitAction(db, req, 'fiscal-change', { userId: user.id, limit: 22 });
   const body = req.body ?? {};
+  if (body.action === 'send-receipt') return { email: await fiscalReceiptEmail(db, body.orderId, { immediate: true }) };
   if (body.action === 'retry') {
     if (typeof body.orderId !== 'string' || !/^\d{1,16}$/.test(body.orderId)) throw failure(400, 'Pedido inválido.');
     return { invoice: (await processFiscalOrder(db, body.orderId, { retry: true })) ?? null };

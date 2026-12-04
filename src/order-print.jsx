@@ -3,6 +3,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { Printer } from '@phosphor-icons/react';
 import { Brand, Dialog, useShop } from './ui';
 import { money, quantity } from './store';
+import { cloudRequest } from './cloud-client';
 import './order-print.css';
 
 const receiptDate = new Intl.DateTimeFormat('pt-BR', {
@@ -24,6 +25,7 @@ function PreparationSlip({ order, settings, width }) {
     <ul>{order.items.map((item, index) => <li key={index}>
       <b>{item.qty} × {item.name}</b>
       {item.choices?.map((choice, choiceIndex) => <div className="thermal-slip-choice" key={choiceIndex}>+ {choice}</div>)}
+      {item.preparation && <div className="thermal-slip-preparation"><strong>Preparo</strong><div>{item.preparation}</div></div>}
       <div className="thermal-slip-amount">{money(item.price * item.qty)}</div>
     </li>)}</ul>
     <footer>
@@ -62,4 +64,54 @@ export function PreparationPrint({ order, close }) {
       {slip}
     </div>
   </>, document.body);
+}
+
+export function CombinedFiscalPrint({ order }) {
+  const { data } = useShop();
+  const [width, setWidth] = useState(80);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+
+  async function openPrint() {
+    if (lock.current) return;
+    lock.current = true;
+    const preview = window.open('', '_blank');
+    if (preview) {
+      preview.opener = null;
+      preview.document.title = 'Preparando impressão CREMOO';
+      preview.document.body.textContent = 'Preparando a notinha e a comanda…';
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const [{ file }, { fiscalSalePdf }] = await Promise.all([
+        cloudRequest('/api/fiscal?' + new URLSearchParams({ order: order.id, file: `pdf${width}` })), import('./order-print-pdf.js')
+      ]);
+      const pdf = await fiscalSalePdf(file, order, data.settings, width);
+      const url = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
+      if (preview && !preview.closed) preview.location.replace(url);
+      else {
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `cremoo-pdv-${order.id}-${width}mm.pdf`;
+        anchor.click();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    } catch (failure) {
+      preview?.close();
+      setError(failure.message);
+    } finally { lock.current = false; setBusy(false); }
+  }
+
+  return <div className="thermal-slip-batch">
+    <div className="row actions thermal-slip-controls" role="group" aria-label="Impressão da venda">
+      {[58, 80].map(size => <button type="button" className="button outline" key={size} aria-pressed={width === size}
+        disabled={busy} onClick={() => setWidth(size)}>{size} mm</button>)}
+      <button type="button" className="button primary" disabled={busy} onClick={openPrint}><Printer size={19} aria-hidden="true" />
+        {busy ? 'Preparando…' : 'Imprimir notinha e comanda'}</button>
+    </div>
+    <small>O PDF abre com a notinha primeiro. Imprima as páginas na ordem, com escala de 100%.</small>
+    {error && <p className="error" role="alert">{error}</p>}
+  </div>;
 }

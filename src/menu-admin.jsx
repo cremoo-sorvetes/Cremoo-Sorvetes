@@ -29,6 +29,7 @@ function ProductEditor({ product, close }) {
     }));
     const details = {
       name, sku, photo, category: fields.get('category'), description: fields.get('description').trim(),
+      preparation: fields.get('preparation').trim(),
       price: Math.round(Number(fields.get('price')) * 100), active: fields.has('active'),
       featured: fields.has('featured'), sizes: cleanSizes, addonIds: fields.getAll('addon')
     };
@@ -59,6 +60,9 @@ function ProductEditor({ product, close }) {
     </div>
     <label>Preço base em reais<input name="price" type="number" min="0" step="0.01" defaultValue={(product.price ?? 0) / 100} required /><small>Usado quando o produto não tem tamanhos.</small></label>
     <label>Descrição<textarea name="description" defaultValue={product.description} /></label>
+    <label>Instruções de preparo<textarea name="preparation" defaultValue={product.preparation} maxLength={600} rows={4}
+      placeholder="Ex. Coloque a cobertura no fundo do copo. Adicione o sorvete e finalize com os adicionais." />
+      <small>Use uma linha por etapa. O texto fica na comanda de copa.</small></label>
     <PhotoField label="Foto do produto" photo={photo} update={setPhoto} />
     <fieldset className="option-group"><legend>Tamanhos dos copos</legend>
       <small>Marque os tamanhos oferecidos e informe o preço final de cada um. A escolha do tamanho é obrigatória na venda.</small>

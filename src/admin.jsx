@@ -16,6 +16,7 @@ import { deliveryStatuses } from './partner-program.js';
 import { partnerRequest } from './partners-ui';
 import { FiscalInvoice } from './fiscal-settings';
 import { settingsSections } from './settings-sections';
+import { OptionPicker } from './option-picker';
 
 const DeliveryLive = lazy(() => import('./delivery-live').then(module => ({ default: module.DeliveryLive })));
 const PreparationPrint = lazy(() => import('./order-print').then(module => ({ default: module.PreparationPrint })));
@@ -157,8 +158,8 @@ export function Pos() {
     }} />}
     {receipt && <Dialog title={`Venda #${receipt.id} registrada`} close={() => setReceipt(null)}>
       <p>Total pago <strong>{money(receipt.total)}</strong></p>
+      {data.fiscalPdv ? <FiscalInvoice order={receipt} staff /> : <p className="muted">A emissão fiscal do PDV está desativada nas configurações.</p>}
       <PreparationPrintButton order={receipt} />
-      {data.fiscalPdv && <FiscalInvoice order={receipt} staff />}
     </Dialog>}
   </>;
 }
@@ -221,7 +222,8 @@ export function Orders({ initialChannel = '' }) {
   const influencer = order?.referral && data.customers.find(person => person.id === order.referral.userId);
   const customerCode = order?.customerCode ?? orderCustomer?.code;
   const exchanges = order ? data.cashOperations.filter(operation => operation.type === 'exchange' && operation.orderId === order.id) : [];
-  return <><div className="section-heading"><h1>Pedidos e vendas</h1><label>Canal<select value={channel} onChange={event => setChannel(event.target.value)}><option value="">Todos</option><option>Delivery</option><option>PDV</option></select></label></div>
+  return <><div className="section-heading"><h1>Pedidos e vendas</h1><OptionPicker label="Canal do pedido" value={channel} onChange={setChannel}
+    options={[{ value: '', label: 'Todos os pedidos' }, { value: 'PDV', label: 'Pedidos PDV' }, { value: 'Delivery', label: 'Pedidos do delivery' }]} /></div>
     {!orders.length && <Empty>Nenhum pedido registrado neste canal.</Empty>}
     {!!orders.length && <div className="table-wrap"><table><thead><tr>{['Pedido', 'Data', 'Canal', 'Status', 'Total', 'Ações'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{orders.map(item => <tr key={item.id}><td>#{item.id}</td><td>{date(item.created)}</td><td>{item.channel}</td><td><span className="badge">{item.status}</span></td><td>{money(item.total)}</td><td><button className="button outline" onClick={() => setSelected(item.id)}>Ver pedido #{item.id}</button></td></tr>)}</tbody></table></div>}
     {order && <Dialog title={`${order.channel === 'PDV' ? 'Cupom' : 'Pedido'} #${order.id}`} close={() => setSelected(null)}>
@@ -236,8 +238,8 @@ export function Orders({ initialChannel = '' }) {
         href={`https://www.google.com/maps/search/?api=1&query=${deliveryLocation.latitude}%2C${deliveryLocation.longitude}`}
         target="_blank" rel="noopener noreferrer">Ver localização no mapa</a></p>}
       {orderPayments(order).map(({ method, amount }) => <p key={method}>{method} · {money(amount)}</p>)}
-      {order.status !== 'Cancelado' && <PreparationPrintButton key={order.id} order={order} />}
       <FiscalInvoice order={order} staff />
+      {order.status !== 'Cancelado' && <PreparationPrintButton key={order.id} order={order} />}
       {order.referral && <p>Influencer <b>{influencer?.name ?? 'Cadastro indisponível'}</b> · {money(order.referral.amount)}</p>}
       {exchanges.length > 0 && <><h3>Trocas deste cupom</h3><CashOperations operations={exchanges} /></>}
       {order.channel === 'Delivery' && <DeliveryAssignment key={order.id} order={order} />}
