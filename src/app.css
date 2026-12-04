@@ -157,6 +157,27 @@ td:first-child { min-width: 124px; }
 .settings-gateways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; align-items: start; max-width: 1150px; }
 .settings-gateways > .settings { max-width: none; margin-top: 0; }
 .settings-card-heading { flex-wrap: wrap; }
+.provider-logo { display: flex; align-items: center; min-height: 42px; padding-block: 5px; }
+.provider-logo img { display: block; height: 26px; width: auto; }
+.provider-logo-stone img { height: 25px; }
+.provider-logo-asaas { background: #142a67; border-radius: 8px; padding-inline: 12px; }
+.provider-logo-asaas img { width: 102px; height: auto; }
+.provider-logo-focus img { width: 136px; height: auto; }
+.settings-field-grid { align-items: start; }
+.settings-field-grid > :is(label, .option-picker) { min-width: 0; align-content: start; }
+.settings-field-grid > .option-picker { position: relative; }
+.settings-field-grid .option-picker-options { position: absolute; top: calc(100% + 6px); inset-inline: 0; z-index: 2; box-shadow: var(--soft-shadow); }
+.settings-field-grid > .notice { grid-column: 1 / -1; }
+@supports (grid-template-rows: subgrid) {
+  .settings-field-grid { row-gap: 8px; }
+  .settings-field-grid > :is(label, .option-picker) { grid-row: span 3; grid-template-rows: subgrid; align-self: stretch; gap: 8px; }
+  .settings-field-grid > .option-picker .option-picker-options { top: auto; grid-row: 3; }
+}
+@media (max-width: 560px) {
+  .settings-field-grid { grid-template-columns: 1fr; row-gap: 14px; }
+  .settings-field-grid > :is(label, .option-picker) { grid-row: auto; grid-template-rows: none; gap: 6px; }
+  .settings-field-grid > .option-picker .option-picker-options { grid-row: auto; top: calc(100% + 6px); }
+}
 .integration-settings { max-width: 680px; min-width: 0; }
 .integration-settings > a { display: inline-block; margin-top: 14px; }
 @media (max-width: 720px) {

@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
+import { ProviderLogo } from './provider-logo';
 import { useShop } from './ui';
 
 const FiscalCatalog = lazy(() => import('./fiscal-catalog').then(module => ({ default: module.FiscalCatalog })));
@@ -82,10 +83,10 @@ export function FiscalSettings() {
   const tokenSaved = saved?.hasKey && mode === saved.mode && config?.cnpj.replace(/[.\/\s-]/g, '').toUpperCase() === saved.cnpj;
 
   return <section className="panel settings fiscal-settings" aria-labelledby="fiscal-title">
-    <div className="row between"><h2 id="fiscal-title">Emissão fiscal · SEFAZ GO</h2>
+    <div className="row between settings-card-heading"><h2 id="fiscal-title"><ProviderLogo provider="focus" /></h2>
       <span className={saved?.enabled ? 'badge good' : 'badge'}>{saved?.enabled ? (saved.mode === 'production' ? 'Produção ativa' : 'Homologação ativa') : 'Emissão desativada'}</span>
     </div>
-    <p className="muted">NFC-e modelo 65 para vendas no balcão e entregas no município cadastrado. Integração pela Focus NFe.</p>
+    <p className="muted">Emissão fiscal pela SEFAZ GO. NFC-e modelo 65 para vendas no balcão e entregas no município cadastrado.</p>
     <details>
       <summary>Como configurar e testar</summary>
       <ol>
@@ -112,7 +113,7 @@ export function FiscalSettings() {
       });
     }}>
       <fieldset><legend>Emitente e conexão</legend>
-        <div className="form-grid">
+        <div className="form-grid settings-field-grid">
           <OptionPicker label="Ambiente" value={mode} options={environmentOptions} onChange={value => {
             setMode(value);
             if (value !== saved?.mode) set('enabled', false);
@@ -139,7 +140,7 @@ export function FiscalSettings() {
       <fieldset><legend>Canais e pagamentos</legend>
         <label className="pos-split-option"><input type="checkbox" checked={config.pdv} onChange={event => set('pdv', event.target.checked)} /> Emitir no PDV</label>
         <label className="pos-split-option"><input type="checkbox" checked={config.delivery} onChange={event => set('delivery', event.target.checked)} /> Emitir no delivery local</label>
-        {config.delivery && <div className="form-grid">
+        {config.delivery && <div className="form-grid settings-field-grid">
           <label>CPF ou CNPJ do transportador<input value={config.transport} onChange={event => set('transport', event.target.value)} maxLength={18} required={config.enabled} />
             <small>Documento do responsável fiscal pelo transporte. Use um cadastro compartilhado apenas quando representar a operação real.</small>
           </label>

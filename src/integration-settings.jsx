@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
+import { ProviderLogo } from './provider-logo';
 
 const stoneModes = [
   { value: 'sandbox', label: 'Sandbox · testes' },
@@ -8,12 +9,12 @@ const stoneModes = [
 ];
 const integrations = {
   stone: {
-    title: 'Stone Connect', description: 'Conexão da conta Stone com a API Pagar.me para integração de maquininhas.',
+    description: 'Conexão da conta Stone com a API Pagar.me para integração de maquininhas.',
     action: 'Testar conexão e salvar', status: 'Chave validada', success: 'Credenciais da API validadas e salvas.',
     docs: 'https://connect-stone.stone.com.br/reference/autentica%C3%A7%C3%A3o-copy-1'
   },
   resend: {
-    title: 'Resend', description: 'Configure o remetente de e-mail dos canais de marketing da loja.',
+    description: 'Configure o remetente de e-mail dos canais de marketing da loja.',
     action: 'Validar remetente e salvar', status: 'Remetente validado', success: 'A Resend aceitou o envio simulado e salvamos a configuração.',
     docs: 'https://resend.com/docs/dashboard/domains/introduction'
   }
@@ -65,12 +66,12 @@ export function IntegrationSettings({ provider }) {
 
   return <section className="panel settings integration-settings" aria-labelledby={provider + '-title'}>
     <div className="row between settings-card-heading">
-      <h2 id={provider + '-title'}>{integration.title}</h2>
+      <h2 id={provider + '-title'}><ProviderLogo provider={provider} /></h2>
       <span className={config ? 'badge good' : 'badge'}>{config ? integration.status : 'Aguardando configuração'}</span>
     </div>
     <p className="muted">{integration.description}</p>
     {ready && <form onSubmit={save}>
-      <div className="form-grid">{stone ? <>
+      <div className="form-grid settings-field-grid">{stone ? <>
         <OptionPicker label="Ambiente" value={mode} options={stoneModes} onChange={setMode} />
         <label>StoneCode<input value={stoneCode} onChange={event => setStoneCode(event.target.value)} inputMode="numeric"
           pattern="[0-9]{4,20}" maxLength={20} required /><small>Código do estabelecimento vinculado à conta Stone.</small></label>

@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { money } from './store';
 import { href, useShop } from './ui';
 import { cloudRequest } from './cloud-client';
+import { OptionPicker } from './option-picker';
+import { ProviderLogo } from './provider-logo';
+
+const asaasModes = [
+  { value: 'sandbox', label: 'Sandbox · testes' },
+  { value: 'production', label: 'Produção · cobranças reais' }
+];
 
 async function gateway(path, data) {
   return cloudRequest('/api/cash-gateway/' + path, data);
@@ -43,17 +50,17 @@ export function GatewaySettings() {
     finally { setBusy(false); }
   }
 
-  return <section className="panel settings gateway-settings">
-    <div className="row between settings-card-heading"><h2>Asaas</h2><span className={config ? 'badge good' : 'badge'}>{config ? 'Asaas configurado' : 'Aguardando configuração'}</span></div>
-    <p className="muted">Cobrança online do delivery e boletos para depósitos do caixa. O ID do pagador vem do cadastro de clientes da sua conta Asaas.</p>
+  return <section className="panel settings gateway-settings" aria-labelledby="asaas-title">
+    <div className="row between settings-card-heading"><h2 id="asaas-title"><ProviderLogo provider="asaas" /></h2><span className={config ? 'badge good' : 'badge'}>{config ? 'Configurado' : 'Aguardando configuração'}</span></div>
+    <p className="muted">Cobrança online do delivery e boletos para os depósitos do caixa.</p>
     {ready && <form onSubmit={submit}>
-      <div className="form-grid">
-        <label>Gateway<input readOnly value="Asaas" /></label>
-        <label>Ambiente<select value={mode} onChange={event => setMode(event.target.value)}><option value="sandbox">Sandbox · testes</option><option value="production">Produção · boletos reais</option></select></label>
-        <label>ID do pagador no Asaas<input name="payer" defaultValue={config?.payer ?? ''} placeholder="cus_..." pattern="cus_[a-zA-Z0-9]+" required /></label>
+      <div className="form-grid settings-field-grid">
+        <OptionPicker label="Ambiente" value={mode} options={asaasModes} onChange={setMode} />
+        <label>ID do pagador no Asaas<input name="payer" defaultValue={config?.payer ?? ''} placeholder="cus_..." pattern="cus_[a-zA-Z0-9]+" required />
+          <small>Use o ID do cliente cadastrado na sua conta Asaas.</small></label>
         <label>Vencimento após emissão (dias)<input name="days" type="number" min="1" max="30" defaultValue={config?.days ?? 2} required /></label>
+        <label>Chave de API<input name="key" type="password" autoComplete="new-password" required={config?.mode !== mode} placeholder={config?.mode === mode ? 'Preencha para substituir a chave' : undefined} /></label>
       </div>
-      <label>Chave de API<input name="key" type="password" autoComplete="new-password" required={config?.mode !== mode} placeholder={config?.mode === mode ? 'Preencha para substituir a chave' : undefined} /></label>
       {mode === 'production' && <p className="notice">Em produção, fechar um caixa com cédulas para depósito emite uma cobrança pelo Asaas.</p>}
       <button className="button primary" disabled={busy}>{busy ? 'Validando…' : 'Validar e salvar gateway'}</button>
     </form>}
