@@ -67,19 +67,30 @@ function App() {
 function ShopScreen({ page, isAdmin }) {
   const { data, admin: authorized, signedIn, starting, error, reload, signOut, tell, resetSession } = useShop();
   const [deliveryOpened, setDeliveryOpened] = useState(false);
+  const [desktop] = useState(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+  const [desktopOpeningDone, setDesktopOpeningDone] = useState(false);
   const isDelivery = Object.hasOwn(customer, page);
   const accountPage = ['login', 'signup', 'recover'].includes(page) || (isAdmin && !authorized);
   const finishDelivery = useCallback(() => setDeliveryOpened(true), []);
+  const finishDesktopOpening = useCallback(() => setDesktopOpeningDone(true), []);
 
   useEffect(() => {
     if (isDelivery) void loadCustomer().catch(() => {});
   }, [isDelivery]);
+  useEffect(() => {
+    if (!isAdmin) return;
+    if (authorized) void loadAdmin().catch(() => {});
+    else if (!starting) void loadCustomer().catch(() => {});
+  }, [authorized, isAdmin, starting]);
   useEffect(() => {
     if (resetSession && page !== 'recover') go('recover');
   }, [resetSession, page]);
 
   if (isDelivery && !deliveryOpened) {
     return <LoadingScreen key="delivery-opening" settings={data.settings} interactive onComplete={finishDelivery} />;
+  }
+  if (isAdmin && desktop && !desktopOpeningDone) {
+    return <LoadingScreen key="desktop-opening" settings={data.settings} onComplete={finishDesktopOpening} />;
   }
   if (starting && !accountPage) {
     return <LoadingScreen key="loading" settings={data.settings} staticOnly />;
