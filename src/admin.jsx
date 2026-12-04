@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, ShoppingCart, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
 import { availableAddons, cartLines, date, exportCsv, isPendingDelivery, money, orderPayments, posCollections, searchText, startingPrice, subtotal, visibleToStore } from './store';
 import { availableStock, saleAvailability } from './recipe-stock.js';
@@ -16,6 +16,8 @@ import { deliveryStatuses } from './partner-program.js';
 import { partnerRequest } from './partners-ui';
 import { FiscalInvoice } from './fiscal-settings';
 import { settingsSections } from './settings-sections';
+
+const DeliveryLive = lazy(() => import('./delivery-live').then(module => ({ default: module.DeliveryLive })));
 
 export const adminLinks = [
   ['finance', 'Visão geral', ChartBar], ['pos', 'PDV / Vendas', ShoppingCart],
@@ -295,6 +297,7 @@ export function Reports({ dashboard }) {
       {!dashboard && <button className="button outline" onClick={() => exportCsv('vendas-cremoo.csv', [['Pedido', 'Data', 'Canal', 'Status', 'Pagamento', 'Total (R$)'], ...orders.map(order => [order.id, date(order.created), order.channel, order.status, order.payments ? order.payments.map(({ method, amount }) => `${method} ${money(amount)}`).join(' / ') : order.method, (order.total / 100).toFixed(2).replace('.', ',')])])}>Exportar CSV</button>}</div></div>
     <div className="metrics finance-metrics">{metrics.map(([label, value, Icon]) => <article className="panel" key={label}><Icon size={34} /><span>{label}</span><strong>{value}</strong></article>)}</div>
     {dashboard && <DailySales orders={data.orders} operations={data.cashOperations} />}
+    {dashboard && <Suspense fallback={<section className="panel" role="status">Carregando atividade do delivery…</section>}><DeliveryLive /></Suspense>}
     {!dashboard && <ProductProfit orders={orders} />}
     <div className="split finance-grid"><section className="panel revenue-panel">
       <h2>Faturamento por Hora</h2>

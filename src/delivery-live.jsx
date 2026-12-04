@@ -1,0 +1,118 @@
+import React, { useEffect, useState } from 'react';
+import { CreditCard, Pulse, ShoppingBag, Users } from '@phosphor-icons/react';
+import { cloudRequest, supabase } from './cloud-client';
+import { money } from './store';
+import './delivery-live.css';
+
+const clock = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', timeStyle: 'medium' });
+const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
+const stages = [['sessions', 'Acessos'], ['opened', 'App aberto'], ['cart', 'Sacola com itens'], ['checkout', 'No checkout'], ['converted', 'Pagaram']];
+const activityText = {
+  visit: 'Novo acesso', opened: 'App aberto', cart: 'Produto na sacola', checkout: 'Checkout aberto', method: 'Forma selecionada',
+  new: 'Pedido enviado para pagamento', starting: 'Preparando cobrança', pending: 'Aguardando pagamento',
+  paid: 'Pagamento confirmado', failed: 'Pagamento recusado', cancelled: 'Pagamento cancelado', expired: 'Pagamento expirado'
+};
+
+export function DeliveryLive() {
+  const [snapshot, setSnapshot] = useState(null);
+  const [error, setError] = useState('');
+  const [connected, setConnected] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    let reading = false;
+    let dirty = false;
+    let scheduled;
+
+    function schedule() {
+      if (!alive || document.hidden) return;
+      if (reading) { dirty = true; return; }
+      scheduled ??= setTimeout(refresh, 1500);
+    }
+
+    async function refresh() {
+      clearTimeout(scheduled);
+      scheduled = undefined;
+      if (!alive || document.hidden) return;
+      if (reading) { dirty = true; return; }
+      reading = true;
+      try {
+        const next = await cloudRequest('/api/delivery-activity');
+        if (alive) { setSnapshot(next); setError(''); }
+      } catch (failure) {
+        if (alive) setError(failure.message);
+      } finally {
+        reading = false;
+        if (dirty) { dirty = false; schedule(); }
+      }
+    }
+
+    void refresh();
+    const channel = supabase?.channel(`delivery-live-${crypto.randomUUID()}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cremoo_delivery_visits' }, schedule)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'cremoo_delivery_visits' }, schedule)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'cremoo_delivery_attempts' }, schedule)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'cremoo_delivery_attempts' }, schedule)
+      .subscribe(status => {
+        if (alive) setConnected(status === 'SUBSCRIBED');
+        if (status === 'SUBSCRIBED') schedule();
+      });
+    const heartbeat = setInterval(refresh, 15_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      alive = false;
+      clearTimeout(scheduled);
+      clearInterval(heartbeat);
+      document.removeEventListener('visibilitychange', refresh);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const conversion = snapshot?.sessions ? snapshot.converted / snapshot.sessions : 0;
+  const status = error ? 'Atualização indisponível' : !snapshot ? 'Conectando' : connected ? 'Ao vivo' : 'Atualização a cada 15 s';
+  return <section className="panel delivery-live" aria-labelledby="delivery-live-title">
+    <header className="delivery-live-heading">
+      <div><h2 id="delivery-live-title">Delivery em tempo real</h2><p className="muted">Acessos, compras e pagamentos de hoje · horário de Brasília</p></div>
+      <span className="delivery-live-badge" data-live={Boolean(snapshot && connected && !error)}><i aria-hidden="true" />{status}</span>
+    </header>
+    {!snapshot ? <p className="muted" role="status">{error || 'Carregando atividade do delivery…'}</p> : <>
+      <div className="delivery-live-grid">
+        <section className="delivery-live-funnel" aria-labelledby="delivery-live-funnel-title">
+          <div className="delivery-live-kpis">
+            <div><span><Users aria-hidden="true" size={19} /> Sessões ativas</span><strong>{snapshot.active}</strong><small>Nos últimos 2 min</small></div>
+            <div><span><ShoppingBag aria-hidden="true" size={18} /> Conversão do dia</span><strong>{percent.format(conversion)}</strong><small>{snapshot.converted} de {snapshot.sessions} sessões pagaram</small></div>
+          </div>
+          <h3 id="delivery-live-funnel-title">Funil de compra</h3>
+          <ol>{stages.map(([key, name], index) => {
+            const share = snapshot.sessions ? snapshot[key] / snapshot.sessions : 0;
+            const previous = index > 0 && snapshot[stages[index - 1][0]];
+            return <li key={key}>
+              <div><span>{name}</span><b>{snapshot[key]}</b></div>
+              <div className="delivery-live-track" aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></div>
+              <small>{index === 0 ? 'Sessões iniciadas hoje' : previous ? percent.format(snapshot[key] / previous) + ' da etapa anterior' : '—'}</small>
+            </li>;
+          })}</ol>
+        </section>
+        <div className="delivery-live-side">
+          <section aria-labelledby="delivery-live-payments-title">
+            <h3 id="delivery-live-payments-title"><CreditCard size={19} aria-hidden="true" /> Pagamentos por forma</h3>
+            <div className="delivery-live-methods">{snapshot.payments.map(payment => <article key={payment.method}>
+              <div><h4>{payment.method}</h4><strong>{money(payment.amount)}</strong></div>
+              <dl>{[['selected', 'Selecionaram'], ['pending', 'Aguardando'], ['confirmed', 'Confirmados'], ['failed', 'Não concluídos']].map(([key, label]) =>
+                <div key={key}><dt>{label}</dt><dd>{payment[key]}</dd></div>)}</dl>
+            </article>)}</div>
+          </section>
+          <section aria-labelledby="delivery-live-stream-title">
+            <h3 id="delivery-live-stream-title"><Pulse size={20} aria-hidden="true" /> Atividade da última hora</h3>
+            {snapshot.activity.length ? <ol className="delivery-live-stream">{snapshot.activity.map((item, index) => <li key={`${item.at}-${item.kind}-${item.order_id || index}`}>
+              <time dateTime={item.at}>{clock.format(new Date(item.at))}</time>
+              <div><b>{activityText[item.kind]}</b>{item.method && <small>{item.order_id && `#${item.order_id} · `}{item.method}</small>}</div>
+              {item.kind === 'paid' && <strong>{money(item.amount)}</strong>}
+            </li>)}</ol> : <p className="muted">Nenhuma atividade registrada na última hora.</p>}
+          </section>
+        </div>
+      </div>
+      <small className="delivery-live-updated">Atualizado às {clock.format(new Date(snapshot.asOf))}</small>
+    </>}
+  </section>;
+}

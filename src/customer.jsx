@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useId, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight, Bag, CaretDown, Eye, EyeSlash, House, MagnifyingGlass, Plus, Receipt, Sliders, User, X } from '@phosphor-icons/react';
 import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, searchText, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
@@ -16,6 +16,7 @@ import { isPartnerCode } from './partner-program.js';
 import { MarketingPreferences } from './marketing-preferences-form';
 import { fiscalCpf } from './fiscal-fields';
 import { Turnstile, turnstileSiteKey } from './turnstile.jsx';
+import { trackDelivery } from './delivery-activity';
 
 const ProfilePartners = lazy(() => import('./partners-ui').then(module => ({ default: module.ProfilePartners })));
 const FiscalInvoice = lazy(() => import('./fiscal-settings').then(module => ({ default: module.FiscalInvoice })));
@@ -185,7 +186,7 @@ export function Catalog({ searching }) {
 }
 
 export function Cart({ paying }) {
-  const { data, checkout, tell, customer, deliveryAddress, saveAddress, reload } = useShop();
+  const { data, checkout, tell, customer, deliveryAddress, saveAddress, reload, admin } = useShop();
   const [method, setMethod] = useState('Pix');
   const [accountMode, setAccountMode] = useState(null);
   const [draft, setDraft] = useState({});
@@ -200,6 +201,10 @@ export function Cart({ paying }) {
   const placingLock = useRef(false);
   const accountHeading = useRef(null);
   const items = cartLines(data.products, data.cart, data.addons);
+  const hasItems = items.length > 0;
+  useEffect(() => {
+    if (paying && hasItems && !admin) trackDelivery('checkout');
+  }, [paying, hasItems, admin]);
   const fee = items.length ? data.settings.fee : 0;
   const cartSignature = JSON.stringify([data.session, fee, items.map(item => [item.key, item.qty, item.price])]);
   const applied = coupon?.signature === cartSignature && coupon.code === couponInput.trim().toUpperCase() ? coupon : null;
@@ -263,6 +268,7 @@ export function Cart({ paying }) {
           if (!contact.name || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))) return tell('Informe seu nome e um telefone com DDD.');
           if (!destination) return tell('Confira os campos do endereço de entrega.');
           if (data.settings.fiscalDelivery && !cpf) return tell('Informe um CPF válido para a nota fiscal.');
+          if (!admin) trackDelivery('method', method);
           const ref = referralCode();
           const signature = JSON.stringify([data.session, data.cart, method, destination, contact, cpf, ref, applied?.code, applied?.discount]);
           if (checkoutAttempt.current?.signature !== signature) checkoutAttempt.current = { signature, id: crypto.randomUUID() };
@@ -294,7 +300,10 @@ export function Cart({ paying }) {
           {data.settings.fiscalDelivery && <label>CPF para a nota fiscal<input name="fiscalCpf" inputMode="numeric" maxLength={14} required />
             <small>O CPF identifica o destinatário na NFC-e para entrega em {data.settings.fiscalDelivery.city}, GO.</small>
           </label>}
-          <PaymentMethodPicker label="Forma de pagamento online" method={method} onChange={setMethod} options={Object.keys(onlineMethods)} />
+          <PaymentMethodPicker label="Forma de pagamento online" method={method} onChange={value => {
+            setMethod(value);
+            if (!admin) trackDelivery('method', value);
+          }} options={Object.keys(onlineMethods)} />
           <button className="button primary" disabled={placing || checkingCoupon}>{placing ? 'Preparando pedido…' : 'Continuar para pagamento'}</button>
         </form> : <a className="button primary" href={href('checkout')}>Continuar para entrega <ArrowRight size={18} /></a>}
       </section>}

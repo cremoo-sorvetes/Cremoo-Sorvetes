@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { ShopProvider, go, href, useShop } from './ui';
 import { LoadingScreen } from './loading-screen';
 import { settingsSections } from './settings-sections';
+import { observeDelivery, trackDelivery } from './delivery-activity';
 import './app.css';
 import './cremoo.css';
 import './motion.css';
@@ -69,7 +70,7 @@ function App() {
 }
 
 function ShopScreen({ page, isAdmin }) {
-  const { data, admin: authorized, signedIn, starting, error, reload, signOut, tell, resetSession } = useShop();
+  const { data, admin: authorized, signedIn, authReady, starting, error, reload, signOut, tell, resetSession } = useShop();
   const [deliveryOpened, setDeliveryOpened] = useState(false);
   const [desktop] = useState(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   const [desktopOpeningDone, setDesktopOpeningDone] = useState(false);
@@ -81,6 +82,12 @@ function ShopScreen({ page, isAdmin }) {
   useEffect(() => {
     if (isDelivery) void loadCustomer().catch(() => {});
   }, [isDelivery]);
+  useEffect(() => {
+    if (isDelivery && authReady && !authorized) return observeDelivery();
+  }, [isDelivery, authReady, authorized]);
+  useEffect(() => {
+    if (isDelivery && deliveryOpened && authReady && !authorized) trackDelivery('opened');
+  }, [isDelivery, deliveryOpened, authReady, authorized]);
   useEffect(() => {
     if (!isAdmin) return;
     if (authorized) void loadAdmin().catch(() => {});

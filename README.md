@@ -17,6 +17,8 @@ where lower(email) = lower('equipe@exemplo.com');
 
 A equipe acessa `/#/finance` com essa conta. Contas criadas pelo delivery têm acesso ao próprio perfil e histórico. Na versão hospedada, o cliente entra na conta para finalizar o pedido.
 
+Para habilitar **Delivery em tempo real** em um banco existente, execute a [migração de atividade do delivery](supabase/migrations/202612040001_delivery_activity.sql). O funil usa as sessões iniciadas no dia em `America/Sao_Paulo`. A liquidação entra na conversão quando o gateway confirma o pagamento em produção. A contagem de acessos começa a partir da instalação.
+
 ## Vercel
 
 Importe `cremoo-sorvetes/Cremoo-Sorvetes` com a branch `main` e a raiz padrão. Use **Vite** e **Node.js 22.x**. Configure as variáveis antes do primeiro deploy.

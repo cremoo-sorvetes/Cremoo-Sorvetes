@@ -6,6 +6,7 @@ import { fiscalCpf } from '../src/fiscal-fields.js';
 import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop, identity, isStaff, jsonHandler, loadShop, requireStaff, saveShop, updateAdminState, writeGateway } from '../server/cloud-store.js';
 import { couponCode, customerInsights, quoteCoupon } from '../server/promotions.js';
 import { limitAction } from '../server/request-limits.js';
+import { deliveryVisitId } from '../server/delivery-activity.js';
 
 async function customers(db, shop) {
   const profiles = [];
@@ -133,6 +134,7 @@ export default jsonHandler(async req => {
     if (coupon && coupon.discount !== body.couponDiscount) throw failure(409, 'O desconto mudou. Aplique novamente o cupom para conferir o total.');
     return registerOrder(current, { channel: 'Delivery', method, items, address, deliveryAddress, contact, onlineId,
       customerId: user.id, fee: current.settings.fee, referralCode: body.referralCode,
+      visitId: !isStaff(user) ? deliveryVisitId(body.visitId) : undefined,
       discount: coupon?.discount, couponCode: coupon?.code,
       fiscalCpf: fiscal?.enabled && fiscal.delivery ? cpf : undefined });
   });

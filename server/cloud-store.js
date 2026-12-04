@@ -103,7 +103,7 @@ export function customerShop(state, user, code) {
     }),
     addons: state.addons.filter(item => item.active).map(({ recipe, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
     orders: user ? state.orders.filter(order => order.channel === 'Delivery' && order.customerId === user.id)
-      .map(({ items, referral, courier, fiscalCpf, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, ...item }) => item) })) : [],
+      .map(({ items, referral, courier, fiscalCpf, visitId, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, ...item }) => item) })) : [],
     customers: profile ? [profile] : [],
     myPartner: user ? partnerAccount(state, user.id) : null,
     settings: { name: settings.name, unit: settings.unit, fee: settings.fee }

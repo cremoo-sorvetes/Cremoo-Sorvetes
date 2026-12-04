@@ -4,6 +4,7 @@ import { cartLines, initialData, money, quantity, registerOrder, subtotal } from
 import { availableLineStock } from './recipe-stock.js';
 import { cloudRequest, signOutFromDevice, supabase } from './cloud-client';
 import { deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
+import { deliveryVisit, trackDelivery } from './delivery-activity';
 
 const Context = createContext(null);
 export const useShop = () => useContext(Context);
@@ -207,13 +208,15 @@ export function ShopProvider({ children, staff, directory }) {
       return { ...previous, [key]: cart };
     });
     if (change > 0) setCartFeedback(previous => ({ key, productId: line.id, version: (previous?.version ?? 0) + 1 }));
+    if (key === 'cart' && change > 0 && !admin) trackDelivery('cart');
     return true;
   }
 
   async function checkout(key, options) {
     try {
       if (key === 'cart') {
-        const { order } = await cloudRequest('/api/shop', { ...options, action: 'checkout', cart: current.current.cart });
+        const { order } = await cloudRequest('/api/shop', { ...options, action: 'checkout', cart: current.current.cart,
+          ...(!admin && { visitId: deliveryVisit() }) });
         commitData(previous => ({ ...previous, cart: {} }));
         await reload();
         return order;
@@ -251,7 +254,7 @@ export function ShopProvider({ children, staff, directory }) {
   }
 
   return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, deliveryAddress, saveAddress, cartFeedback,
-    admin, signedIn: Boolean(session), starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
+    admin, signedIn: Boolean(session), authReady: !starting, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
     error, reload, flushCloud, updateProfile, signOut, resetSession }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>

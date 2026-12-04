@@ -63,7 +63,7 @@ export const cartLines = (products, cart, addons = []) => Object.entries(cart).f
   }];
 });
 
-export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode }) {
+export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode, visitId }) {
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };
   const plan = stockPlan(data, items);
   if (!items.length || !plan || items.some(item => !item.active)) return { error: 'Algum produto ou insumo está indisponível. Revise os itens e as quantidades.' };
@@ -95,6 +95,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
     status: pos ? 'Concluído' : online ? 'Aguardando pagamento' : 'Recebido',
     total,
     ...(online && { onlinePayment: { id: onlineId, state: 'new' } }),
+    ...(online && visitId && { visitId }),
     ...(payments && { payments: payments.map(({ method, amount }) => ({ method, amount })) }),
     items: items.map(({ id, key, name, qty, price, sizeId, addonIds, choices }, index) => {
       const stockUses = plan[index].uses;
