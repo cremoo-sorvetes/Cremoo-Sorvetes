@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { Account, Cart, Catalog, CustomerShell, History, Profile } from './customer';
 import { AdminShell, Orders, Pos, Reports } from './admin';
 import { Cash } from './cash';
-import { Inventory, Settings, Suppliers } from './inventory';
+import { Inventory, Suppliers } from './inventory';
 import { DeliveryChime } from './delivery-chime';
 import { DeliveryPaymentSync } from './delivery-payment.jsx';
 import { Addons } from './product-options';
@@ -12,6 +12,7 @@ import { MenuAdmin, PosCollections } from './menu-admin';
 import { ShopProvider, go, href, useShop } from './ui';
 import { LoadingScreen } from './loading-screen';
 import { Clients } from './partners-ui';
+import { settingsSections } from './settings-sections';
 import './app.css';
 import './cremoo.css';
 import './motion.css';
@@ -20,10 +21,14 @@ const customer = {
   delivery: <Catalog />, search: <Catalog searching />, history: <History />, profile: <Profile />,
   signup: <Account signup />, login: <Account />, cart: <Cart />, checkout: <Cart paying />
 };
+const Settings = lazy(() => import('./settings'));
 const admin = {
   finance: <Reports dashboard />, reports: <Reports />, orders: <Orders />, 'delivery-orders': <Orders initialChannel="Delivery" />, cash: <Cash />,
   pos: <Pos />, clients: <Clients />, menu: <MenuAdmin />, inventory: <Inventory />, alerts: <Inventory alerts />,
-  suppliers: <Suppliers />, settings: <Settings />, addons: <Addons />, 'pos-collections': <PosCollections />
+  suppliers: <Suppliers />, addons: <Addons />, 'pos-collections': <PosCollections />,
+  ...Object.fromEntries(settingsSections.map(([page]) => [page,
+    <Suspense fallback={<p role="status">Carregando configurações…</p>}><Settings page={page} /></Suspense>
+  ]))
 };
 const currentPage = () => location.hash.replace(/^#\/?/, '') || 'delivery';
 

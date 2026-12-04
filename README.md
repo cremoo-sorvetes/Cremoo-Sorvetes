@@ -39,7 +39,9 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 
 ## Pagamentos e dados
 
-- No painel da loja, configure o Asaas em **Configurações → Gateway de boletos**. O ambiente e a chave cadastrados também são usados no checkout online do delivery.
+- No painel da loja, configure o Asaas em **Configurações → Gateways → Asaas**. O ambiente e a chave cadastrados também são usados no checkout online do delivery.
+- Em **Configurações → Gateways → Stone Connect**, informe o StoneCode e a Secret Key correspondente. O teste consulta a API Pagar.me. A operação da maquininha no PDV exige habilitação pela Stone e integração transacional do terminal.
+- Em **Configurações → Marketing → Resend**, informe um remetente de domínio verificado e uma chave com permissão de envio. A validação envia uma mensagem de teste para o simulador da Resend.
 - No Asaas, aponte o webhook para `https://SEU-DOMINIO/api/delivery-payment/webhook` e ative `CHECKOUT_PAID`, `CHECKOUT_CANCELED` e `CHECKOUT_EXPIRED`. Informe o mesmo token dedicado cadastrado na Vercel. A URL precisa aceitar as chamadas do Asaas.
 - Comece no ambiente **Sandbox**. Valide a criação de pedidos, a confirmação do pagamento e a emissão de boletos antes de usar credenciais de produção.
 - O catálogo e os registros começam vazios. Cadastre os produtos, acompanhamentos e estoque reais no painel da loja. Registros antigos do navegador não são importados automaticamente.

@@ -506,6 +506,7 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
   .sidebar nav { flex-wrap: nowrap; overflow: auto; scrollbar-width: thin; }
   .sidebar nav a { white-space: nowrap; }
   .sidebar nav .admin-submenu-group { display: flex; flex-wrap: wrap; margin-left: 0; padding-left: 4px; align-items: center; }
+  .sidebar nav .settings-sidebar-menu { display: none; }
   .sidebar .back-shop { min-height: 34px; padding-block: 2px; }
   .pos-layout { grid-template-columns: 1fr; }
   .pos-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }

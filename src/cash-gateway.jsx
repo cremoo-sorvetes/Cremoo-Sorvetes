@@ -44,8 +44,8 @@ export function GatewaySettings() {
   }
 
   return <section className="panel settings gateway-settings">
-    <div className="row between"><h2>Gateway de boletos</h2><span className={config ? 'badge good' : 'badge'}>{config ? 'Asaas configurado' : 'Aguardando configuração'}</span></div>
-    <p className="muted">Emissão de boletos para os depósitos de caixa. O ID do pagador vem do cadastro de clientes da sua conta Asaas.</p>
+    <div className="row between settings-card-heading"><h2>Asaas</h2><span className={config ? 'badge good' : 'badge'}>{config ? 'Asaas configurado' : 'Aguardando configuração'}</span></div>
+    <p className="muted">Cobrança online do delivery e boletos para depósitos do caixa. O ID do pagador vem do cadastro de clientes da sua conta Asaas.</p>
     {ready && <form onSubmit={submit}>
       <div className="form-grid">
         <label>Gateway<input readOnly value="Asaas" /></label>
@@ -91,7 +91,7 @@ export function DepositBoleto({ shift, deposits }) {
       <small>Asaas · {boleto.mode === 'sandbox' ? 'Sandbox · ' : ''}Vencimento {boleto.dueDate?.split('-').reverse().join('/')}</small>
       <a className="button outline" href={boleto.pdfUrl} target="_blank" rel="noopener noreferrer">Abrir boleto em PDF</a>
     </> : <>
-      {attempt?.error && <p className="error" role="alert">{attempt.error} <a href={href('settings')}>Configurações</a></p>}
+      {attempt?.error && <p className="error" role="alert">{attempt.error} <a href={href('settings-gateways')}>Gateways</a></p>}
       <button className="button outline" disabled={attempt?.busy} onClick={() => deposits.issue(shift)}>{attempt?.busy ? 'Consultando o Asaas…' : 'Emitir ou consultar boleto'}</button>
     </>}
   </section>;

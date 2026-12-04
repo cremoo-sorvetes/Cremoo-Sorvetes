@@ -15,6 +15,7 @@ import { normalizeLocation } from './delivery-address.js';
 import { deliveryStatuses } from './partner-program.js';
 import { partnerRequest } from './partners-ui';
 import { FiscalInvoice } from './fiscal-settings';
+import { settingsSections } from './settings-sections';
 
 export const adminLinks = [
   ['finance', 'Visão geral', ChartBar], ['pos', 'PDV / Vendas', ShoppingCart],
@@ -28,6 +29,7 @@ export function AdminShell({ page, children }) {
   const pendingDeliveries = data.orders.filter(isPendingDelivery).length;
   const pointOfSale = page === 'pos';
   const menuSection = ['menu', 'addons', 'pos-collections'].includes(page);
+  const settingsSection = settingsSections.some(([route]) => route === page);
   const financial = page === 'finance' || page === 'cash' || page === 'reports';
   return <div className={`admin-shell admin-${page}`}>
     <header className="admin-header row between">
@@ -43,12 +45,15 @@ export function AdminShell({ page, children }) {
     </header>
     <aside className="sidebar">
       <nav aria-label="Gestão">{adminLinks.map(([key, label, Icon]) => <React.Fragment key={key}>
-        <a href={href(key)} className={key === 'menu' && menuSection ? 'active-section' : undefined}
-          aria-current={key !== 'menu' && (page === key || (page === 'delivery-orders' && key === 'orders')) ? 'page' : undefined}><Icon size={21} />{label}</a>
+        <a href={href(key)} className={(key === 'menu' && menuSection) || (key === 'settings' && settingsSection) ? 'active-section' : undefined}
+          aria-current={!['menu', 'settings'].includes(key) && (page === key || (page === 'delivery-orders' && key === 'orders')) ? 'page' : undefined}><Icon size={21} />{label}</a>
         {key === 'menu' && menuSection && <div className="admin-submenu-group" role="group" aria-label="Submenus do Cardápio">
           <a href={href('menu')} aria-current={page === 'menu' ? 'page' : undefined}>Produtos</a>
           <a href={href('addons')} aria-current={page === 'addons' ? 'page' : undefined}>Acompanhamentos</a>
           <a href={href('pos-collections')} aria-current={page === 'pos-collections' ? 'page' : undefined}>Coleções</a>
+        </div>}
+        {key === 'settings' && settingsSection && <div className="admin-submenu-group settings-sidebar-menu" role="group" aria-label="Submenus de Configurações">
+          {settingsSections.map(([route, name]) => <a key={route} href={href(route)} aria-current={page === route ? 'page' : undefined}>{name}</a>)}
         </div>}
       </React.Fragment>)}</nav>
       <a className="back-shop" href={href('delivery')}><ArrowLeft size={18} /> Loja online</a>

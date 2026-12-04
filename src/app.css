@@ -153,6 +153,16 @@ td:first-child { min-width: 124px; }
 .bar-track span { position: absolute; width: 100%; bottom: 0; background: var(--brand); border-radius: inherit; }
 .hour-chart small { font-size: .68rem; }
 .settings { max-width: 540px; }
+.settings-mobile-nav { display: none; }
+.settings-gateways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; align-items: start; max-width: 1150px; }
+.settings-gateways > .settings { max-width: none; margin-top: 0; }
+.settings-card-heading { flex-wrap: wrap; }
+.integration-settings { max-width: 680px; min-width: 0; }
+.integration-settings > a { display: inline-block; margin-top: 14px; }
+@media (max-width: 720px) {
+  .settings-mobile-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .settings-mobile-nav a[aria-current] { background: var(--brand-deep); border-color: var(--brand-deep); color: white; }
+}
 .fiscal-settings { max-width: 880px; }
 .fiscal-settings fieldset { min-width: 0; display: grid; gap: 12px; border: 1px solid var(--line, #e5cbb8); border-radius: 14px; padding: 14px; margin: 0; }
 .fiscal-settings legend, .fiscal-settings summary { font-weight: 700; }

@@ -1,6 +1,4 @@
 import React, { useState } from 'react';
-import { GatewaySettings } from './cash-gateway';
-import { FiscalSettings } from './fiscal-settings';
 import { MagnifyingGlass, PencilSimple, Plus } from '@phosphor-icons/react';
 import { categories, date, exportCsv, money, searchText } from './store';
 import { parseCash } from './cash-closing.js';
@@ -163,22 +161,4 @@ export function Suppliers() {
       <div className="form-grid"><label>Telefone<input name="phone" type="tel" defaultValue={edited?.phone} /></label><label>E-mail<input name="email" type="email" defaultValue={edited?.email} /></label></div>
       <label>Observações<textarea name="notes" defaultValue={edited?.notes} /></label><button className="button primary">Salvar fornecedor</button></form></Dialog>}
   </>;
-}
-
-export function Settings() {
-  const { data, setData, tell } = useShop();
-  return <><h1>Configurações da loja</h1><section className="panel settings"><form onSubmit={event => {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const settings = { name: fields.get('name').trim(), unit: fields.get('unit').trim(), operator: fields.get('operator').trim(), fee: Math.round(Number(fields.get('fee')) * 100) };
-    if (!settings.name || !settings.unit || !settings.operator) return tell('Preencha os dados da loja e do operador.');
-    setData(current => ({ ...current, settings }));
-    tell('Configurações salvas.');
-  }}><label>Nome da loja<input name="name" defaultValue={data.settings.name} required /></label>
-    <label>Unidade<input name="unit" defaultValue={data.settings.unit} required /></label>
-    <label>Operador do caixa<input name="operator" defaultValue={data.settings.operator} required /></label>
-    <label>Taxa de entrega em reais<input name="fee" type="number" min="0" step="0.01" required defaultValue={data.settings.fee / 100} />
-      <small>Valor cobrado no delivery e repassado ao entregador vinculado quando a entrega for concluída.</small>
-    </label>
-    <button className="button primary">Salvar configurações</button></form></section><GatewaySettings /><FiscalSettings /></>;
 }
