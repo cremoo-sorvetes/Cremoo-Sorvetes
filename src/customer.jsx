@@ -14,6 +14,7 @@ import { DeliveryAddressFields } from './delivery-address-fields';
 import { CollectionIcon } from './collection-icon';
 import { isPartnerCode } from './partner-program.js';
 import { ProfilePartners } from './partners-ui';
+import { MarketingPreferences } from './marketing-preferences-form';
 import { FiscalInvoice } from './fiscal-settings';
 import { fiscalCpf } from './fiscal-fields';
 
@@ -79,7 +80,7 @@ export function CustomerShell({ page, children }) {
   const [cartOpen, setCartOpen] = useState(false);
   const drawer = useRef(null);
   const initialFeedbackVersion = useRef(cartFeedback?.version ?? 0);
-  const auth = ['login', 'signup'].includes(page);
+  const auth = ['login', 'signup', 'recover'].includes(page);
   const items = cartLines(data.products, data.cart, data.addons);
   const count = quantity(items);
   const addressLabel = typeof deliveryAddress === 'string' ? deliveryAddress
@@ -309,21 +310,62 @@ export function History() {
   </div>;
 }
 
-function AccountForm({ signup, onSuccess, defaults = {} }) {
-  const { tell } = useShop();
+function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
+  const { tell, resetSession } = useShop();
   const passwordId = useId();
   const [visible, setVisible] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [step, setStep] = useState(recovery ? 'recover' : 'credentials');
+  const [accountEmail, setAccountEmail] = useState('');
+  const [recoveryUser, setRecoveryUser] = useState('');
+  const [notice, setNotice] = useState('');
+  const [resendAfter, setResendAfter] = useState(0);
+  const credentials = step === 'credentials';
+
+  async function sendCode(email, recovery) {
+    const response = recovery
+      ? await supabase.auth.resetPasswordForEmail(email, { redirectTo: new URL('/', location.origin).href })
+      : await supabase.auth.resend({ type: 'signup', email });
+    if (response.error) throw response.error;
+    setResendAfter(Date.now() + 60_000);
+    setNotice(recovery ? 'Se existir uma conta com esse e-mail, você receberá o código de recuperação.' : 'Confira o código no seu e-mail.');
+  }
+
   async function submit(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const email = form.get('email').trim().toLowerCase();
+    const email = form.get('email')?.trim().toLowerCase() || accountEmail;
     const password = form.get('password');
     setError('');
+    setNotice('');
     setPending(true);
     try {
-      if (signup) {
+      if (step === 'recover' && !resetSession) {
+        await sendCode(email, true);
+        setAccountEmail(email);
+        setStep('recovery-code');
+        return;
+      }
+      if (step === 'signup-code') {
+        const response = await supabase.auth.verifyOtp({ email, token: form.get('code').trim(), type: 'signup' });
+        if (response.error || !response.data.session) return setError('Código inválido ou vencido. Confira o e-mail ou solicite outro código.');
+      } else if (step === 'recovery-code' || recovery && resetSession) {
+        let expected = recoveryUser || resetSession;
+        if (!expected) {
+          const verified = await supabase.auth.verifyOtp({ email, token: form.get('code').trim(), type: 'recovery' });
+          if (verified.error || !verified.data.user) return setError('Código inválido ou vencido. Solicite um novo código, se precisar.');
+          expected = verified.data.user.id;
+          setRecoveryUser(expected);
+        }
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user?.id !== expected) return setError('A sessão mudou. Inicie a recuperação novamente.');
+        const updated = await supabase.auth.updateUser({ password });
+        if (updated.error) return setError('Não foi possível usar essa senha. Escolha uma senha diferente e tente novamente.');
+        onSuccess();
+        tell('Senha atualizada.');
+        return;
+      } else if (signup) {
         const name = form.get('name').trim();
         const phone = form.get('phone').trim();
         if (!name || phone.replace(/\D/g, '').length < 10) return setError('Informe seu nome e um telefone com DDD.');
@@ -333,7 +375,12 @@ function AccountForm({ signup, onSuccess, defaults = {} }) {
         if (ref) back.searchParams.set('ref', ref);
         const response = await supabase.auth.signUp({ email, password, options: { data: { name, phone }, emailRedirectTo: back.href } });
         if (response.error) return setError('Não foi possível criar a conta com esses dados.');
-        if (!response.data.session) return tell('Confira seu e-mail para confirmar a conta e entrar.');
+        if (!response.data.session) {
+          setAccountEmail(email);
+          setResendAfter(Date.now() + 60_000);
+          setStep('signup-code');
+          return;
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) return setError(error.name === 'AuthRetryableFetchError' || error.status >= 500
@@ -343,10 +390,48 @@ function AccountForm({ signup, onSuccess, defaults = {} }) {
       onSuccess();
       tell(signup ? 'Conta criada.' : 'Você entrou na sua conta.');
     } catch {
-      setError('Não foi possível acessar a conta neste navegador.');
+      setError('Não foi possível concluir a solicitação. Tente novamente em instantes.');
     } finally {
       setPending(false);
     }
+  }
+
+  function changeStep(next) {
+    setStep(next);
+    setRecoveryUser('');
+    setError('');
+    setNotice('');
+  }
+
+  if (!credentials || recovery && resetSession) {
+    const recovering = step !== 'signup-code';
+    const verified = recoveryUser || recovery && resetSession;
+    const asking = step === 'recover' && !verified;
+    return <form key={step} onSubmit={submit}>
+      <h2>{asking ? 'Recuperar senha' : recovering ? 'Definir nova senha' : 'Confirmar cadastro'}</h2>
+      {asking ? <label>E-mail<input name="email" type="email" autoComplete="email" defaultValue={accountEmail} required /></label>
+        : <>{accountEmail && <p className="muted">E-mail <strong>{accountEmail}</strong></p>}
+          {!verified && <label>Código do e-mail<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required /></label>}
+          {recovering && <label>Nova senha<input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>}
+        </>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      <div className="row actions">
+        <button className="button primary" disabled={pending}>{pending ? 'Aguarde…' : asking ? 'Enviar código' : recovering ? 'Salvar nova senha' : 'Confirmar código'}</button>
+        {!asking && !verified && <button className="button outline" type="button" disabled={pending} onClick={async () => {
+          if (Date.now() < resendAfter) return setError('Aguarde um minuto entre os envios.');
+          setPending(true);
+          setError('');
+          try { await sendCode(accountEmail, recovering); }
+          catch { setError('Não foi possível reenviar agora. Tente novamente em instantes.'); }
+          finally { setPending(false); }
+        }}>Reenviar código</button>}
+        {!verified && <button className="button outline" type="button" disabled={pending} onClick={() => {
+          if (asking) return go('login');
+          changeStep(recovery ? 'recover' : 'credentials');
+        }}>Voltar</button>}
+      </div>
+    </form>;
   }
   return <form onSubmit={submit}>
       {signup && <label>Nome completo<input name="name" autoComplete="name" defaultValue={defaults.name} required /></label>}
@@ -356,11 +441,17 @@ function AccountForm({ signup, onSuccess, defaults = {} }) {
       {signup && <small>Use pelo menos 8 caracteres.</small>}
       {error && <p role="alert" className="error">{error}</p>}
       <button className="button primary" disabled={pending}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</button>
+      {!signup && <a className="account-switch" href={href('recover')}>Esqueci minha senha</a>}
   </form>;
 }
 
-export function Account({ signup, staff }) {
+export function Account({ signup, recovery = false, staff }) {
   const { data, customer } = useShop();
+  if (recovery) return <section className="account-panel">
+    <Brand settings={data.settings} />
+    <h1>Recupere seu acesso</h1>
+    <AccountForm recovery onSuccess={() => go('profile')} />
+  </section>;
   return <section className="account-panel">
     <Brand settings={data.settings} />
     <h1>{staff ? 'Acesso da equipe' : signup ? 'Crie sua conta' : 'Entre na sua conta'}</h1>
@@ -422,6 +513,7 @@ export function Profile() {
       <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar perfil'}</button>
     </form>
     <ProfilePartners key={customer.id} initialAccount={data.myPartner} customerId={customer.id} />
+    <MarketingPreferences key={'marketing-' + customer.id} customer={customer} save={updateProfile} />
     <button className="button outline" onClick={async () => {
       try { await signOut(); }
       catch (failure) { return tell(failure.message); }

@@ -1,0 +1,44 @@
+import React, { useState } from 'react';
+import { marketingFields, marketingPreferences } from './marketing-preferences.js';
+import { OptionPicker } from './option-picker';
+
+export function MarketingPreferences({ customer, save }) {
+  const [draft, setDraft] = useState(() => marketingPreferences(customer.marketing));
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const change = (field, value) => {
+    setResult(null);
+    setDraft(previous => ({ ...previous, [field]: value }));
+  };
+  return <details className="panel settings marketing-preferences">
+    <summary>Preferências de e-mail</summary>
+    <form onSubmit={async event => {
+      event.preventDefault();
+      if (busy) return;
+      setBusy(true);
+      setResult(null);
+      try {
+        const next = marketingPreferences(draft);
+        await save({ marketing: next });
+        setDraft(next);
+        setResult({ message: next.subscribed ? 'Preferências salvas.' : 'Você saiu da lista de marketing.' });
+      } catch { setResult({ error: true, message: 'Não foi possível salvar suas preferências.' }); }
+      finally { setBusy(false); }
+    }}>
+      <label className="check"><input type="checkbox" checked={draft.subscribed} onChange={event => change('subscribed', event.target.checked)} />
+        Quero receber novidades e sugestões personalizadas da CREMOO por e-mail</label>
+      {draft.subscribed && <>
+        <label className="check"><input type="checkbox" required checked={Boolean(draft.adult)} onChange={event => change('adult', event.target.checked)} />
+          Confirmo que tenho 18 anos ou mais</label>
+        <p className="muted">Podemos usar seus pedidos e as respostas abaixo para personalizar as mensagens. Os três campos são opcionais.</p>
+        <div className="form-grid">
+          {Object.entries(marketingFields).map(([key, { label, choices }]) => <OptionPicker key={key} label={label}
+            value={draft[key] ?? ''} onChange={value => change(key, value)}
+            options={[{ value: '', label: 'Prefiro não informar' }, ...Object.entries(choices).map(([value, label]) => ({ value, label }))]} />)}
+        </div>
+      </>}
+      {result && <p className={result.error ? 'error' : 'muted'} role={result.error ? 'alert' : 'status'}>{result.message}</p>}
+      <button className="button outline" disabled={busy}>{busy ? 'Salvando…' : 'Salvar preferências'}</button>
+    </form>
+  </details>;
+}

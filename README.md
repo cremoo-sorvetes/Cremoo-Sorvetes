@@ -33,6 +33,13 @@ Importe `cremoo-sorvetes/Cremoo-Sorvetes` com a branch `main` e a raiz padrão. 
 
 As variáveis com prefixo `VITE_` são públicas. Mantenha as demais somente nas configurações da Vercel.
 
+## E-mails da CREMOO
+
+- No Supabase, em **Authentication → Emails**, configure o [SMTP da Resend](https://supabase.com/docs/guides/auth/auth-smtp) com um domínio verificado e mantenha a confirmação de cadastro habilitada. Configure a **Site URL** com o endereço público da loja para carregar a marca nos e-mails.
+- Em **Email Templates**, copie [signup.html](supabase/templates/signup.html) para **Confirm signup**, com o assunto `Seu código de cadastro CREMOO`. Copie [recovery.html](supabase/templates/recovery.html) para **Reset password**, com o assunto `Seu código de recuperação CREMOO`. Preserve `{{ .Token }}`, que o Supabase substitui pelo código de uso único.
+- Em **Configurações → Marketing**, visualize e baixe os dez modelos. Para uma prévia personalizada, selecione um cliente com e-mail confirmado e adesão em **Meu perfil → Preferências de e-mail**. Configure `CREMOO_PUBLIC_URL` na Vercel se a loja usar um domínio próprio. Esse domínio aparece nos links e nas imagens do e-mail.
+- A segmentação usa pedidos concluídos no PDV ou pagos no delivery, tempo desde a última compra, intervalo entre dias de compra e produtos que se repetem. Faixa etária, gênero e relacionamento são opcionais e vêm do perfil informado pelo cliente. O painel prepara a prévia, sem disparo automático de campanhas.
+
 ## Atividade diária no Supabase
 
 O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação de produção. Ele usa `CRON_SECRET`, configurado no ambiente **Production** da Vercel. O agendamento reduz o risco de pausa no plano Free. A garantia contra pausa por inatividade depende de um [plano pago do Supabase](https://supabase.com/docs/guides/platform/free-project-pausing). Se o projeto estiver pausado, retome-o pelo painel do Supabase.

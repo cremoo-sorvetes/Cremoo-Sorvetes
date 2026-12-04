@@ -6,6 +6,7 @@ import { failure } from './cash-gateway.js';
 import { availableAddonStock, availableStock, ingredientUnits } from '../src/recipe-stock.js';
 import { packageUnits, productStockMode } from '../src/inventory-cost.js';
 import { partnerAccount } from '../src/partner-program.js';
+import { marketingPreferences } from '../src/marketing-preferences.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 const storedFields = [...adminFields, 'partners', 'courierPayouts'];
@@ -71,7 +72,8 @@ export function customerProfile(user, code, includeDeliveryAddress = false) {
   const deliveryAddress = includeDeliveryAddress ? normalizeDeliveryAddress(fields.deliveryAddress) : null;
   return {
     id: user.id, code, email: user.email, name: field('name', 120) || user.email || 'Cliente', phone: field('phone', 30),
-    address: deliveryAddress ? deliveryAddressText(deliveryAddress) : field('address', 300), deliveryAddress, avatar
+    address: deliveryAddress ? deliveryAddressText(deliveryAddress) : field('address', 300), deliveryAddress, avatar,
+    ...(includeDeliveryAddress && { marketing: marketingPreferences(fields.marketing) })
   };
 }
 

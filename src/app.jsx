@@ -19,7 +19,7 @@ import './motion.css';
 
 const customer = {
   delivery: <Catalog />, search: <Catalog searching />, history: <History />, profile: <Profile />,
-  signup: <Account signup />, login: <Account />, cart: <Cart />, checkout: <Cart paying />
+  signup: <Account signup />, login: <Account />, recover: <Account recovery />, cart: <Cart />, checkout: <Cart paying />
 };
 const Settings = lazy(() => import('./settings'));
 const admin = {
@@ -54,11 +54,11 @@ function App() {
 }
 
 function ShopScreen({ page, isAdmin }) {
-  const { data, admin: authorized, signedIn, starting, error, reload, signOut, tell } = useShop();
+  const { data, admin: authorized, signedIn, starting, error, reload, signOut, tell, resetSession } = useShop();
   const [opening, setOpening] = useState(true);
   const [deliveryOpened, setDeliveryOpened] = useState(false);
   const isDelivery = Object.hasOwn(customer, page);
-  const accountPage = ['login', 'signup'].includes(page) || (isAdmin && !authorized);
+  const accountPage = ['login', 'signup', 'recover'].includes(page) || (isAdmin && !authorized);
   const finishOpening = useCallback(() => setOpening(false), []);
   const finishDelivery = useCallback(() => {
     setDeliveryOpened(true);
@@ -68,6 +68,9 @@ function ShopScreen({ page, isAdmin }) {
   useEffect(() => {
     if (starting && !isDelivery) setOpening(true);
   }, [starting, isDelivery]);
+  useEffect(() => {
+    if (resetSession && page !== 'recover') go('recover');
+  }, [resetSession, page]);
 
   if (isDelivery && !deliveryOpened) {
     return <LoadingScreen key="delivery-opening" settings={data.settings} interactive onComplete={finishDelivery} />;

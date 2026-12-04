@@ -2,6 +2,7 @@ import React from 'react';
 import { GatewaySettings } from './cash-gateway';
 import { FiscalSettings } from './fiscal-settings';
 import { IntegrationSettings } from './integration-settings';
+import { MarketingSettings } from './marketing-settings';
 import { settingsSections } from './settings-sections';
 import { href, useShop } from './ui';
 
@@ -40,7 +41,7 @@ const content = {
   settings: <StoreSettings />,
   'settings-gateways': <div className="settings-gateways"><GatewaySettings /><IntegrationSettings provider="stone" /></div>,
   'settings-fiscal': <FiscalSettings />,
-  'settings-marketing': <IntegrationSettings provider="resend" />
+  'settings-marketing': <div className="marketing-admin"><IntegrationSettings provider="resend" /><MarketingSettings /></div>
 };
 
 export default function Settings({ page }) {

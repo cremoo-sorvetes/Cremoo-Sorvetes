@@ -17,6 +17,7 @@ export function ShopProvider({ children, staff }) {
     return { ...initialData, products: [], cart };
   });
   const [session, setSession] = useState(null);
+  const [resetSession, setResetSession] = useState(null);
   const [starting, setStarting] = useState(Boolean(supabase));
   const [error, setError] = useState(supabase ? '' : 'Configure a conexão do Supabase na Vercel.');
   const [loaded, setLoaded] = useState(null);
@@ -58,7 +59,7 @@ export function ShopProvider({ children, staff }) {
       setError('O login demorou para responder. Tente novamente.');
       setStarting(false);
     }, 12000);
-    const { data: auth } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: auth } = supabase.auth.onAuthStateChange((event, session) => {
       window.clearTimeout(timeout);
       const userId = session?.user.id ?? null;
       if (userId !== activeUser.current) {
@@ -75,6 +76,8 @@ export function ShopProvider({ children, staff }) {
         });
       }
       setSession(session);
+      if (event === 'PASSWORD_RECOVERY') setResetSession(session?.user.id ?? null);
+      if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') setResetSession(null);
       setStarting(false);
     });
     return () => {
@@ -201,7 +204,7 @@ export function ShopProvider({ children, staff }) {
 
   return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, deliveryAddress, saveAddress, cartFeedback,
     admin, signedIn: Boolean(session), starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
-    error, reload, flushCloud, updateProfile, signOut }}>
+    error, reload, flushCloud, updateProfile, signOut, resetSession }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>
   </Context.Provider>;
