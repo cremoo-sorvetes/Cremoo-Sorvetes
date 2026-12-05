@@ -127,24 +127,32 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
     }
   }
   function renderChoices(items, group) {
-    const count = items.filter(item => selectedIds.includes(item.id)).length;
+    const groupSelection = addonIds.filter(id => items.some(item => item.id === id));
+    const count = groupSelection.length;
     const hasIncluded = Boolean(group?.extraPrice);
+    const charged = hasIncluded ? new Set(groupSelection.slice(group.includedCount)) : null;
     return <fieldset key={group?.name ?? 'extras'} className="option-group motion-step">
       <legend>{group?.name ?? 'Acompanhamentos'} <small>{group?.min ? `Mín. ${group.min} · máx. ${group.max}`
         : group ? `Opcional · até ${group.max}` : 'Opcional'}</small></legend>
       {hasIncluded && <small>Até {group.includedCount} inclusos. A partir do {group.includedCount + 1}º, {money(group.extraPrice)} por adicional.</small>}
-      {items.map(item => <label className="option-row" key={item.id}>
-        <input type="checkbox" checked={addonIds.includes(item.id)}
-          disabled={!addonIds.includes(item.id) && ((group && count >= group.max) || !availableStock(data, product, held, size ?? null, [...selected, item]))}
-          onChange={event => {
-            const checked = event.currentTarget.checked;
-            setAddonIds(ids => checked ? [...ids, item.id] : ids.filter(id => id !== item.id));
-            setError('');
-          }} />
-        {item.photo && <ProductPhoto photo={item.photo} />}
-        <span>{item.name}</span>
-        {(!hasIncluded || item.price > 0) && <b className="motion-addon-price">{item.price ? `+ ${money(item.price)}` : 'Incluso'}</b>}
-      </label>)}
+      {items.map(item => {
+        const extraFee = charged?.has(item.id) ? group.extraPrice : 0;
+        const price = item.price + extraFee;
+        return <label className="option-row" key={item.id}>
+          <input type="checkbox" checked={addonIds.includes(item.id)}
+            disabled={!addonIds.includes(item.id) && ((group && count >= group.max) || !availableStock(data, product, held, size ?? null, [...selected, item]))}
+            onChange={event => {
+              const checked = event.currentTarget.checked;
+              setAddonIds(ids => checked ? [...ids, item.id] : ids.filter(id => id !== item.id));
+              setError('');
+            }} />
+          {item.photo && <ProductPhoto photo={item.photo} />}
+          <span>{item.name}</span>
+          {price > 0
+            ? <b className={extraFee ? 'motion-addon-price option-extra-fee' : 'motion-addon-price'}>+ {money(price)}</b>
+            : !hasIncluded && <b className="motion-addon-price">Incluso</b>}
+        </label>;
+      })}
       {!items.length && <small>Sem opções disponíveis neste momento.</small>}
     </fieldset>;
   }

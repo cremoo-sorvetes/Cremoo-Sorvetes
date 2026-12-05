@@ -111,6 +111,7 @@
 .catalog-group h2 { font-size: clamp(1.5rem, 2.85vw, 2.05rem); margin: 0 0 12px; color: #2b170f; }
 .shop-grid { gap: 14px; }
 .highlight-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.catalog-featured-badge { align-self: flex-start; }
 .shop-product { padding: 7px; border: 1px solid #fffdf9; box-shadow: var(--soft-shadow); border-radius: 18px; }
 .shop-product > .product-photo { border-radius: 12px; aspect-ratio: 1.5; }
 .highlight-grid > .shop-product > .product-photo { aspect-ratio: 1.16; object-fit: contain; background: #ead0bb; }
@@ -441,6 +442,15 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 .option-row { min-height: 46px; padding: 7px; border: 1px solid var(--border); border-radius: 9px; cursor: pointer; }
 .option-row:has(input:checked) { border-color: var(--brand); background: var(--pink); }
 .option-row > b { margin-left: auto; white-space: nowrap; }
+.option-row > .option-extra-fee {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--brand-deep);
+  font-size: .83rem;
+  font-variant-numeric: tabular-nums;
+}
 .option-row > input { width: 18px; min-height: 18px; margin: 0; flex: 0 0 18px; accent-color: var(--brand); }
 .option-row img, .photo-field > .product-photo { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 7px; }
 .photo-field { flex-wrap: wrap; }

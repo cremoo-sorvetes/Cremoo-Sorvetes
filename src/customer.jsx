@@ -149,19 +149,20 @@ export function Catalog({ searching }) {
     && !data.hiddenPosCollections.includes(item.category)
     && matchesCatalogSearch(item, query));
   products.sort((a, b) => order === 'asc' ? startingPrice(a) - startingPrice(b)
-    : order === 'desc' ? startingPrice(b) - startingPrice(a) : Number(b.featured) - Number(a.featured));
+    : order === 'desc' ? startingPrice(b) - startingPrice(a) : Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
   function addProduct(product) {
     if (hasProductOptions(product, data.addons)) setSelected(product.id);
     else if (changeCart('cart', product.id, 1)) tell('Adicionado à sacola.');
   }
   const selectedProduct = data.products.find(product => product.id === selected);
   const browsingAll = !searching && activeCategory === 'Todos' && !query;
-  const regularProducts = browsingAll ? products.filter(product => product.category !== 'Açaí') : products;
-  const showHighlights = browsingAll && order === 'featured' && regularProducts.some(product => product.featured);
-  const groups = showHighlights
-    ? [['Destaques da Semana', regularProducts.filter(product => product.featured)], ['Cardápio completo', regularProducts.filter(product => !product.featured)]]
-    : [[activeCategory === 'Todos' ? (searching || query ? 'Resultados da busca' : 'Cardápio') : activeCategory, regularProducts]];
-  if (browsingAll) groups.push(['Açaí', products.filter(product => product.category === 'Açaí')]);
+  const highlights = browsingAll && order === 'featured' ? products.filter(product => product.featured) : [];
+  const regularProducts = highlights.length ? products.filter(product => !product.featured) : products;
+  const groups = browsingAll ? [
+    ['Destaques da Semana', highlights, true],
+    [highlights.length ? 'Cardápio completo' : 'Cardápio', regularProducts.filter(product => product.category !== 'Açaí')],
+    ['Açaí', regularProducts.filter(product => product.category === 'Açaí')]
+  ] : [[activeCategory === 'Todos' ? 'Resultados da busca' : activeCategory, regularProducts]];
   return <section className="catalog-section">
     {searching && <h1>Buscar sabores</h1>}
     <div className="search catalog-search">
@@ -174,11 +175,13 @@ export function Catalog({ searching }) {
         <CollectionIcon name={name} />{name}
       </button>
     ))}</div>}
-    {groups.filter(([, items]) => items.length).map(([title, items], index) => <section className="catalog-group" key={title}>
+    {groups.filter(([, items]) => items.length).map(([title, items, highlighted]) => <section className="catalog-group" key={title}>
       <h2>{title}</h2>
-      <div className={`shop-grid${showHighlights && index === 0 ? ' highlight-grid' : ''}`}>{items.map(product => <article id={'catalog-product-' + product.id} className="shop-product" key={product.id}>
+      <div className={`shop-grid${highlighted ? ' highlight-grid' : ''}`}>{items.map(product => <article id={'catalog-product-' + product.id} className="shop-product" key={product.id}>
         <ProductPhoto photo={product.photo} />
-        <div className="product-copy"><h3>{product.name}</h3><p>{product.description}</p>
+        <div className="product-copy">
+          {product.featured && !highlighted && <span className="badge catalog-featured-badge">Destaque</span>}
+          <h3>{product.name}</h3><p>{product.description}</p>
           <div className="row between product-actions">
             <strong>{product.sizes?.length ? <small>Desde</small> : null}{money(startingPrice(product))}</strong>
             <button className="button primary motion-press" disabled={!availableStock(data, product, basket)} onClick={() => addProduct(product)}>
