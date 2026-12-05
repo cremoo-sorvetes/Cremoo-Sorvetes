@@ -2,6 +2,7 @@ import { onlineMethods } from './delivery-payment.js';
 import { hasCost } from './inventory-cost.js';
 import { applyStockUses, lastStockUses, stockCost, stockPlan } from './recipe-stock.js';
 import { orderReferral } from './partner-program.js';
+import { paidAddonProducts } from './paid-addons.js';
 
 export const categories = ['Sorvetes', 'Açaí', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
 export const posCollections = ['Todos', 'Favoritos', ...categories];
@@ -80,6 +81,10 @@ export const cartLines = (products, cart, addons = []) => Object.entries(cart).f
     price: (size?.price ?? product.price) + extras.reduce((sum, item) => sum + item.price, surcharge)
   }];
 });
+
+export function deliveryCartLines(data, cart = data.cart) {
+  return cartLines([...data.products, ...paidAddonProducts(data)], cart, data.addons);
+}
 
 export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode, visitId }) {
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };

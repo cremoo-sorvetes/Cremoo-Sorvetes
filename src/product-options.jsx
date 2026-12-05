@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
-import { addonSurcharge, availableAddons, cartKeyFor, cartLines, invalidOptionGroup, money } from './store';
+import { addonSurcharge, availableAddons, cartKeyFor, cartLines, deliveryCartLines, invalidOptionGroup, money } from './store';
+import { paidAddonPrice } from './paid-addons';
 import { availableStock } from './recipe-stock.js';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 import { photoTypes, resizePhoto } from './image-upload';
@@ -39,33 +40,42 @@ export function PhotoField({ label, photo, update }) {
 }
 
 export function Addons() {
-  const { data, setData, tell } = useShop();
+  const { data, commitData, flushCloud, tell } = useShop();
   const [editing, setEditing] = useState(null);
   const [photo, setPhoto] = useState('');
   const [recipe, setRecipe] = useState([]);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   function open(addon) {
     setEditing(addon);
     setPhoto(addon.photo ?? '');
     setRecipe(addon.recipe ?? []);
     setError('');
   }
-  function save(event) {
+  async function save(event) {
     event.preventDefault();
+    if (saving) return;
     const fields = new FormData(event.currentTarget);
     const name = fields.get('name').trim();
     if (!name) return setError('Preencha o nome do acompanhamento.');
     if (!validRecipe(recipe, data.ingredients)) return setError('Confira os insumos e as quantidades do acompanhamento.');
     const addon = {
       ...editing, id: editing.id ?? crypto.randomUUID(), name, photo, recipe,
-      price: Math.round(Number(fields.get('price')) * 100), active: fields.has('active')
+      price: Math.round(Number(fields.get('price')) * 100),
+      retailPrice: fields.get('retailPrice') ? Math.round(Number(fields.get('retailPrice')) * 100) : null,
+      active: fields.has('active')
     };
-    setData(current => ({
-      ...current,
-      addons: editing.id ? current.addons.map(item => item.id === editing.id ? addon : item) : [...current.addons, addon]
-    }));
-    setEditing(null);
-    tell('Acompanhamento salvo.');
+    setSaving(true);
+    setError('');
+    try {
+      const queued = commitData(current => ({
+        ...current,
+        addons: editing.id ? current.addons.map(item => item.id === editing.id ? addon : item) : [...current.addons, addon]
+      }), { optimistic: false });
+      if (!queued || !await flushCloud()) return setError('Não foi possível confirmar a gravação. Tente novamente.');
+      setEditing(null);
+      tell('Acompanhamento salvo.');
+    } finally { setSaving(false); }
   }
   return <>
     <div className="section-heading"><div><span className="eyebrow">Cardápio da loja</span><h1>Acompanhamentos</h1><p className="muted">Gerencie os adicionais que podem ser vinculados aos produtos.</p></div>
@@ -73,19 +83,21 @@ export function Addons() {
     </div>
     {!data.addons.length && <Empty>Cadastre um acompanhamento e vincule-o aos produtos que podem oferecê-lo.</Empty>}
     <div className="order-list">{data.addons.map(addon => <article className="panel row between" key={addon.id}>
-      <div className="stock-product"><ProductPhoto photo={addon.photo} /><span><b>{addon.name}</b><small>{money(addon.price)} · {addon.active ? 'Disponível' : 'Desativado'}</small></span></div>
+      <div className="stock-product"><ProductPhoto photo={addon.photo} /><span><b>{addon.name}</b><small>No produto {money(addon.price)} · Avulso {money(paidAddonPrice(addon))} · {addon.active ? 'Disponível' : 'Desativado'}</small></span></div>
       <button className="button outline" onClick={() => open(addon)} aria-label={`Editar ${addon.name}`}>Editar</button>
     </article>)}</div>
-    {editing && <Dialog title={editing.id ? 'Editar acompanhamento' : 'Novo acompanhamento'} close={() => setEditing(null)}>
+    {editing && <Dialog title={editing.id ? 'Editar acompanhamento' : 'Novo acompanhamento'} close={() => { if (!saving) setEditing(null); }}>
       <form onSubmit={save}>
         <label>Nome do acompanhamento<input name="name" defaultValue={editing.name} required /></label>
-        <label>Preço do acompanhamento em reais<input type="number" name="price" min="0" step="0.01" defaultValue={(editing.price ?? 0) / 100} required /></label>
+        <label>Preço dentro do produto em reais<input type="number" name="price" min="0" step="0.01" defaultValue={(editing.price ?? 0) / 100} required /></label>
+        <label>Preço avulso em reais<input type="number" name="retailPrice" min="0.01" step="0.01" defaultValue={editing.retailPrice ? editing.retailPrice / 100 : ''} />
+          <small>Em branco, usa o preço do acompanhamento. As opções inclusas saem a R$ 2,50 avulsas.</small></label>
         <PhotoField label="Foto do acompanhamento" photo={photo} update={setPhoto} />
         {editing.ingredientIds?.length > 0 && <p className="notice">Insumos identificados: {data.ingredients.filter(item => editing.ingredientIds.includes(item.id)).map(item => item.name).join(' · ')}.</p>}
         <RecipeFields legend="Insumos por porção" ingredients={data.ingredients} recipe={recipe} onChange={setRecipe} />
         <label className="check"><input type="checkbox" name="active" defaultChecked={editing.active ?? true} /> Disponível para venda</label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="button primary">Salvar acompanhamento</button>
+        <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar acompanhamento'}</button>
       </form>
     </Dialog>}
   </>;
@@ -104,7 +116,7 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
   const groups = product.optionGroups ?? [];
   const standalone = extras.filter(item => !groups.some(group => group.addonIds.includes(item.id)));
   const hasOptions = Boolean(extras.length || groups.length);
-  const held = !onChoose && cartKey ? cartLines(data.products, data[cartKey], data.addons) : [];
+  const held = onChoose || !cartKey ? [] : cartKey === 'cart' ? deliveryCartLines(data) : cartLines(data.products, data[cartKey], data.addons);
   const selectedIds = selected.map(item => item.id);
   const surcharge = addonSurcharge(product, selectedIds);
   const total = (size?.price ?? product.price) + selected.reduce((sum, item) => sum + item.price, surcharge);

@@ -8,6 +8,7 @@ import { packageUnits, productStockMode } from '../src/inventory-cost.js';
 import { partnerAccount } from '../src/partner-program.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 import { protectRequest } from './request-limits.js';
+import { paidAddonCollection, paidAddonProducts } from '../src/paid-addons.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons'];
@@ -87,6 +88,8 @@ export function customerProfile(user, code, includeDeliveryAddress = false) {
 export function customerShop(state, user, code) {
   const profile = customerProfile(user, code, true);
   const settings = state.settings;
+  const publicAddons = state.addons.filter(addon => addon.active);
+  const publicAddonIds = new Set(publicAddons.map(addon => addon.id));
   return {
     ingredients: null,
     hiddenPosCollections: state.hiddenPosCollections ?? [],
@@ -101,7 +104,9 @@ export function customerShop(state, user, code) {
         }) })
       };
     }),
-    addons: state.addons.filter(item => item.active).map(({ recipe, ingredientIds, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
+    addons: publicAddons.map(({ recipe, ingredientIds, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
+    paidAddons: paidAddonProducts(state).filter(item => publicAddonIds.has(item.standaloneAddonId))
+      .map(({ photo, recipe, stock, ...item }) => item),
     orders: user ? state.orders.filter(order => order.channel === 'Delivery' && order.customerId === user.id)
       .map(({ items, referral, courier, fiscalCpf, visitId, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, preparation, ...item }) => item) })) : [],
     customers: profile ? [profile] : [],
@@ -117,6 +122,10 @@ export function updateAdminState(current, patch) {
     throw failure(400, 'Confira as instruções de preparo dos produtos.');
   }
   if (fields.products) fields.products = fields.products.map(product => product.archivedAt && product.active ? { ...product, active: false } : product);
+  if (Object.hasOwn(fields, 'addons') && (!Array.isArray(fields.addons) || fields.addons.some(addon =>
+    !addon || addon.retailPrice != null && (!Number.isSafeInteger(addon.retailPrice) || addon.retailPrice < 1)))) {
+    throw failure(400, 'Confira o preço avulso dos acompanhamentos.');
+  }
   if (Object.hasOwn(fields, 'ingredients')) {
     const rows = fields.ingredients;
     if (!Array.isArray(rows) || rows.some(item => !item?.id || !item.name || !ingredientUnits.includes(item.unit)
@@ -128,7 +137,7 @@ export function updateAdminState(current, patch) {
   }
   if (Object.hasOwn(fields, 'hiddenPosCollections')) {
     if (!Array.isArray(fields.hiddenPosCollections)) throw failure(400, 'Configuração de coleções inválida.');
-    fields.hiddenPosCollections = posCollections.filter(name => fields.hiddenPosCollections.includes(name));
+    fields.hiddenPosCollections = [...posCollections, paidAddonCollection].filter(name => fields.hiddenPosCollections.includes(name));
   }
   return { ...current, ...fields };
 }

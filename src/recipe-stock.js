@@ -90,11 +90,19 @@ function availableFromUses(data, uses, reserved) {
 function publicAvailability(data, product, held, size, addons) {
   const count = predicate => held.reduce((sum, line) => sum + (predicate(line) ? line.qty : 0), 0);
   const sameProduct = line => line.id === product.id;
+  const addonRemaining = (addon, ids = [addon?.id]) => Number.isFinite(addon?.stock) ? addon.stock - held.reduce((sum, line) =>
+    sum + line.qty * (Number(ids.includes(line.standaloneAddonId)) + (line.addonIds ?? []).filter(id => ids.includes(id)).length), 0) : Infinity;
+  if (product.standaloneAddonId) {
+    const addon = data.addons.find(item => item.id === product.standaloneAddonId);
+    return Math.max(0, addonRemaining(addon, product.linkedAddonIds?.length ? product.linkedAddonIds : undefined));
+  }
   const stock = product.stockMode === 'recipe' && size ? size.stock : product.stock;
   const base = stock === null ? Infinity : (stock ?? 0) - count(line =>
     sameProduct(line) && (product.stockMode !== 'recipe' || !size || line.sizeId === size.id));
-  return Math.max(0, Math.min(base, ...addons.map(addon =>
-    Number.isFinite(addon.stock) ? addon.stock - count(line => line.addonIds?.includes(addon.id)) : Infinity)));
+  return Math.max(0, Math.min(base, ...addons.map(addon => {
+    const equivalent = data.paidAddons?.find(item => item.active && item.linkedAddonIds.includes(addon.id));
+    return addonRemaining(addon, equivalent?.linkedAddonIds);
+  })));
 }
 
 export function availableStock(data, product, held = [], size, addons = []) {

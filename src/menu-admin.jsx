@@ -6,6 +6,7 @@ import { CupSizeIcon } from './cup-size-icon';
 import { ProductSupply } from './product-supply';
 import { saleAvailability } from './recipe-stock.js';
 import { categories, money, posCollections, searchText, startingPrice } from './store';
+import { paidAddonCollection } from './paid-addons';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 
 function ProductEditor({ product, close }) {
@@ -131,6 +132,8 @@ function ProductOptionList({ items, empty, extra = false }) {
   </li>)}</ul>;
 }
 
+const managedCollections = [...posCollections, paidAddonCollection];
+
 export function PosCollections() {
   const { data, commitData, flushCloud } = useShop();
   const [draft, setDraft] = useState({});
@@ -146,7 +149,7 @@ export function PosCollections() {
     try {
       const queued = commitData(current => ({
         ...current,
-        hiddenPosCollections: posCollections.filter(name => draft[name] ?? current.hiddenPosCollections.includes(name))
+        hiddenPosCollections: managedCollections.filter(name => draft[name] ?? current.hiddenPosCollections.includes(name))
       }), { optimistic: false });
       if (queued && await flushCloud()) {
         setDraft({});
@@ -161,11 +164,11 @@ export function PosCollections() {
 
   return <>
     <h1>Coleções</h1>
-    <p className="muted">Escolha quais abas aparecem no PDV e no delivery. A aba Favoritos é exclusiva do PDV.</p>
+    <p className="muted">Escolha quais coleções aparecem nas vendas. Favoritos é exclusiva do PDV. Adicionais pagos é exclusiva do Delivery e da sacola.</p>
     <form className="panel pos-collections" onSubmit={save}>
       <fieldset disabled={saving}>
         <legend className="sr-only">Abas da tela de vendas</legend>
-        {posCollections.map(name => {
+        {managedCollections.map(name => {
           const active = !(draft[name] ?? data.hiddenPosCollections.includes(name));
           return <label className="pos-collection" key={name}>
             <span>{name}</span>

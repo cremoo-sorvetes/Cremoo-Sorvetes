@@ -21,6 +21,13 @@ const cents = amount => (amount / 100).toFixed(2);
 const sameCity = (first, second) => first.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
   === second.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 const fiscalIssue = message => failure(422, message);
+const nativeTaxSupported = rule => ['102', '103', '300', '400'].includes(rule.icms_situacao_tributaria)
+  && /^0[4-9]$/.test(rule.pis_situacao_tributaria) && /^0[4-9]$/.test(rule.cofins_situacao_tributaria);
+
+export function addonFiscalReady(config, id) {
+  const rule = config.rules?.[id];
+  return !incompleteFiscalFields(rule, config.regime).length && (config.provider !== 'native' || nativeTaxSupported(rule));
+}
 
 function validateFiscalFields(source, fields, label, regime) {
   return Object.fromEntries(fields.flatMap(field => {
@@ -96,12 +103,8 @@ export function validateFiscalSettings(input, previous, products, provider = 'fo
       if (!product.active) continue;
       const missing = incompleteFiscalFields(Object.hasOwn(rules, product.id) ? rules[product.id] : null, regime);
       if (missing.length) throw fiscalIssue(`${product.name} · Complete ${missing.map(field => field.label).join(', ')}.`);
-      if (provider === 'native') {
-        const rule = rules[product.id];
-        if (!['102', '103', '300', '400'].includes(rule.icms_situacao_tributaria)
-          || !/^0[4-9]$/.test(rule.pis_situacao_tributaria) || !/^0[4-9]$/.test(rule.cofins_situacao_tributaria)) {
-          throw fiscalIssue(`${product.name} · A tributação informada ainda não é atendida pelo emissor próprio.`);
-        }
+      if (provider === 'native' && !nativeTaxSupported(rules[product.id])) {
+        throw fiscalIssue(`${product.name} · A tributação informada ainda não é atendida pelo emissor próprio.`);
       }
     }
   }

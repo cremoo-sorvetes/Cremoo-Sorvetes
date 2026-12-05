@@ -33,6 +33,10 @@ const artwork = {
     <path d="M12.7 16.6a2.5 2.5 0 0 1 4.8-1.1M4 17.1h23.5c-.6 5-4.3 8.7-9.4 8.7h-4.7C8.3 25.8 4.6 22.1 4 17.1Z" fill="currentColor" fillOpacity=".12" />
     <path d="M12 28.5h7.5M9 21c1 1.3 2.4 2 4.1 2.3" />
   </>,
+  'Adicionais pagos': <>
+    <path d="M5 16h22l-2.7 8.1a3 3 0 0 1-2.8 2H10.5a3 3 0 0 1-2.8-2Z" fill="currentColor" fillOpacity=".12" />
+    <path d="M8 16a5 5 0 0 1 9.4-2.3A4 4 0 0 1 25 16M11 22c2.8-1.4 3.4 1.4 5.6.7 2-.6 2.6-2 4.5-.9M22 4v5m-2.5-2.5h5M11 4l1 2m-6 3 2 1" />
+  </>,
   Bebidas: <>
     <rect x="12.4" y="3" width="7.2" height="4" rx="1" />
     <path d="M12.5 7v3c0 1.5-4 2.4-4 5.2v11A2.8 2.8 0 0 0 11.3 29h9.4a2.8 2.8 0 0 0 2.8-2.8v-11c0-2.8-4-3.7-4-5.2V7" fill="currentColor" fillOpacity=".12" />

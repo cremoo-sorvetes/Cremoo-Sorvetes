@@ -5,6 +5,7 @@ import { failure } from '../server/cash-gateway.js';
 import { nativeConnection, nativeFiscal } from '../server/native-fiscal.js';
 import { limitAction } from '../server/request-limits.js';
 import { fiscalReceiptEmail, fiscalReceiptEmailStatus, retryFiscalReceiptEmails } from '../server/fiscal-mail.js';
+import { paidAddonProducts } from '../src/paid-addons.js';
 
 const publicSettings = config => {
   if (!config) return null;
@@ -110,7 +111,8 @@ export default jsonHandler(async req => {
   if (body.action !== 'settings') throw failure(400, 'Operação fiscal inválida.');
   const selectedProvider = provider ?? 'focus';
   const [{ data }, previous, selection] = await Promise.all([loadShop(db), fiscalConfig(db, selectedProvider), readGateway(db, 'config', 'fiscal-provider')]);
-  const next = validateFiscalSettings(body, previous, data.products, selectedProvider);
+  const addons = paidAddonProducts(data).map(addon => ({ ...addon, active: false }));
+  const next = validateFiscalSettings(body, previous, [...data.products, ...addons], selectedProvider);
   const activeProvider = selection?.provider ?? 'focus';
   if (selectedProvider === 'native') next.key = '';
   if (selectedProvider === 'focus' && next.key && (next.key !== previous?.key || !previous?.enabled && next.enabled)) await verifyFiscalToken(next);

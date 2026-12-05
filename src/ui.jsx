@@ -1,12 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { IceCream, Minus, Plus, X } from '@phosphor-icons/react';
-import { cartLines, initialData, money, quantity, registerOrder, subtotal } from './store';
+import { cartLines, deliveryCartLines, initialData, money, quantity, registerOrder, subtotal } from './store';
 import { availableLineStock } from './recipe-stock.js';
 import { cloudRequest, signOutFromDevice, supabase } from './cloud-client';
 import { deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
 import { deliveryVisit, trackDelivery } from './delivery-activity';
 import { CupSizeIcon } from './cup-size-icon';
 import { cupVolume } from './cup-sizes.js';
+import { CollectionIcon } from './collection-icon';
+import { paidAddonCollection } from './paid-addons';
 
 const Context = createContext(null);
 export const useShop = () => useContext(Context);
@@ -197,8 +199,9 @@ export function ShopProvider({ children, staff, directory }) {
 
   function changeCart(key, lineKey, change) {
     const existing = current.current;
-    const [line] = cartLines(existing.products, { [lineKey]: 1 }, existing.addons);
-    if (change > 0 && (!line?.active || !line.valid || availableLineStock(existing, line, cartLines(existing.products, existing[key], existing.addons)) < change)) {
+    const resolve = cart => key === 'cart' ? deliveryCartLines(existing, cart) : cartLines(existing.products, cart, existing.addons);
+    const [line] = resolve({ [lineKey]: 1 });
+    if (change > 0 && (!line?.active || !line.valid || availableLineStock(existing, line, resolve(existing[key])) < change)) {
       tell('Item ou quantidade indisponível.');
       return false;
     }
@@ -269,10 +272,10 @@ export function ShopProvider({ children, staff, directory }) {
   </Context.Provider>;
 }
 
-export function ProductPhoto({ photo }) {
+export function ProductPhoto({ photo, fallback }) {
   const bundled = typeof photo === 'string' && /^\/art\/(?:[\w-]+\/)*[\w.-]+\.(?:webp|png|jpe?g|avif)$/i.test(photo);
   if (typeof photo !== 'string' || (!bundled && !/^(data:image\/|https:\/\/)/i.test(photo))) {
-    return <div className="product-photo placeholder" aria-hidden="true"><IceCream size={50} /></div>;
+    return <div className="product-photo placeholder" aria-hidden="true">{fallback ?? <IceCream size={50} />}</div>;
   }
   return <img className="product-photo" src={photo} alt="" loading="lazy" decoding="async" />;
 }
@@ -304,15 +307,15 @@ export function Dialog({ title, close, children, wide, className = '' }) {
 
 export function Basket({ cartKey }) {
   const { data, changeCart } = useShop();
-  const lines = cartLines(data.products, data[cartKey], data.addons);
-  if (!lines.length) return <Empty>Seu pedido está vazio.</Empty>;
   const delivery = cartKey === 'cart';
+  const lines = delivery ? deliveryCartLines(data) : cartLines(data.products, data[cartKey], data.addons);
+  if (!lines.length) return <Empty>Seu pedido está vazio.</Empty>;
   const unavailable = <small className="error">Opções indisponíveis. Remova e adicione novamente.</small>;
   return <>
     <div className="basket-lines">{lines.map(item => <div className={delivery ? 'basket-line basket-line-delivery' : 'row between basket-line'} key={item.key}>
       {delivery ? <>
         <BasketItemDetails item={item} />
-        {!item.valid && unavailable}
+        {(!item.valid || !item.active) && unavailable}
         <strong className="basket-line-price">{money(item.price * item.qty)}</strong>
       </> : <div><b>{item.name}</b><ItemChoices choices={item.choices} /><small>{money(item.price * item.qty)}</small>{!item.valid && unavailable}</div>}
       <div className="quantity">
@@ -329,9 +332,10 @@ export function BasketItemDetails({ item, showQuantity = false }) {
   const size = item.selectedSize;
   const addons = size ? item.choices.slice(1) : item.choices;
   return <div className="basket-item-details">
-    <ProductPhoto photo={item.photo} />
+    <ProductPhoto photo={item.photo} fallback={item.standaloneAddonId ? <CollectionIcon name={paidAddonCollection} /> : undefined} />
     <div className="basket-item-copy">
       <b>{showQuantity && `${item.qty}× `}{item.name}</b>
+      {item.standaloneAddonId && <small className="basket-item-addons">Porção avulsa</small>}
       {size && <span className="basket-item-size"><CupSizeIcon volume={cupVolume(size)} />{size.name}</span>}
       {addons.length > 0 && <small className="basket-item-addons"><b>Opções:</b> {addons.join(' · ')}</small>}
       {item.addonSurcharge > 0 && <small className="basket-item-addons">Adicionais excedentes: + {money(item.addonSurcharge)} por unidade</small>}

@@ -3,6 +3,7 @@ import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
 import { ProviderLogo } from './provider-logo';
 import { useShop } from './ui';
+import { paidAddonProducts } from './paid-addons';
 
 const FiscalCatalog = lazy(() => import('./fiscal-catalog').then(module => ({ default: module.FiscalCatalog })));
 const loadNativeSettings = () => import('./native-fiscal-settings');
@@ -248,7 +249,7 @@ export function FiscalSettings() {
           <small>Permite emitir para Pix e cartão sem integração no balcão, quando aplicável ao seu enquadramento. Confirme essa condição com a contabilidade.</small></>}
       </fieldset>
       <Suspense fallback={<p role="status">Carregando dados fiscais dos produtos…</p>}>
-        <FiscalCatalog models={config.models} products={data.products} rules={config.rules} regime={config.regime} change={set} />
+        <FiscalCatalog models={config.models} products={[...data.products, ...paidAddonProducts(data)]} rules={config.rules} regime={config.regime} change={set} />
       </Suspense>
       <label className="pos-split-option"><input type="checkbox" checked={config.enabled} disabled={!storageReady || native && !nativeReady && !config.enabled}
         onChange={event => set('enabled', event.target.checked)} /> Ativar emissão automática no ambiente selecionado</label>

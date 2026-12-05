@@ -1,7 +1,8 @@
-import { awaitingDeliveryPayment, cartLines, registerOrder, subtotal } from '../src/store.js';
+import { awaitingDeliveryPayment, deliveryCartLines, registerOrder, subtotal } from '../src/store.js';
+import { paidAddonProducts } from '../src/paid-addons.js';
 import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-address.js';
 import { failure } from '../server/cash-gateway.js';
-import { fiscalConfig, scheduleFiscalOrder } from '../server/fiscal.js';
+import { addonFiscalReady, fiscalConfig, scheduleFiscalOrder } from '../server/fiscal.js';
 import { fiscalCpf } from '../src/fiscal-fields.js';
 import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop, identity, isStaff, jsonHandler, loadShop, requireStaff, saveShop, updateAdminState, writeGateway } from '../server/cloud-store.js';
 import { couponCode, customerInsights, quoteCoupon } from '../server/promotions.js';
@@ -45,13 +46,18 @@ function mobileDevice(userAgent, model) {
   return /^[\p{L}\p{N}][\p{L}\p{N} _+.-]{1,39}$/u.test(clean) && clean !== 'K' ? 'Android · ' + clean : 'Android';
 }
 
-function deliveryItems(state, cart) {
+function fiscalAddonIds(state, fiscal) {
+  if (!fiscal?.enabled || !fiscal.delivery) return undefined;
+  return paidAddonProducts(state).filter(product => addonFiscalReady(fiscal, product.id)).map(product => product.id);
+}
+
+function deliveryItems(state, cart, fiscal) {
   const entries = Object.entries(cart ?? {});
   if (!entries.length || entries.length > 40 || entries.some(([key, qty]) => key.length > 2048 || !Number.isSafeInteger(qty) || qty < 1 || qty > 100)) {
     throw failure(400, 'Confira os itens da sacola.');
   }
   let items;
-  try { items = cartLines(state.products, cart, state.addons); }
+  try { items = deliveryCartLines({ ...state, fiscalAddonIds: fiscalAddonIds(state, fiscal) }, cart); }
   catch { throw failure(409, 'Revise as opções dos itens da sacola.'); }
   if (items.length !== entries.length || items.some(item => !item.active || !item.valid)) throw failure(409, 'Revise os produtos disponíveis na sacola.');
   return items;
@@ -76,7 +82,10 @@ export default jsonHandler(async req => {
     }
     const [codes, fiscal] = await Promise.all([customerCodes(db, user ? [user.id] : []), fiscalConfig(db)]);
     const view = customerShop(data, user, codes.get(user?.id));
-    if (fiscal?.enabled && fiscal.delivery) view.settings.fiscalDelivery = { city: fiscal.city };
+    if (fiscal?.enabled && fiscal.delivery) {
+      view.settings.fiscalDelivery = { city: fiscal.city };
+      view.fiscalAddonIds = fiscalAddonIds(data, fiscal);
+    }
     return { revision, data: view };
   }
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
@@ -84,8 +93,8 @@ export default jsonHandler(async req => {
   const body = req.body ?? {};
   if (body.action === 'coupon') {
     await limitAction(db, req, 'coupon', { userId: user.id, limit: 12, ipLimit: 60 });
-    const { data } = await loadShop(db);
-    return quoteCoupon(data, user.id, body.code, subtotal(deliveryItems(data, body.cart)), data.settings.fee);
+    const [{ data }, fiscal] = await Promise.all([loadShop(db), fiscalConfig(db)]);
+    return quoteCoupon(data, user.id, body.code, subtotal(deliveryItems(data, body.cart, fiscal)), data.settings.fee);
   }
   if (body.action === 'admin') {
     requireStaff(user);
@@ -131,7 +140,7 @@ export default jsonHandler(async req => {
     if (current.orders.filter(order => order.customerId === user.id && awaitingDeliveryPayment(order)).length >= 3) {
       throw failure(409, 'Você já tem três pedidos aguardando pagamento. Acompanhe ou cancele um deles no histórico.');
     }
-    const items = deliveryItems(current, cart);
+    const items = deliveryItems(current, cart, fiscal);
     const base = subtotal(items);
     const coupon = couponCode(body.coupon) ? quoteCoupon(current, user.id, body.coupon, base, current.settings.fee) : null;
     if (coupon && coupon.discount !== body.couponDiscount) throw failure(409, 'O desconto mudou. Aplique novamente o cupom para conferir o total.');

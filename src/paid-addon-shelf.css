@@ -1,0 +1,83 @@
+.cart-addons {
+  display: grid;
+  gap: 13px;
+  margin-block: 12px;
+  padding: clamp(12px, 3.5vw, 18px);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: radial-gradient(ellipse at top left, var(--pink), transparent 70%), var(--cream);
+}
+.cart-addons-heading { display: flex; align-items: center; gap: 10px; }
+.cart-addons-heading h3 { margin: 0; font-size: 1.25rem; line-height: 1.1; }
+.cart-addons-heading p { margin: 3px 0 0; color: var(--muted); font-size: .88rem; line-height: 1.25; }
+.cart-addons-icon {
+  flex: 0 0 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--on-dark);
+  background: var(--header-bg);
+}
+.cart-addons-icon svg { width: 25px; height: 25px; }
+.paid-addon-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.paid-addon-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 9px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px #47231114;
+}
+.paid-addon-card:nth-child(3n + 2) { --addon-tile: #f9ebd1; }
+.paid-addon-card:nth-child(3n) { --addon-tile: #f4dfca; }
+.paid-addon-visual {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--addon-tile, var(--pink));
+  color: var(--brand-deep);
+}
+.paid-addon-visual .product-photo { height: 48px; }
+.paid-addon-visual .placeholder { background: transparent; color: inherit; }
+.paid-addon-copy h3 { font: 800 .92rem/1.18 Nunito, sans-serif; margin: 0 0 3px; overflow-wrap: anywhere; }
+.paid-addon-copy strong { display: block; color: var(--brand-deep); font: 750 .95rem/1.15 Outfit, sans-serif; }
+.paid-addon-copy small { color: var(--muted); }
+.paid-addon-add {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--pink);
+  color: var(--brand-deep);
+}
+.paid-addon-add:hover:enabled { background: var(--header-bg); color: var(--on-dark); }
+.paid-addon-add span { display: inline-flex; align-items: center; gap: 2px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.cart-addons-more {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--brand-deep);
+  font-size: .88rem;
+  font-weight: 850;
+}
+.cart-addons-more[aria-expanded="true"] svg { transform: rotate(180deg); }

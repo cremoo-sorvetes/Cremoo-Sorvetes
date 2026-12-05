@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Bag, CaretDown, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
-import { awaitingDeliveryPayment, cartKeyFor, cartLines, date, hasProductOptions, money, quantity, startingPrice, subtotal } from './store';
+import { awaitingDeliveryPayment, cartKeyFor, date, deliveryCartLines, hasProductOptions, money, quantity, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
 import { Basket, BasketItemDetails, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
 import { ProductSelection } from './product-options';
@@ -18,6 +18,8 @@ import { fiscalCpf } from './fiscal-fields';
 import { Turnstile, turnstileSiteKey } from './turnstile.jsx';
 import { trackDelivery } from './delivery-activity';
 import { matchesCatalogSearch } from './catalog-discovery';
+import { paidAddonCollection, paidAddonProducts } from './paid-addons';
+import { CartAddons, PaidAddonCards } from './paid-addon-shelf';
 import './delivery-checkout.css';
 
 const ProfilePartners = lazy(() => import('./partners-ui').then(module => ({ default: module.ProfilePartners })));
@@ -53,7 +55,7 @@ function CartDrawer({ drawer, items, onClose }) {
         <h2 id="cart-drawer-title"><Bag size={23} /> Sua sacola</h2>
         <button type="button" className="icon outline" aria-label="Fechar sacola" onClick={() => drawer.current.close()}><X size={20} /></button>
       </header>
-      <div className="cart-drawer-items"><Basket cartKey="cart" /></div>
+      <div className="cart-drawer-items"><Basket cartKey="cart" /><CartAddons items={items} /></div>
       <footer className="cart-drawer-actions">
         {items.length > 0 && <a className="button primary" href={href('checkout')} onClick={() => drawer.current.close()}>Continuar para entrega <ArrowRight size={18} /></a>}
         <div className="cart-drawer-secondary">
@@ -93,7 +95,7 @@ export function CustomerShell({ page, children }) {
   const drawer = useRef(null);
   const initialFeedbackVersion = useRef(cartFeedback?.version ?? 0);
   const auth = ['login', 'signup', 'recover'].includes(page);
-  const items = cartLines(data.products, data.cart, data.addons);
+  const items = deliveryCartLines(data);
   const count = quantity(items);
   const addressLabel = typeof deliveryAddress === 'string' ? deliveryAddress
     : deliveryAddress && `${deliveryAddress.street}, ${deliveryAddress.number}`;
@@ -142,14 +144,19 @@ export function Catalog({ searching }) {
     url.searchParams.delete('produto');
     history.replaceState(history.state, '', url);
   }, [data.products, searching]);
-  const basket = cartLines(data.products, data.cart, data.addons);
-  const visibleCategories = ['Todos', ...categoryOrder].filter(name => !data.hiddenPosCollections.includes(name));
+  const basket = deliveryCartLines(data);
+  const saleAddons = paidAddonProducts(data).filter(product => product.active);
+  const visibleCategories = ['Todos', ...categoryOrder, ...(saleAddons.length ? [paidAddonCollection] : [])]
+    .filter(name => !data.hiddenPosCollections.includes(name));
   const activeCategory = visibleCategories.includes(category) ? category : 'Todos';
   const products = data.products.filter(item => item.active && (activeCategory === 'Todos' || item.category === activeCategory)
     && !data.hiddenPosCollections.includes(item.category)
     && matchesCatalogSearch(item, query));
   products.sort((a, b) => order === 'asc' ? startingPrice(a) - startingPrice(b)
     : order === 'desc' ? startingPrice(b) - startingPrice(a) : Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
+  const listedAddons = activeCategory === paidAddonCollection || activeCategory === 'Todos' && (searching || query)
+    ? saleAddons.filter(product => matchesCatalogSearch(product, query)).sort((a, b) =>
+      order === 'asc' ? a.price - b.price : order === 'desc' ? b.price - a.price : a.name.localeCompare(b.name, 'pt-BR')) : [];
   function addProduct(product) {
     if (hasProductOptions(product, data.addons)) setSelected(product.id);
     else if (changeCart('cart', product.id, 1)) tell('Adicionado à sacola.');
@@ -197,7 +204,11 @@ export function Catalog({ searching }) {
         </div>
       </article>)}</div>
     </section>)}
-    {!products.length && <Empty>{data.products.length ? 'Nenhum produto encontrado para a busca.' : 'O cardápio ainda está vazio.'}</Empty>}
+    {!!listedAddons.length && <section className="catalog-group">
+      <h2>{paidAddonCollection}</h2>
+      <PaidAddonCards products={listedAddons} basket={basket} />
+    </section>}
+    {!products.length && !listedAddons.length && <Empty>{data.products.length ? 'Nenhum produto encontrado para a busca.' : 'O cardápio ainda está vazio.'}</Empty>}
     {selectedProduct?.active && <ProductSelection product={selectedProduct} cartKey="cart" close={() => setSelected(null)} />}
     {sorting && <Dialog title="Ordenar cardápio" close={() => setSorting(false)}><form onSubmit={event => {
       event.preventDefault();
@@ -210,13 +221,14 @@ export function Catalog({ searching }) {
 export function Cart({ paying }) {
   const { data } = useShop();
   if (paying) return <DeliveryCheckout />;
-  const items = cartLines(data.products, data.cart, data.addons);
+  const items = deliveryCartLines(data);
   return <div className="delivery-checkout">
     <header className="delivery-checkout-heading"><h1>Sua sacola</h1></header>
     <div className="delivery-checkout-grid">
       <section className="panel delivery-checkout-card" aria-labelledby="basket-items-title">
         <h2 id="basket-items-title">Itens do pedido</h2>
         <Basket cartKey="cart" />
+        <CartAddons items={items} />
         <a className="delivery-checkout-text-link" href={href('delivery')}>Voltar ao cardápio</a>
       </section>
       {!!items.length && <section className="panel delivery-checkout-card delivery-checkout-summary">
@@ -262,7 +274,7 @@ function DeliveryCheckout() {
   const accountHeading = useRef(null);
   const checkoutHeading = useRef(null);
   const checkoutForm = useId();
-  const items = cartLines(data.products, data.cart, data.addons);
+  const items = deliveryCartLines(data);
   const hasItems = items.length > 0;
   const fee = hasItems ? data.settings.fee : 0;
   const cartSignature = JSON.stringify([data.session, fee, items.map(item => [item.key, item.qty, item.price])]);
@@ -463,6 +475,7 @@ function DeliveryCheckout() {
 
 export function History() {
   const { data, customer, setData, tell } = useShop();
+  const catalog = [...data.products, ...paidAddonProducts(data)];
   const orders = data.orders.filter(order => order.channel === 'Delivery' && order.customerId === data.session)
     .sort((first, second) => Number(awaitingDeliveryPayment(second)) - Number(awaitingDeliveryPayment(first)));
   function reorder(order) {
@@ -470,9 +483,9 @@ export function History() {
     let added = 0;
     for (const item of order.items) {
       const key = cartKeyFor(item.id, item.sizeId, item.addonIds);
-      const [line] = cartLines(data.products, { [key]: 1 }, data.addons);
+      const [line] = deliveryCartLines(data, { [key]: 1 });
       if (!line?.active || !line.valid) continue;
-      const available = availableLineStock(data, line, cartLines(data.products, cart, data.addons));
+      const available = availableLineStock(data, line, deliveryCartLines(data, cart));
       if (available <= 0) continue;
       const count = Math.min(available, item.qty);
       cart[key] = (cart[key] ?? 0) + count;
@@ -492,7 +505,7 @@ export function History() {
       <div className="row between"><h2>Pedido #{order.id}</h2><div className="order-meta"><time dateTime={order.created}>{date(order.created)}</time><span className="badge">{order.status}</span></div></div>
       {awaitingDeliveryPayment(order) && <DeliveryPaymentActions order={order} />}
       <ul className="plain-list">{order.items.map(item => {
-        const product = data.products.find(product => product.id === item.id);
+        const product = catalog.find(product => product.id === item.id);
         const photo = product?.sizes?.find(size => size.id === item.sizeId)?.photo || product?.photo;
         return <li className="row" key={item.key ?? item.id}>
           <ProductPhoto photo={photo} /><span><b>{item.qty}×</b> {item.name}<ItemChoices choices={item.choices} /></span>
