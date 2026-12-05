@@ -22,7 +22,7 @@ function ClientOrder({ order, open, toggle }) {
         <ul className="plain-list">{order.items.map((item, index) => <li className="row between" key={`${item.key ?? item.id}:${index}`}>
           <span>{item.qty}× {item.name}<ItemChoices choices={item.choices} /></span><b>{money(item.qty * item.price)}</b>
         </li>)}</ul>
-        {order.address && <p>Endereço do pedido · {order.address}</p>}
+        {order.address && <p><b>Endereço do pedido</b> · {order.address}</p>}
         {paid ? orderPayments(order).map(({ method, amount }, index) => <p key={`${method}:${index}`}>{method} · {money(amount)}</p>)
           : order.method && <p>Forma selecionada · {order.method}</p>}
         <FiscalInvoice order={order} staff />
@@ -39,17 +39,16 @@ export function ClientProfile({ customer, close }) {
   const account = data.partners[customer.id];
   const roles = [account?.influencer?.active && 'Influencer', account?.courier?.active && 'Entregador'].filter(Boolean);
   const fields = [
-    ['ID do cliente', customer.code], ['E-mail', customer.email], ['Telefone', customer.phone],
-    ['Endereço de entrega', customer.address], ['Comportamento', campaigns[customer.segment]?.label],
-    ['Produto mais pedido', customer.mostOrdered], ['Último celular no delivery', customer.device], ['Cargos ativos', roles.join(' · ')]
+    ['ID do cliente', customer.code], ['Telefone', customer.phone], ['E-mail', customer.email, 'client-profile-email'],
+    ['Comportamento', campaigns[customer.segment]?.label], ['Produto mais pedido', customer.mostOrdered],
+    ['Último celular no delivery', customer.device], ['Cargos ativos', roles.join(' · ')],
+    ['Endereço de entrega', customer.address, 'client-profile-address']
   ];
-  return <Dialog title={customer.name} close={close} wide className="client-profile">
-    <div className="client-profile-info">
-      <CustomerAvatar customer={customer} staff decorative />
-      <dl className="client-profile-fields">{fields.map(([label, value]) => <div key={label}>
-        <dt>{label}</dt><dd>{value || '—'}</dd>
-      </div>)}</dl>
-    </div>
+  const title = <span className="client-profile-title"><CustomerAvatar customer={customer} staff decorative /><span>{customer.name}</span></span>;
+  return <Dialog title={title} close={close} wide className="client-profile">
+    <dl className="client-profile-fields">{fields.map(([label, value, className]) => <div key={label} className={className}>
+      <dt>{label}</dt><dd>{value || '—'}</dd>
+    </div>)}</dl>
     <section className="client-history">
       <h3>Histórico de pedidos <small>{orders.length}</small></h3>
       {orders.length ? <ul className="client-order-list">{orders.map(order => <ClientOrder key={order.id}

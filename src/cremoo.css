@@ -320,11 +320,13 @@
 .client-profile header { gap: 12px; flex-wrap: nowrap; }
 .client-profile header h2 { min-width: 0; margin: 0; }
 .client-profile header .icon { flex-shrink: 0; }
-.client-profile-info { display: flex; align-items: flex-start; gap: 16px; }
-.client-profile-info .profile-avatar { width: 58px; height: 58px; flex: 0 0 58px; font-size: 1.05rem; }
-.client-profile-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); flex: 1; gap: 12px 18px; min-width: 0; margin: 0; }
+.client-profile-title { display: flex; align-items: center; gap: 12px; }
+.client-profile-title .profile-avatar { width: 48px; height: 48px; flex: 0 0 48px; font-size: 1rem; }
+.client-profile-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: 10px 16px; margin: 0; }
 .client-profile-fields dt, .client-order-trigger small { color: var(--muted); font-size: .84rem; }
-.client-profile-fields dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.client-profile-fields dd { margin: 2px 0 0; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.client-profile-email { grid-column: span 2; }
+.client-profile-address { grid-column: 1 / -1; }
 .client-history { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 16px; }
 .client-history h3 { display: flex; align-items: center; gap: 8px; }
 .client-history h3 small { padding: 3px 9px; border-radius: 999px; background: var(--pink); color: var(--brand-deep); }
@@ -334,8 +336,15 @@
 .client-order-trigger:hover, .client-order-trigger[aria-expanded="true"] { background: var(--pink); }
 .client-order-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .client-order-trigger > strong { white-space: nowrap; }
-.client-order-details { padding: 0 12px 12px; }
+.client-order-details { padding: 2px 12px 12px; overflow-wrap: anywhere; }
+.client-order-details .plain-list { margin: 0; }
+.client-order-details .plain-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.client-order-details .plain-list li > b { white-space: nowrap; }
+.client-order-details > p, .client-order-details > div > p { margin: 8px 0 0; }
 @media (max-width: 520px) {
+  dialog.client-profile { max-width: calc(100% - 24px); padding: 14px; }
+  .client-profile-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  .client-profile-title .profile-avatar { width: 40px; height: 40px; flex-basis: 40px; }
   .client-order-trigger { grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 8px; }
   .client-order-trigger .badge { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
 }
