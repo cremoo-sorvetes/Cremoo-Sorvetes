@@ -1,10 +1,30 @@
-export const cupVolumes = [200, 300, 400, 500, 700];
+export const cupDesigns = {
+  50: { top: 28, half: 9, base: 6, color: '#ffe6d7' },
+  100: { top: 25, half: 10, base: 6, color: '#fbe5bd' },
+  150: { top: 22, half: 10, base: 7, color: '#ffc6c4' },
+  200: { top: 19, half: 11, base: 7, color: '#ffddd3' },
+  230: { top: 18, half: 10.5, base: 7.5, color: '#f7c5ce' },
+  300: { top: 16, half: 11, base: 7, color: '#fbe5bd' },
+  350: { top: 14.5, half: 11.5, base: 7.5, color: '#ffdcbf' },
+  400: { top: 13, half: 12, base: 8, color: '#ffd1cd' },
+  500: { top: 10, half: 13, base: 9, color: '#f9dfa9' },
+  550: { top: 9, half: 14, base: 9.5, color: '#ffc7b5' },
+  700: { top: 6, half: 15, base: 11, color: '#f7b8b5' },
+  770: { top: 5, half: 16, base: 11.5, color: '#f5b3c8' },
+  1000: { top: 4, half: 17, base: 12, color: '#f9d3a4' }
+};
+
+export const cupVolumes = Object.keys(cupDesigns).map(Number);
+const cupLabel = volume => volume === 1000 ? '1 L' : `${volume} ml`;
 
 export function cupVolume(size) {
-  if (cupVolumes.includes(size.volumeMl)) return size.volumeMl;
-  const match = typeof size.name === 'string' && size.name.trim().match(/^(?:copo\s+(?:de\s+)?)?(\d{3})\s*ml$/i);
-  const volume = Number(match?.[1]);
-  return cupVolumes.includes(volume) ? volume : null;
+  const storedVolume = Number(size?.volumeMl);
+  if (Number.isSafeInteger(storedVolume) && storedVolume > 0) return storedVolume;
+  const match = typeof size?.name === 'string' && size.name.trim().match(/^(?:copo\s+(?:de\s+)?)?(\d+(?:[.,]\d{1,3})?)\s*(ml|l)$/i);
+  if (!match) return null;
+  const number = Number(match[1].replace(',', '.'));
+  const volume = match[2].toLowerCase() === 'l' ? Math.round(number * 1000) : number;
+  return Number.isSafeInteger(volume) && volume > 0 ? volume : null;
 }
 
 export function cupSizeOptions(sizes = []) {
@@ -12,15 +32,14 @@ export function cupSizeOptions(sizes = []) {
   const legacy = [];
   for (const size of sizes) {
     const volume = cupVolume(size);
-    if (volume && !matched.has(volume)) matched.set(volume, size);
+    if (cupVolumes.includes(volume) && !matched.has(volume)) matched.set(volume, size);
     else legacy.push({ ...size, selected: true });
   }
   return [
     ...cupVolumes.map(volumeMl => {
       const saved = matched.get(volumeMl);
       return {
-        id: saved?.id ?? `cup-${volumeMl}`, name: `${volumeMl} ml`, volumeMl,
-        ...(saved && { price: saved.price, photo: saved.photo, recipe: saved.recipe }),
+        id: `cup-${volumeMl}`, name: cupLabel(volumeMl), ...saved, volumeMl,
         selected: Boolean(saved)
       };
     }),

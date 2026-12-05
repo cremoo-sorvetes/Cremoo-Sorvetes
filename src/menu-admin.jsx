@@ -124,7 +124,7 @@ function ProductAddonField({ addon, checked }) {
 function ProductOptionList({ items, empty, extra = false }) {
   if (!items.length) return <span className="muted">{empty}</span>;
   return <ul className="catalog-option-list">{items.map(item => <li key={item.id}>
-    {!extra && cupVolume(item) ? <CupSizeIcon volume={cupVolume(item)} /> : item.photo && <ProductPhoto photo={item.photo} />}
+    {!extra && (cupVolume(item) || !item.photo) ? <CupSizeIcon volume={cupVolume(item)} /> : item.photo && <ProductPhoto photo={item.photo} />}
     <span><b>{item.name}</b>{item.active === false && <small>Desativado</small>}</span>
     <span className="catalog-option-price">{extra ? '+ ' : ''}{money(item.price)}</span>
   </li>)}</ul>;

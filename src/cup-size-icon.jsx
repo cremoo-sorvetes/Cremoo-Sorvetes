@@ -1,16 +1,10 @@
 import React from 'react';
-
-const cups = {
-  200: { top: 19, half: 11, base: 7, color: '#ffddd3' },
-  300: { top: 16, half: 11, base: 7, color: '#fbe5bd' },
-  400: { top: 13, half: 12, base: 8, color: '#ffd1cd' },
-  500: { top: 10, half: 13, base: 9, color: '#f9dfa9' },
-  700: { top: 6, half: 15, base: 11, color: '#f7b8b5' }
-};
+import { cupDesigns, cupVolumes } from './cup-sizes.js';
 
 export function CupSizeIcon({ volume }) {
-  const cup = cups[volume];
-  if (!cup) return null;
+  const value = volume ?? 300;
+  const cup = cupDesigns[value] ?? cupDesigns[cupVolumes.reduce((previous, current) =>
+    Math.abs(current - value) < Math.abs(previous - value) ? current : previous)];
   const { top, half, base, color } = cup;
   const left = 24 - half;
   const width = half * 2;
@@ -23,6 +17,6 @@ export function CupSizeIcon({ volume }) {
     <rect x={left - 1} y={top - 2} width={width + 2} height="6" rx="3" fill="#c91540" stroke="#801333" strokeWidth="1.5" />
     <path d={`M${left + 3} ${top + 1}h${half - 4}`} fill="none" stroke="#ffe9dc" strokeWidth="1.2" strokeLinecap="round" />
     <path d={`M20 ${face}q4 5 8 0`} fill="none" stroke="#801333" strokeWidth="1.8" strokeLinecap="round" />
-    <path d={`M${48 - left + 2} ${top - 2}l2-3m1 5 3-1`} fill="none" stroke="#c91540" strokeWidth="1.5" strokeLinecap="round" />
+    <path d={`M${Math.min(41, 50 - left)} ${Math.max(4, top - 2)}l2-3m1 5 3-1`} fill="none" stroke="#c91540" strokeWidth="1.5" strokeLinecap="round" />
   </svg>;
 }

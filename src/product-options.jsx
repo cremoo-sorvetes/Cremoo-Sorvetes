@@ -150,7 +150,7 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
         {sizes.map(item => <label className="option-row" key={item.id}>
           <input type="radio" name="cup-size" value={item.id} checked={item.id === sizeId}
             disabled={!availableStock(data, product, held, item)} onChange={() => { setSizeId(item.id); setError(''); }} />
-          {cupVolume(item) ? <CupSizeIcon volume={cupVolume(item)} /> : item.photo && <ProductPhoto photo={item.photo} />}
+          {cupVolume(item) || !item.photo ? <CupSizeIcon volume={cupVolume(item)} /> : <ProductPhoto photo={item.photo} />}
           <span>{item.name}</span><b>{money(item.price)}</b>
         </label>)}
       </fieldset> : <>
