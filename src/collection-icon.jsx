@@ -26,6 +26,13 @@ const artwork = {
     <path d="M3.8 16h24.4c-.8 5-4.5 8.9-9.8 8.9h-4.8c-5.3 0-9-3.9-9.8-8.9Z" fill="currentColor" fillOpacity=".12" />
     <path d="M11.8 28h8.4" />
   </>,
+  Açaí: <>
+    <path d="m19.7 16.5 5-7.8m-.5 1c-1.4-1.3-1-3.4.5-5.2 1.4-1.6 3.2-2 4.1-1.1s.5 2.9-.8 4.4c-1.3 1.7-2.9 2.5-3.8 1.9Z" />
+    <circle cx="9" cy="13.6" r="2.5" fill="currentColor" fillOpacity=".12" />
+    <circle cx="14.1" cy="10.6" r="2.6" fill="currentColor" fillOpacity=".12" />
+    <path d="M12.7 16.6a2.5 2.5 0 0 1 4.8-1.1M4 17.1h23.5c-.6 5-4.3 8.7-9.4 8.7h-4.7C8.3 25.8 4.6 22.1 4 17.1Z" fill="currentColor" fillOpacity=".12" />
+    <path d="M12 28.5h7.5M9 21c1 1.3 2.4 2 4.1 2.3" />
+  </>,
   Bebidas: <>
     <rect x="12.4" y="3" width="7.2" height="4" rx="1" />
     <path d="M12.5 7v3c0 1.5-4 2.4-4 5.2v11A2.8 2.8 0 0 0 11.3 29h9.4a2.8 2.8 0 0 0 2.8-2.8v-11c0-2.8-4-3.7-4-5.2V7" fill="currentColor" fillOpacity=".12" />

@@ -122,7 +122,7 @@ export function CustomerShell({ page, children }) {
   </div>;
 }
 
-const categoryOrder = ['Potes', 'Picolés', 'Milkshakes', 'Sorvetes', 'Bebidas'];
+const categoryOrder = ['Potes', 'Picolés', 'Milkshakes', 'Sorvetes', 'Açaí', 'Bebidas'];
 
 export function Catalog({ searching }) {
   const { data, changeCart, tell, cartFeedback } = useShop();
@@ -146,6 +146,7 @@ export function Catalog({ searching }) {
   const visibleCategories = ['Todos', ...categoryOrder].filter(name => !data.hiddenPosCollections.includes(name));
   const activeCategory = visibleCategories.includes(category) ? category : 'Todos';
   const products = data.products.filter(item => item.active && (activeCategory === 'Todos' || item.category === activeCategory)
+    && !data.hiddenPosCollections.includes(item.category)
     && matchesCatalogSearch(item, query));
   products.sort((a, b) => order === 'asc' ? startingPrice(a) - startingPrice(b)
     : order === 'desc' ? startingPrice(b) - startingPrice(a) : Number(b.featured) - Number(a.featured));
@@ -154,10 +155,13 @@ export function Catalog({ searching }) {
     else if (changeCart('cart', product.id, 1)) tell('Adicionado à sacola.');
   }
   const selectedProduct = data.products.find(product => product.id === selected);
-  const showHighlights = !searching && activeCategory === 'Todos' && !query && order === 'featured' && products.some(product => product.featured);
+  const browsingAll = !searching && activeCategory === 'Todos' && !query;
+  const regularProducts = browsingAll ? products.filter(product => product.category !== 'Açaí') : products;
+  const showHighlights = browsingAll && order === 'featured' && regularProducts.some(product => product.featured);
   const groups = showHighlights
-    ? [['Destaques da Semana', products.filter(product => product.featured)], ['Cardápio completo', products.filter(product => !product.featured)]]
-    : [[activeCategory === 'Todos' ? (searching || query ? 'Resultados da busca' : 'Cardápio') : activeCategory, products]];
+    ? [['Destaques da Semana', regularProducts.filter(product => product.featured)], ['Cardápio completo', regularProducts.filter(product => !product.featured)]]
+    : [[activeCategory === 'Todos' ? (searching || query ? 'Resultados da busca' : 'Cardápio') : activeCategory, regularProducts]];
+  if (browsingAll) groups.push(['Açaí', products.filter(product => product.category === 'Açaí')]);
   return <section className="catalog-section">
     {searching && <h1>Buscar sabores</h1>}
     <div className="search catalog-search">

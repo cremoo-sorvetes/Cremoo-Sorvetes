@@ -3,7 +3,7 @@ import { hasCost } from './inventory-cost.js';
 import { applyStockUses, lastStockUses, stockCost, stockPlan } from './recipe-stock.js';
 import { orderReferral } from './partner-program.js';
 
-export const categories = ['Sorvetes', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
+export const categories = ['Sorvetes', 'Açaí', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
 export const posCollections = ['Todos', 'Favoritos', ...categories];
 export const methods = ['Pix', 'Cartão', 'Dinheiro'];
 export const externalMethods = ['PIX Externo', 'Crédito Externo', 'Débito Externo'];

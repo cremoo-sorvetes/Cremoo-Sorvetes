@@ -2,6 +2,7 @@ import { searchText } from './store.js';
 
 const categories = {
   Sorvetes: { type: 'Sorvete', terms: 'sorvete gelado sobremesa' },
+  Açaí: { type: 'Açaí', terms: 'acai açaí sobremesa tigela copo' },
   Potes: { type: 'Pote de sorvete', terms: 'pote sorvete sobremesa' },
   Milkshakes: { type: 'Milkshake', terms: 'milkshake milk shake batido sobremesa' },
   Picolés: { type: 'Picolé', terms: 'picole sorvete no palito' },
