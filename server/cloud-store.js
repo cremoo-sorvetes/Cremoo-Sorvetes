@@ -8,7 +8,7 @@ import { packageUnits, productStockMode } from '../src/inventory-cost.js';
 import { partnerAccount } from '../src/partner-program.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 import { protectRequest } from './request-limits.js';
-import { paidAddonCollection, paidAddonProducts } from '../src/paid-addons.js';
+import { paidAddonProducts } from '../src/paid-addons.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons'];
@@ -137,7 +137,7 @@ export function updateAdminState(current, patch) {
   }
   if (Object.hasOwn(fields, 'hiddenPosCollections')) {
     if (!Array.isArray(fields.hiddenPosCollections)) throw failure(400, 'Configuração de coleções inválida.');
-    fields.hiddenPosCollections = [...posCollections, paidAddonCollection].filter(name => fields.hiddenPosCollections.includes(name));
+    fields.hiddenPosCollections = posCollections.filter(name => fields.hiddenPosCollections.includes(name));
   }
   return { ...current, ...fields };
 }

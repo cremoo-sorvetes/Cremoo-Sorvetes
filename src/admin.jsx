@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, Printer, ShoppingCart, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
-import { cartLines, date, exportCsv, hasProductOptions, isPendingDelivery, money, orderPayments, posCollections, searchText, startingPrice, subtotal, visibleToStore } from './store';
+import { date, exportCsv, hasProductOptions, isPendingDelivery, money, orderPayments, posCartLines, posCollections, posProducts, searchText, startingPrice, subtotal, visibleToStore } from './store';
+import { paidAddonCollection, paidAddonProducts } from './paid-addons';
 import { availableStock, saleAvailability } from './recipe-stock.js';
 import { ProductSupply } from './product-supply';
 import { Basket, Brand, Dialog, Empty, href, ItemChoices, ProductPhoto, useShop } from './ui';
@@ -83,7 +84,7 @@ export function Pos() {
   const [receipt, setReceipt] = useState(null);
   const [selected, setSelected] = useState(null);
   const [supplyId, setSupplyId] = useState(null);
-  const items = cartLines(data.products, data.posCart, data.addons);
+  const items = posCartLines(data);
   const linkedCustomer = data.customers.find(customer => customer.id === data.posCustomerId);
   const selectedProduct = data.products.find(product => product.id === selected);
   const supply = data.products.find(product => product.id === supplyId);
@@ -96,10 +97,14 @@ export function Pos() {
   const collections = posCollections.filter(name => !data.hiddenPosCollections.includes(name));
   const selectedCollection = collections.includes(category) ? category : 'Todos';
   const search = searchText(query);
-  const products = data.products.filter(item => item.active
+  const catalog = posProducts(data);
+  const products = catalog.filter(item => item.active
+    && (!item.standaloneAddonId || selectedCollection !== 'Todos' || search)
     && (selectedCollection === 'Favoritos' ? item.featured : selectedCollection === 'Todos' || item.category === selectedCollection)
-    && searchText(item.name + ' ' + item.sku).includes(search))
+    && searchText(item.name + ' ' + (item.sku ?? '')).includes(search))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const pendingAddonRules = selectedCollection === paidAddonCollection && data.fiscalPdv
+    && paidAddonProducts(data).some(item => item.active && !data.posFiscalAddonIds?.includes(item.id));
   return <><h1 className="sr-only">PDV / Vendas</h1>
     <div className="row between pos-controls">
       <nav className="pos-links row" aria-label="Navegação do PDV"><a href={href('finance')}><ArrowLeft size={16} /> Visão geral</a><a href={href('orders')}>Pedidos</a><a href={href('inventory')}>Estoque</a></nav>
@@ -120,15 +125,17 @@ export function Pos() {
         }}><MagnifyingGlass size={21} /><input aria-label="Buscar produto ou SKU" value={query} onChange={event => setQuery(event.target.value)} placeholder="Produto ou SKU" /></form></div>
         <div className="pos-grid">{products.map(item => {
           const stock = availableStock(data, item, items);
-          const availability = stock ? null : saleAvailability(data, item);
+          const availability = stock || item.standaloneAddonId ? null : saleAvailability(data, item);
           const configure = availability && !availability.stock;
           return <button key={item.id} className="pos-product motion-press" disabled={!stock && !configure}
             onClick={() => configure ? setSupplyId(item.id) : addProduct(item)}>
             <ProductPhoto photo={item.photo} /><b>{item.name}</b>
             <span>{item.sizes?.length ? 'Desde ' : ''}{money(startingPrice(item))}{Number.isFinite(stock) && stock > 0 ? ` · ${stock} un.` : ''}</span>
-            {!stock && <small className="pos-product-status">{configure ? `${availability.label} · Configurar` : 'Limite no pedido'}</small>}
+            {!stock && <small className="pos-product-status">{configure ? `${availability.label} · Configurar`
+              : availableStock(data, item) ? 'Limite no pedido' : 'Sem insumos'}</small>}
           </button>;
         })}</div>
+        {pendingAddonRules && <p className="notice">Adicionais com tributação pendente podem ser liberados em Configurações → Fiscal.</p>}
         {!products.length && <Empty>Nenhum produto corresponde à busca.</Empty>}
       </section>
       <section className="panel pos-basket"><h2>Pedido Atual</h2><PosCustomer /><Basket cartKey="posCart" />

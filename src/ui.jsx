@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { IceCream, Minus, Plus, X } from '@phosphor-icons/react';
-import { cartLines, deliveryCartLines, initialData, money, quantity, registerOrder, subtotal } from './store';
+import { deliveryCartLines, initialData, money, posCartLines, quantity, registerOrder, subtotal } from './store';
 import { availableLineStock } from './recipe-stock.js';
 import { cloudRequest, signOutFromDevice, supabase } from './cloud-client';
 import { deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
@@ -199,7 +199,7 @@ export function ShopProvider({ children, staff, directory }) {
 
   function changeCart(key, lineKey, change) {
     const existing = current.current;
-    const resolve = cart => key === 'cart' ? deliveryCartLines(existing, cart) : cartLines(existing.products, cart, existing.addons);
+    const resolve = cart => key === 'cart' ? deliveryCartLines(existing, cart) : posCartLines(existing, cart);
     const [line] = resolve({ [lineKey]: 1 });
     if (change > 0 && (!line?.active || !line.valid || availableLineStock(existing, line, resolve(existing[key])) < change)) {
       tell('Item ou quantidade indisponível.');
@@ -229,7 +229,7 @@ export function ShopProvider({ children, staff, directory }) {
       let result;
       const { posCart, posCustomerId } = current.current;
       const saved = commitData(previous => {
-        result = registerOrder(previous, { ...options, items: cartLines(previous.products, previous.posCart, previous.addons) });
+        result = registerOrder(previous, { ...options, items: posCartLines(previous) });
         return result.data;
       });
       if (result.error) throw new Error(result.error);
@@ -308,7 +308,7 @@ export function Dialog({ title, close, children, wide, className = '' }) {
 export function Basket({ cartKey }) {
   const { data, changeCart } = useShop();
   const delivery = cartKey === 'cart';
-  const lines = delivery ? deliveryCartLines(data) : cartLines(data.products, data[cartKey], data.addons);
+  const lines = delivery ? deliveryCartLines(data) : posCartLines(data);
   if (!lines.length) return <Empty>Seu pedido está vazio.</Empty>;
   const unavailable = <small className="error">Opções indisponíveis. Remova e adicione novamente.</small>;
   return <>
@@ -317,7 +317,7 @@ export function Basket({ cartKey }) {
         <BasketItemDetails item={item} />
         {(!item.valid || !item.active) && unavailable}
         <strong className="basket-line-price">{money(item.price * item.qty)}</strong>
-      </> : <div><b>{item.name}</b><ItemChoices choices={item.choices} /><small>{money(item.price * item.qty)}</small>{!item.valid && unavailable}</div>}
+      </> : <div><b>{item.name}</b><ItemChoices choices={item.choices} /><small>{money(item.price * item.qty)}</small>{(!item.valid || !item.active) && unavailable}</div>}
       <div className="quantity">
         <button className="icon" aria-label={`Diminuir ${item.name}`} onClick={() => changeCart(cartKey, item.key, -1)}><Minus /></button>
         <span key={item.qty} className="motion-count">{item.qty}</span>

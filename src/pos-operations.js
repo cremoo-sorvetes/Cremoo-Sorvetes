@@ -1,4 +1,4 @@
-import { cartKeyFor, cartLines, methods, orderPayments, subtotal } from './store.js';
+import { cartKeyFor, methods, orderPayments, posCartLines, subtotal } from './store.js';
 import { applyStockUses, lastStockUses, stockPlan } from './recipe-stock.js';
 import { productStockMode } from './inventory-cost.js';
 
@@ -61,7 +61,7 @@ export function registerExchange(data, { orderId, lineIndex, replacementKey, met
   if (!order) return { error: 'Cupom do PDV não encontrado.' };
   const line = exchangeableLines(data, order).find(item => item.index === lineIndex);
   if (!line?.remaining) return { error: 'Esta unidade já foi trocada.' };
-  const [replacement] = cartLines(data.products, { [replacementKey]: 1 }, data.addons);
+  const [replacement] = posCartLines(data, { [replacementKey]: 1 });
   const plan = replacement && stockPlan(data, [replacement]);
   if (!replacement?.active || !replacement.valid || !plan) return { error: 'O produto escolhido está indisponível.' };
   const originalKey = line.item.key ?? cartKeyFor(line.item.id, line.item.sizeId, line.item.addonIds);

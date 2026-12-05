@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
-import { addonSurcharge, availableAddons, cartKeyFor, cartLines, deliveryCartLines, invalidOptionGroup, money } from './store';
+import { addonSurcharge, availableAddons, cartKeyFor, deliveryCartLines, invalidOptionGroup, money, posCartLines } from './store';
 import { paidAddonPrice } from './paid-addons';
 import { availableStock } from './recipe-stock.js';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
@@ -116,7 +116,7 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
   const groups = product.optionGroups ?? [];
   const standalone = extras.filter(item => !groups.some(group => group.addonIds.includes(item.id)));
   const hasOptions = Boolean(extras.length || groups.length);
-  const held = onChoose || !cartKey ? [] : cartKey === 'cart' ? deliveryCartLines(data) : cartLines(data.products, data[cartKey], data.addons);
+  const held = onChoose || !cartKey ? [] : cartKey === 'cart' ? deliveryCartLines(data) : posCartLines(data);
   const selectedIds = selected.map(item => item.id);
   const surcharge = addonSurcharge(product, selectedIds);
   const total = (size?.price ?? product.price) + selected.reduce((sum, item) => sum + item.price, surcharge);

@@ -46,8 +46,8 @@ function mobileDevice(userAgent, model) {
   return /^[\p{L}\p{N}][\p{L}\p{N} _+.-]{1,39}$/u.test(clean) && clean !== 'K' ? 'Android · ' + clean : 'Android';
 }
 
-function fiscalAddonIds(state, fiscal) {
-  if (!fiscal?.enabled || !fiscal.delivery) return undefined;
+function fiscalAddonIds(state, fiscal, channel = 'delivery') {
+  if (!fiscal?.enabled || !fiscal[channel]) return undefined;
   return paidAddonProducts(state).filter(product => addonFiscalReady(fiscal, product.id)).map(product => product.id);
 }
 
@@ -78,7 +78,8 @@ export default jsonHandler(async req => {
       if (directory) return { customers: await customers(db, data) };
       const compact = req.query.compact === '1';
       const [profiles, fiscal] = await Promise.all([compact ? null : customers(db, data), fiscalConfig(db)]);
-      return { revision, data: { ...data, ...(profiles && { customers: profiles }), fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv) } };
+      return { revision, data: { ...data, ...(profiles && { customers: profiles }), fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv),
+        posFiscalAddonIds: fiscalAddonIds(data, fiscal, 'pdv') } };
     }
     const [codes, fiscal] = await Promise.all([customerCodes(db, user ? [user.id] : []), fiscalConfig(db)]);
     const view = customerShop(data, user, codes.get(user?.id));

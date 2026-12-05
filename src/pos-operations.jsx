@@ -3,7 +3,7 @@ import { salesDay } from './daily-sales.js';
 import { canRestockExchange, cashBalance, exchangeableLines, registerExchange, registerWithdrawal } from './pos-operations.js';
 import { availableStock } from './recipe-stock.js';
 import { ProductSelection } from './product-options';
-import { cartKeyFor, cartLines, date, hasProductOptions, methods, money, searchText, startingPrice } from './store';
+import { cartKeyFor, date, hasProductOptions, methods, money, posCartLines, posProducts, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ItemChoices, useShop } from './ui';
 
 export function CashWithdrawal({ close }) {
@@ -60,12 +60,12 @@ export function ProductExchange({ close }) {
   const order = data.orders.find(item => item.id === orderId);
   const lines = order ? exchangeableLines(data, order) : [];
   const line = lines.find(item => item.index === lineIndex);
-  const [replacement] = replacementKey ? cartLines(data.products, { [replacementKey]: 1 }, data.addons) : [];
+  const [replacement] = replacementKey ? posCartLines(data, { [replacementKey]: 1 }) : [];
   const amount = replacement && line ? replacement.price - line.credit : 0;
   const availableCash = cashBalance(data).expected;
   const coupons = order ? [] : findCoupons(data.orders, query, new Date());
-  const replacementProducts = line && !replacement ? data.products.filter(product =>
-    product.active && availableStock(data, product) > 0 && searchText(`${product.name} ${product.sku}`).includes(searchText(productQuery))
+  const replacementProducts = line && !replacement ? posProducts(data).filter(product =>
+    product.active && availableStock(data, product) > 0 && searchText(`${product.name} ${product.sku ?? ''}`).includes(searchText(productQuery))
   ) : [];
 
   function resetReplacement() {

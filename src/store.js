@@ -2,10 +2,10 @@ import { onlineMethods } from './delivery-payment.js';
 import { hasCost } from './inventory-cost.js';
 import { applyStockUses, lastStockUses, stockCost, stockPlan } from './recipe-stock.js';
 import { orderReferral } from './partner-program.js';
-import { paidAddonProducts } from './paid-addons.js';
+import { paidAddonCollection, paidAddonProducts } from './paid-addons.js';
 
 export const categories = ['Sorvetes', 'Açaí', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
-export const posCollections = ['Todos', 'Favoritos', ...categories];
+export const posCollections = ['Todos', 'Favoritos', ...categories, paidAddonCollection];
 export const methods = ['Pix', 'Cartão', 'Dinheiro'];
 export const externalMethods = ['PIX Externo', 'Crédito Externo', 'Débito Externo'];
 export const orderPayments = order => order.payments ?? [{ method: order.method || 'Não informado', amount: order.total }];
@@ -84,6 +84,14 @@ export const cartLines = (products, cart, addons = []) => Object.entries(cart).f
 
 export function deliveryCartLines(data, cart = data.cart) {
   return cartLines([...data.products, ...paidAddonProducts(data)], cart, data.addons);
+}
+
+export function posProducts(data) {
+  return [...data.products, ...paidAddonProducts({ ...data, fiscalAddonIds: data.posFiscalAddonIds })];
+}
+
+export function posCartLines(data, cart = data.posCart) {
+  return cartLines(posProducts(data), cart, data.addons);
 }
 
 export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode, visitId }) {
