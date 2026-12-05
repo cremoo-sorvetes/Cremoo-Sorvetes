@@ -151,7 +151,7 @@ export function FiscalSettings() {
   const tokenSaved = saved?.hasKey && mode === saved.mode && config?.cnpj.replace(/[.\/\s-]/g, '').toUpperCase() === saved.cnpj;
 
   return <section className="panel settings fiscal-settings" aria-labelledby="fiscal-title">
-    <OptionPicker label="Emissor fiscal" value={provider} options={options([['focus', 'Focus NFe'], ['native', 'Emissor próprio']])}
+    <OptionPicker className="fiscal-provider-picker" label="Emissor fiscal" value={provider} options={options([['focus', 'Focus NFe'], ['native', 'Emissor próprio']])}
       onChange={selected => {
         if (selected === provider || busy) return;
         setProvider(selected);
@@ -159,11 +159,13 @@ export function FiscalSettings() {
         setConfig(null);
         void run('load', () => load(true, selected));
       }} />
-    <div className="row between settings-card-heading"><h2 id="fiscal-title">{native ? 'Emissor próprio · SEFAZ GO' : <ProviderLogo provider="focus" />}</h2>
-      <span className={running ? 'badge good' : 'badge'}>{running ? (saved.mode === 'production' ? 'Produção ativa' : 'Homologação ativa') : 'Emissão desativada'}</span>
+    <div className="fiscal-overview">
+      <div className="row between settings-card-heading"><h2 id="fiscal-title">{native ? 'Emissor próprio · SEFAZ GO' : <ProviderLogo provider="focus" />}</h2>
+        <span className={running ? 'badge good' : 'badge'}>{running ? (saved.mode === 'production' ? 'Produção ativa' : 'Homologação ativa') : 'Emissão desativada'}</span>
+      </div>
+      <p className="muted">Emissor selecionado para novas vendas: {activeProvider === 'native' ? 'Emissor próprio' : 'Focus NFe'}.</p>
+      <p className="muted">Emissão fiscal pela SEFAZ GO. NFC-e modelo 65 para vendas no balcão e entregas no município cadastrado.</p>
     </div>
-    <p className="muted">Emissor selecionado para novas vendas: {activeProvider === 'native' ? 'Emissor próprio' : 'Focus NFe'}.</p>
-    <p className="muted">Emissão fiscal pela SEFAZ GO. NFC-e modelo 65 para vendas no balcão e entregas no município cadastrado.</p>
     {native ? <p className="notice">{mode === 'production'
       ? 'Produção emite notas fiscais reais. Para ativar, autorize uma NFC-e pelo emissor próprio em homologação e valide a conexão de produção com a SEFAZ.'
       : 'Use a homologação em uma loja de testes para validar o certificado, a tributação e os documentos fiscais.'}</p> : <details>
@@ -178,7 +180,7 @@ export function FiscalSettings() {
       <p><a href="https://goias.gov.br/economia/consultas-e-servicos-2/" target="_blank" rel="noreferrer">Credenciamento e CSC em Goiás</a> · <a href="https://doc.focusnfe.com.br/docs/nfce-requisitos-de-credenciamento" target="_blank" rel="noreferrer">Configuração da Focus NFe</a></p>
     </details>}
     {!storageReady && <p className="notice">A fila fiscal ainda precisa da migração no Supabase. Você já pode salvar os dados do emitente.</p>}
-    {config && <form onSubmit={event => {
+    {config && <form className="fiscal-form" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const fields = new FormData(form);
@@ -263,8 +265,8 @@ export function FiscalSettings() {
     </Suspense>}
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {storageReady && <section aria-labelledby="fiscal-history">
-      <div className="row between"><h3 id="fiscal-history">Emissões recentes</h3>
+    {storageReady && <section className="fiscal-history" aria-labelledby="fiscal-history">
+      <div className="row between settings-card-heading"><h3 id="fiscal-history">Emissões recentes</h3>
         <button className="button outline" type="button" onClick={() => run('reload', () => load())} disabled={Boolean(busy)}>Atualizar lista</button>
       </div>
       {!rows.length && <p className="muted">Nenhuma emissão fiscal neste histórico.</p>}

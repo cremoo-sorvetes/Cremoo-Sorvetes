@@ -192,12 +192,20 @@ td:first-child { min-width: 124px; }
   .settings-mobile-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
   .settings-mobile-nav a[aria-current] { background: var(--brand-deep); border-color: var(--brand-deep); color: white; }
 }
+.fiscal-settings, .fiscal-form { display: grid; gap: clamp(16px, 2.4vw, 24px); }
 .fiscal-settings { max-width: 880px; }
-.fiscal-settings fieldset { min-width: 0; display: grid; gap: 12px; border: 1px solid var(--line, #e5cbb8); border-radius: 14px; padding: 14px; margin: 0; }
+.fiscal-provider-picker { position: relative; }
+.fiscal-provider-picker .option-picker-options { position: absolute; top: calc(100% + 6px); inset-inline: 0; z-index: 3; box-shadow: var(--soft-shadow); }
+.fiscal-overview { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: clamp(16px, 2.4vw, 24px); }
+.fiscal-settings > :is(p, .button), .fiscal-overview p, .fiscal-settings fieldset > :is(p, ul), .fiscal-history > :is(p, ul) { margin: 0; }
+.fiscal-settings > .button { justify-self: start; }
+.fiscal-settings fieldset { min-width: 0; display: grid; gap: 12px; border: 1px solid var(--line, #e5cbb8); border-radius: 14px; padding: clamp(12px, 2vw, 18px); margin: 0; }
+.fiscal-settings legend { max-width: 100%; padding-inline: 5px; }
 .fiscal-settings legend, .fiscal-settings summary { font-weight: 700; }
 .fiscal-settings summary { cursor: pointer; padding-block: 12px; }
 .fiscal-settings li + li { margin-top: 9px; }
 .fiscal-settings .partner-block { margin-bottom: 8px; }
+.fiscal-history { display: grid; gap: 12px; border-top: 1px solid var(--border); padding-top: clamp(16px, 2.4vw, 24px); }
 .fiscal-invoice { padding-block: 10px; }
 .fiscal-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .fiscal-toolbar .option-picker { flex: 1 1 190px; min-width: 0; }
