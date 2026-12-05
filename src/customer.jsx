@@ -178,10 +178,13 @@ export function Catalog({ searching }) {
     {groups.filter(([, items]) => items.length).map(([title, items, highlighted]) => <section className="catalog-group" key={title}>
       <h2>{title}</h2>
       <div className={`shop-grid${highlighted ? ' highlight-grid' : ''}`}>{items.map(product => <article id={'catalog-product-' + product.id} className="shop-product" key={product.id}>
-        <ProductPhoto photo={product.photo} />
+        {highlighted
+          ? <div className="highlight-photo"><ProductPhoto photo={product.photo} /></div>
+          : <ProductPhoto photo={product.photo} />}
         <div className="product-copy">
           {product.featured && !highlighted && <span className="badge catalog-featured-badge">Destaque</span>}
-          <h3>{product.name}</h3><p>{product.description}</p>
+          <h3>{product.name}</h3>
+          {product.description && <p className={highlighted && hasProductOptions(product, data.addons) ? 'highlight-summary' : undefined}>{product.description}</p>}
           <div className="row between product-actions">
             <strong>{product.sizes?.length ? <small>Desde</small> : null}{money(startingPrice(product))}</strong>
             <button className="button primary motion-press" disabled={!availableStock(data, product, basket)} onClick={() => addProduct(product)}>

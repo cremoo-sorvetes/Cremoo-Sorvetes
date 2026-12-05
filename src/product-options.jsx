@@ -156,9 +156,11 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
       {!items.length && <small>Sem opções disponíveis neste momento.</small>}
     </fieldset>;
   }
+  const description = cartKey === 'cart' ? product.description : '';
   return <Dialog title={product.name} close={close}>
     <form onSubmit={submit} className="product-selection">
       <ProductPhoto photo={size?.photo || product.photo} />
+      {description && <p className="product-selection-description muted">{description}</p>}
       {step === 'size' ? <fieldset key="size" className="option-group motion-step"><legend>Tamanho do copo <small>Obrigatório</small></legend>
         {sizes.map(item => <label className="option-row" key={item.id}>
           <input type="radio" name="cup-size" value={item.id} checked={item.id === sizeId}
