@@ -7,6 +7,7 @@
     { "path": "/api/supabase-activity", "schedule": "0 11 * * *" }
   ],
   "rewrites": [
+    { "source": "/cliqueaqui", "destination": "/cliqueaqui.html" },
     { "source": "/robots.txt", "destination": "/api/catalog-seo?view=robots" },
     { "source": "/sitemap.xml", "destination": "/api/catalog-seo?view=sitemap" },
     { "source": "/cardapio", "destination": "/api/catalog-seo?view=catalog" },

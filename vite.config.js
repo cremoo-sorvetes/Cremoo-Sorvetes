@@ -18,7 +18,10 @@ export default defineConfig(({ command, mode }) => {
   return {
     build: {
       sourcemap: false,
-      rollupOptions: { output: { manualChunks: id => id.includes('/node_modules/@supabase/') ? 'supabase' : undefined } }
+      rollupOptions: {
+        input: { app: 'index.html', cliqueaqui: 'cliqueaqui.html' },
+        output: { manualChunks: id => id.includes('/node_modules/@supabase/') ? 'supabase' : undefined }
+      }
     }
   };
 });
