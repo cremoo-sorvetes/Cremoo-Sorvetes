@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowRight, Bag, CaretDown, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
 import { awaitingDeliveryPayment, cartKeyFor, cartLines, date, hasProductOptions, money, quantity, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
-import { Basket, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
+import { Basket, BasketItemDetails, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
 import { ProductSelection } from './product-options';
 import { openStoneCheckout, stoneLinkMinutes } from './delivery-payment.js';
 import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
@@ -412,7 +412,7 @@ function DeliveryCheckout() {
         <div className="delivery-checkout-review">
           <b>Seu pedido · {quantity(items)} {quantity(items) === 1 ? 'item' : 'itens'}</b>
           <a className="delivery-checkout-text-link" href={href('cart')}>Editar sacola</a>
-          <ul>{items.map(item => <li key={item.key}><span>{item.qty}× {item.name}<ItemChoices choices={item.choices} /></span>
+          <ul>{items.map(item => <li key={item.key}><BasketItemDetails item={item} showQuantity />
             <b>{money(item.price * item.qty)}</b></li>)}</ul>
         </div>
         <details className="delivery-checkout-coupon" open={couponOpen} onToggle={event => setCouponOpen(event.currentTarget.open)}>

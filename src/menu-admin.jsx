@@ -98,6 +98,7 @@ function ProductEditor({ product, close }) {
       {!data.addons.length && <small>Cadastre opções no submenu Acompanhamentos para vinculá-las a este produto.</small>}
       {(product.optionGroups ?? []).map((group, index) => <fieldset className="option-group" key={group.name}>
         <legend>{group.name}</legend>
+        {group.extraPrice > 0 && <small>Até {group.includedCount} opções inclusas. Cada opção excedente custa {money(group.extraPrice)}.</small>}
         <div className="form-grid">
           <label>Mínimo<input type="number" name={`group-min-${index}`} min="0" max={group.addonIds.length} step="1" required defaultValue={group.min} /></label>
           <label>Máximo<input type="number" name={`group-max-${index}`} min="1" max={group.addonIds.length} step="1" required defaultValue={group.max} /></label>

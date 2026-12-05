@@ -24,8 +24,41 @@
 .delivery-checkout-review { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
 .delivery-checkout-review ul { grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; }
 .delivery-checkout-review li, .delivery-checkout-totals > div { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
-.delivery-checkout-review li { padding-block: 3px; }
-.delivery-checkout-review li b { white-space: nowrap; }
+.delivery-checkout-review li { padding-block: 8px; }
+.delivery-checkout-review li > b { white-space: nowrap; }
+.basket-line-delivery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+}
+.basket-line-delivery .basket-item-details, .basket-line-delivery > .error { grid-column: 1 / -1; }
+.basket-line-delivery .quantity { grid-column: 2; justify-self: end; }
+.basket-line-delivery .quantity button { width: 44px; height: 44px; }
+.basket-line-price { padding-inline-start: calc(52px + 10px); white-space: nowrap; }
+.basket-item-details {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  align-items: start;
+}
+.basket-item-details > .product-photo { width: 52px; height: 52px; border-radius: 9px; }
+.basket-item-copy { display: grid; gap: 4px; line-height: 1.35; overflow-wrap: anywhere; }
+.basket-item-size {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  padding: 2px 8px 2px 4px;
+  border-radius: 8px;
+  background: var(--pink);
+  color: var(--brand-deep);
+  font-weight: 700;
+  font-size: .86rem;
+}
+.basket-item-size .cup-size-icon { width: 22px; height: 22px; flex-shrink: 0; }
+.basket-item-addons { color: var(--muted); }
 .delivery-checkout-coupon summary, .payment-order-options summary { display: list-item; cursor: pointer; width: fit-content; min-height: 44px; padding-block: 9px; color: var(--brand-deep); font-weight: 800; }
 .delivery-checkout-coupon form { padding: 9px 0; }
 .delivery-checkout-coupon form p { margin: 0; }

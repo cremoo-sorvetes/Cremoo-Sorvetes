@@ -5,6 +5,8 @@ import { availableLineStock } from './recipe-stock.js';
 import { cloudRequest, signOutFromDevice, supabase } from './cloud-client';
 import { deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
 import { deliveryVisit, trackDelivery } from './delivery-activity';
+import { CupSizeIcon } from './cup-size-icon';
+import { cupVolume } from './cup-sizes.js';
 
 const Context = createContext(null);
 export const useShop = () => useContext(Context);
@@ -304,9 +306,15 @@ export function Basket({ cartKey }) {
   const { data, changeCart } = useShop();
   const lines = cartLines(data.products, data[cartKey], data.addons);
   if (!lines.length) return <Empty>Seu pedido está vazio.</Empty>;
+  const delivery = cartKey === 'cart';
+  const unavailable = <small className="error">Opções indisponíveis. Remova e adicione novamente.</small>;
   return <>
-    <div className="basket-lines">{lines.map(item => <div className="row between basket-line" key={item.key}>
-      <div><b>{item.name}</b><ItemChoices choices={item.choices} /><small>{money(item.price * item.qty)}</small>{!item.valid && <small className="error">Opções indisponíveis. Remova e adicione novamente.</small>}</div>
+    <div className="basket-lines">{lines.map(item => <div className={delivery ? 'basket-line basket-line-delivery' : 'row between basket-line'} key={item.key}>
+      {delivery ? <>
+        <BasketItemDetails item={item} />
+        {!item.valid && unavailable}
+        <strong className="basket-line-price">{money(item.price * item.qty)}</strong>
+      </> : <div><b>{item.name}</b><ItemChoices choices={item.choices} /><small>{money(item.price * item.qty)}</small>{!item.valid && unavailable}</div>}
       <div className="quantity">
         <button className="icon" aria-label={`Diminuir ${item.name}`} onClick={() => changeCart(cartKey, item.key, -1)}><Minus /></button>
         <span key={item.qty} className="motion-count">{item.qty}</span>
@@ -315,6 +323,20 @@ export function Basket({ cartKey }) {
     </div>)}</div>
     <div className="row between total"><span>Subtotal · {quantity(lines)} un.</span><strong>{money(subtotal(lines))}</strong></div>
   </>;
+}
+
+export function BasketItemDetails({ item, showQuantity = false }) {
+  const size = item.selectedSize;
+  const addons = size ? item.choices.slice(1) : item.choices;
+  return <div className="basket-item-details">
+    <ProductPhoto photo={item.photo} />
+    <div className="basket-item-copy">
+      <b>{showQuantity && `${item.qty}× `}{item.name}</b>
+      {size && <span className="basket-item-size"><CupSizeIcon volume={cupVolume(size)} />{size.name}</span>}
+      {addons.length > 0 && <small className="basket-item-addons"><b>Opções:</b> {addons.join(' · ')}</small>}
+      {item.addonSurcharge > 0 && <small className="basket-item-addons">Adicionais excedentes: + {money(item.addonSurcharge)} por unidade</small>}
+    </div>
+  </div>;
 }
 
 export function ItemChoices({ choices }) {

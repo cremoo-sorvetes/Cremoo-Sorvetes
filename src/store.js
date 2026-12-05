@@ -55,6 +55,15 @@ export function invalidOptionGroup(product, addonIds) {
 export const startingPrice = product => product.sizes?.length
   ? Math.min(...product.sizes.map(size => size.price)) : product.price;
 
+export function addonSurcharge(product, addonIds) {
+  return (product.optionGroups ?? []).reduce((sum, group) => {
+    if (!Number.isSafeInteger(group.includedCount) || group.includedCount < 0
+      || !Number.isSafeInteger(group.extraPrice) || group.extraPrice <= 0) return sum;
+    const count = addonIds.filter(id => group.addonIds.includes(id)).length;
+    return sum + Math.max(0, count - group.includedCount) * group.extraPrice;
+  }, 0);
+}
+
 export const cartLines = (products, cart, addons = []) => Object.entries(cart).flatMap(([key, qty]) => {
   const [id, sizeId = '', addonIds = []] = key.startsWith('[') ? JSON.parse(key) : [key];
   const product = products.find(item => item.id === id);
@@ -63,11 +72,12 @@ export const cartLines = (products, cart, addons = []) => Object.entries(cart).f
   const extras = availableAddons(product, addons).filter(item => addonIds.includes(item.id));
   const valid = Boolean(product.sizes?.length) === Boolean(size)
     && (!sizeId || Boolean(size)) && extras.length === addonIds.length && !invalidOptionGroup(product, addonIds);
+  const surcharge = addonSurcharge(product, extras.map(item => item.id));
   return [{
-    ...product, key, qty, sizeId, addonIds, valid,
+    ...product, key, qty, sizeId, addonIds, valid, selectedSize: size, addonSurcharge: surcharge,
     photo: size?.photo || product.photo,
     choices: [size?.name, ...extras.map(item => item.name)].filter(Boolean),
-    price: (size?.price ?? product.price) + extras.reduce((sum, item) => sum + item.price, 0)
+    price: (size?.price ?? product.price) + extras.reduce((sum, item) => sum + item.price, surcharge)
   }];
 });
 

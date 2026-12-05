@@ -66,8 +66,9 @@ const maxFlavors = flavors([
   choice('Avelã e chocolate belga', hazelnut, grams('Chocolate belga')), choice('Pistache e caramelo', pistachio, caramel),
   choice('Nutella e Oreo', nutella, oreo), choice('Ovomaltine e KitKat', malt, kitkat)
 ]);
-const acaiAddons = group('Adicional incluso', [banana, strawberry, grams('Granola'), condensed, powdered,
-  liquid('Mel'), coconut, peanut, malt, confetti, sprinkles, mms, hazelnut].map(ingredientChoice), 1);
+const acaiIncludedOptions = [banana, strawberry, grams('Granola'), condensed, powdered,
+  liquid('Mel'), coconut, peanut, malt, confetti, sprinkles, mms, hazelnut].map(ingredientChoice);
+const acaiAddons = { ...group('Adicional incluso', acaiIncludedOptions, 1, acaiIncludedOptions.length), includedCount: 3, extraPrice: 250 };
 const acaiSpecials = group('Adicionais especiais', [nutella, pistachio, ninho].map(item => extra(item, 500)), 0, 3);
 const kidsFlavors = flavors([...sorvete('Morango', 'Chocolate', 'Baunilha'),
   choice('Misto de morango e chocolate', base('Morango'), base('Chocolate')),
@@ -87,7 +88,7 @@ const menu = [
   { key: 'kids', name: 'Cremoo Kids', price: 800, ingredients: [unit('Copo sobremesa')], groups: [kidsFlavors, toppings([sprinkles, confetti, mms, condensed, coconut])], description: 'Sorvete em copo para escolher o sabor e a cobertura.' },
   { key: 'max-bom', name: 'Max Bom', sizes: [[500, 1490]], ingredients: [base('Baunilha')], groups: [maxFlavors], description: 'Copo de 500 ml com uma combinação de dois sabores.' },
   { key: 'max-bom-acai', name: 'Max Bom Açaí', category: 'Açaí', sizes: [[300, 1690]], ingredients: [acai, milkCream, condensed, milk, powdered, peanut], description: 'Açaí com creme de leite, leite condensado, leite, leite em pó e paçoca.' },
-  { key: 'monte-seu-acai', name: 'Monte seu Açaí', category: 'Açaí', sizes: [[300, 1490], [400, 1690], [500, 1890]], ingredients: [acai], groups: [acaiAddons, acaiSpecials], description: 'Açaí montado na hora com um adicional incluso. Os especiais saem a R$ 5,00 cada.' },
+  { key: 'monte-seu-acai', name: 'Monte seu Açaí', category: 'Açaí', sizes: [[300, 1490], [400, 1690], [500, 1890]], ingredients: [acai], groups: [acaiAddons, acaiSpecials], description: 'Açaí montado na hora com até 3 adicionais comuns inclusos. A partir do 4º, R$ 2,50 por adicional comum. Os especiais saem a R$ 5,00 cada.' },
   { key: 'cone-cremoo', name: 'Cone Cremoo', category: 'Açaí', ingredients: [cascao, acai, condensed, grams('Biscoito de Ovomaltine'), hazelnut], description: 'Cone com açaí, creme de avelã, leite condensado e biscoito de Ovomaltine.' },
   { key: 'shake-mix', name: 'Shake Mix Cremoo', category: 'Milkshakes', sizes: [[150, 700]], ingredients: [acai, strawberry, condensed, sprinkles, powdered, malt], description: 'Shake de açaí e morango com leite condensado, granulado, leite em pó e Ovomaltine.' },
   { key: 'milk-shake-premium', name: 'Milk-Shake Premium', category: 'Milkshakes', sizes: [[230, 1290], [400, 1890], [770, 2490]], ingredients: [milk, base('Creme')], groups: [premiumFlavors], description: 'Milk-shake cremoso da linha Premium. Escolha um tamanho e um sabor.' },
@@ -124,7 +125,7 @@ export function mergeCremooMenu(current) {
     const sizes = (product.sizes ?? []).map(([volumeMl, price]) => ({ id: `cup-${volumeMl}`,
       volumeMl, name: volumeMl === 1000 ? '1 L' : `${volumeMl} ml`, price }));
     const ingredientIds = [...new Set([...product.ingredients, ...sizes.map(size => cup(size.volumeMl))].map(stockId))];
-    const optionGroups = (product.groups ?? []).map(({ name, min, max, options }) => ({ name, min, max, addonIds: options.map(addonId) }));
+    const optionGroups = (product.groups ?? []).map(({ options, ...rules }) => ({ ...rules, addonIds: options.map(addonId) }));
     const active = product.price != null || sizes.length > 0;
     products.push({ id, sku: `CRE-${product.key.toUpperCase()}`, name: product.name, category: product.category ?? 'Sorvetes',
       price: product.price ?? null, description: product.description, photo: asset(product.key), sizes, ingredientIds,

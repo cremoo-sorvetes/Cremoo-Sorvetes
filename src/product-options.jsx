@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
-import { availableAddons, cartKeyFor, cartLines, invalidOptionGroup, money } from './store';
+import { addonSurcharge, availableAddons, cartKeyFor, cartLines, invalidOptionGroup, money } from './store';
 import { availableStock } from './recipe-stock.js';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 import { photoTypes, resizePhoto } from './image-upload';
@@ -105,7 +105,9 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
   const standalone = extras.filter(item => !groups.some(group => group.addonIds.includes(item.id)));
   const hasOptions = Boolean(extras.length || groups.length);
   const held = !onChoose && cartKey ? cartLines(data.products, data[cartKey], data.addons) : [];
-  const total = (size?.price ?? product.price) + selected.reduce((sum, item) => sum + item.price, 0);
+  const selectedIds = selected.map(item => item.id);
+  const surcharge = addonSurcharge(product, selectedIds);
+  const total = (size?.price ?? product.price) + selected.reduce((sum, item) => sum + item.price, surcharge);
   function submit(event) {
     event.preventDefault();
     if (sizes.length && !size) return setError('Selecione o tamanho do copo.');
@@ -115,9 +117,9 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
       setError('');
       return;
     }
-    const invalid = invalidOptionGroup(product, addonIds);
+    const invalid = invalidOptionGroup(product, selectedIds);
     if (invalid) return setError(`Confira a quantidade de opções em ${invalid.name}.`);
-    const key = cartKeyFor(product.id, sizeId, selected.map(item => item.id));
+    const key = cartKeyFor(product.id, sizeId, selectedIds);
     if (onChoose) return onChoose(key);
     if (changeCart(cartKey, key, 1)) {
       close();
@@ -125,10 +127,12 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
     }
   }
   function renderChoices(items, group) {
-    const count = group ? addonIds.filter(id => group.addonIds.includes(id)).length : 0;
+    const count = items.filter(item => selectedIds.includes(item.id)).length;
+    const hasIncluded = Boolean(group?.extraPrice);
     return <fieldset key={group?.name ?? 'extras'} className="option-group motion-step">
       <legend>{group?.name ?? 'Acompanhamentos'} <small>{group?.min ? `Mín. ${group.min} · máx. ${group.max}`
         : group ? `Opcional · até ${group.max}` : 'Opcional'}</small></legend>
+      {hasIncluded && <small>Até {group.includedCount} inclusos. A partir do {group.includedCount + 1}º, {money(group.extraPrice)} por adicional.</small>}
       {items.map(item => <label className="option-row" key={item.id}>
         <input type="checkbox" checked={addonIds.includes(item.id)}
           disabled={!addonIds.includes(item.id) && ((group && count >= group.max) || !availableStock(data, product, held, size ?? null, [...selected, item]))}
@@ -138,7 +142,8 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
             setError('');
           }} />
         {item.photo && <ProductPhoto photo={item.photo} />}
-        <span>{item.name}</span><b className="motion-addon-price">{item.price ? `+ ${money(item.price)}` : 'Incluso'}</b>
+        <span>{item.name}</span>
+        {(!hasIncluded || item.price > 0) && <b className="motion-addon-price">{item.price ? `+ ${money(item.price)}` : 'Incluso'}</b>}
       </label>)}
       {!items.length && <small>Sem opções disponíveis neste momento.</small>}
     </fieldset>;
@@ -159,6 +164,7 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
         {standalone.length > 0 && renderChoices(standalone)}
       </>}
       {error && <p className="error" role="alert">{error}</p>}
+      {surcharge > 0 && <small>Adicionais excedentes: + {money(surcharge)}</small>}
       <div className="row between total" aria-live="polite"><span>{sizes.length && !size ? 'A partir de' : 'Total do item'}</span><strong key={total} className="motion-count">{money(sizes.length && !size ? Math.min(...sizes.map(item => item.price)) : total)}</strong></div>
       <div className="row actions">
         {step === 'extras' && !!sizes.length && <button type="button" className="button outline" onClick={() => setStep('size')}>Voltar ao tamanho</button>}
