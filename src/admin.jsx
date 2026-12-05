@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, Printer, ShoppingCart, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
-import { availableAddons, cartLines, date, exportCsv, isPendingDelivery, money, orderPayments, posCollections, searchText, startingPrice, subtotal, visibleToStore } from './store';
+import { cartLines, date, exportCsv, hasProductOptions, isPendingDelivery, money, orderPayments, posCollections, searchText, startingPrice, subtotal, visibleToStore } from './store';
 import { availableStock, saleAvailability } from './recipe-stock.js';
 import { ProductSupply } from './product-supply';
 import { Basket, Brand, Dialog, Empty, href, ItemChoices, ProductPhoto, useShop } from './ui';
@@ -88,7 +88,7 @@ export function Pos() {
   const selectedProduct = data.products.find(product => product.id === selected);
   const supply = data.products.find(product => product.id === supplyId);
   function addProduct(product) {
-    if (product.sizes?.length || availableAddons(product, data.addons).length) setSelected(product.id);
+    if (hasProductOptions(product, data.addons)) setSelected(product.id);
     else changeCart('posCart', product.id, 1);
   }
   const base = subtotal(items);

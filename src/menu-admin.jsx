@@ -27,11 +27,21 @@ function ProductEditor({ product, close }) {
     const cleanSizes = sizes.filter(size => size.selected).map(({ selected, priceInput, ...size }) => ({
       ...size, price: priceInput === undefined ? size.price : Math.round(Number(priceInput) * 100)
     }));
+    const price = fields.get('price') === '' ? null : Math.round(Number(fields.get('price')) * 100);
+    const active = fields.has('active');
+    if (active && !cleanSizes.length && price == null) return setError('Informe o preço antes de exibir este produto.');
+    const addonIds = fields.getAll('addon');
+    const optionGroups = (product.optionGroups ?? []).map((group, index) => ({
+      ...group, addonIds: group.addonIds.filter(id => addonIds.includes(id)),
+      min: Number(fields.get(`group-min-${index}`)), max: Math.min(Number(fields.get(`group-max-${index}`)), group.addonIds.filter(id => addonIds.includes(id)).length)
+    })).filter(group => group.addonIds.length || group.min);
+    if (optionGroups.some(group => group.min > group.max || group.min > group.addonIds.length)) {
+      return setError('Confira os limites e os acompanhamentos selecionados para cada grupo.');
+    }
     const details = {
       name, sku, photo, category: fields.get('category'), description: fields.get('description').trim(),
       preparation: fields.get('preparation').trim(),
-      price: Math.round(Number(fields.get('price')) * 100), active: fields.has('active'),
-      featured: fields.has('featured'), sizes: cleanSizes, addonIds: fields.getAll('addon')
+      price, active, featured: fields.has('featured'), sizes: cleanSizes, addonIds, optionGroups
     };
     const newId = product.id ? null : crypto.randomUUID();
     setSaving(true);
@@ -58,8 +68,9 @@ function ProductEditor({ product, close }) {
       <label>SKU<input name="sku" defaultValue={product.sku} required /></label>
       <label>Categoria<select name="category" defaultValue={product.category}>{categories.map(name => <option key={name}>{name}</option>)}</select></label>
     </div>
-    <label>Preço base em reais<input name="price" type="number" min="0" step="0.01" defaultValue={(product.price ?? 0) / 100} required /><small>Usado quando o produto não tem tamanhos.</small></label>
+    <label>Preço base em reais<input name="price" type="number" min="0" step="0.01" defaultValue={product.price == null ? '' : product.price / 100} /><small>Usado quando o produto não tem tamanhos.</small></label>
     <label>Descrição<textarea name="description" defaultValue={product.description} /></label>
+    {product.catalogReview && <p className="notice">{product.catalogReview}</p>}
     <label>Instruções de preparo<textarea name="preparation" defaultValue={product.preparation} maxLength={600} rows={4}
       placeholder="Ex. Coloque a cobertura no fundo do copo. Adicione o sorvete e finalize com os adicionais." />
       <small>Use uma linha por etapa. O texto fica na comanda de copa.</small></label>
@@ -85,13 +96,29 @@ function ProductEditor({ product, close }) {
     </fieldset>
     <fieldset className="option-group"><legend>Acompanhamentos oferecidos</legend>
       {!data.addons.length && <small>Cadastre opções no submenu Acompanhamentos para vinculá-las a este produto.</small>}
-      {data.addons.map(addon => <label key={addon.id} className="check"><input type="checkbox" name="addon" value={addon.id} defaultChecked={product.addonIds?.includes(addon.id)} />{addon.name} · {money(addon.price)}{!addon.active && ' (desativado)'}</label>)}
+      {(product.optionGroups ?? []).map((group, index) => <fieldset className="option-group" key={group.name}>
+        <legend>{group.name}</legend>
+        <div className="form-grid">
+          <label>Mínimo<input type="number" name={`group-min-${index}`} min="0" max={group.addonIds.length} step="1" required defaultValue={group.min} /></label>
+          <label>Máximo<input type="number" name={`group-max-${index}`} min="1" max={group.addonIds.length} step="1" required defaultValue={group.max} /></label>
+        </div>
+        {data.addons.filter(addon => group.addonIds.includes(addon.id)).map(addon => <ProductAddonField key={addon.id} addon={addon} checked={product.addonIds?.includes(addon.id)} />)}
+      </fieldset>)}
+      <details open={!product.optionGroups?.length}><summary>Outros acompanhamentos</summary>
+        {data.addons.filter(addon => !product.optionGroups?.some(group => group.addonIds.includes(addon.id)))
+          .map(addon => <ProductAddonField key={addon.id} addon={addon} checked={product.addonIds?.includes(addon.id)} />)}
+      </details>
     </fieldset>
     <label className="check"><input type="checkbox" name="active" defaultChecked={product.active ?? true} /> Exibir no cardápio e PDV</label>
     <label className="check"><input type="checkbox" name="featured" defaultChecked={product.featured} /> Marcar como destaque</label>
     {error && <p role="alert" className="error">{error}</p>}
     <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar produto'}</button>
   </form></Dialog>;
+}
+
+function ProductAddonField({ addon, checked }) {
+  return <label className="check"><input type="checkbox" name="addon" value={addon.id} defaultChecked={checked} />
+    {addon.name} · {money(addon.price)}{!addon.active && ' (desativado)'}</label>;
 }
 
 function ProductOptionList({ items, empty, extra = false }) {
@@ -202,7 +229,8 @@ export function MenuAdmin() {
           <small>{product.sku} · {product.category}</small>
           {!sizes.length && !addons.length && <small className="menu-no-options">Sem tamanhos ou adicionais</small>}
         </div></div></td>
-        <td role="cell"><span className="menu-cell-label" aria-hidden="true">Preço de venda</span>{product.sizes?.length ? 'Desde ' : ''}{money(startingPrice(product))}</td>
+        <td role="cell"><span className="menu-cell-label" aria-hidden="true">Preço de venda</span>
+          {startingPrice(product) == null ? 'Sem preço' : `${sizes.length > 1 ? 'Desde ' : ''}${money(startingPrice(product))}`}</td>
         <td role="cell" className={!sizes.length ? 'menu-empty-options' : undefined}><span className="menu-cell-label" aria-hidden="true">Tamanhos dos copos</span><ProductOptionList items={sizes} empty="Sem tamanhos cadastrados" /></td>
         <td role="cell" className={!addons.length ? 'menu-empty-options' : undefined}><span className="menu-cell-label" aria-hidden="true">Acompanhamentos</span><ProductOptionList items={addons} empty="Nenhum vinculado" extra /></td>
         <td role="cell"><span className={availability.stock ? 'badge good' : 'badge warn'}>{availability.label}</span></td>

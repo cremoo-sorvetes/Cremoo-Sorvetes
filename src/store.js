@@ -44,6 +44,14 @@ export const cartKeyFor = (id, sizeId = '', addonIds = []) => sizeId || addonIds
   ? JSON.stringify([id, sizeId, [...addonIds].sort()]) : id;
 
 export const availableAddons = (product, addons) => addons.filter(addon => addon.active && product.addonIds?.includes(addon.id));
+export const hasProductOptions = (product, addons) => Boolean(product.sizes?.length || product.optionGroups?.length || availableAddons(product, addons).length);
+
+export function invalidOptionGroup(product, addonIds) {
+  return product.optionGroups?.find(group => {
+    const count = addonIds.filter(id => group.addonIds.includes(id)).length;
+    return count < group.min || count > group.max;
+  });
+}
 export const startingPrice = product => product.sizes?.length
   ? Math.min(...product.sizes.map(size => size.price)) : product.price;
 
@@ -54,7 +62,7 @@ export const cartLines = (products, cart, addons = []) => Object.entries(cart).f
   const size = product.sizes?.find(item => item.id === sizeId);
   const extras = availableAddons(product, addons).filter(item => addonIds.includes(item.id));
   const valid = Boolean(product.sizes?.length) === Boolean(size)
-    && (!sizeId || Boolean(size)) && extras.length === addonIds.length;
+    && (!sizeId || Boolean(size)) && extras.length === addonIds.length && !invalidOptionGroup(product, addonIds);
   return [{
     ...product, key, qty, sizeId, addonIds, valid,
     photo: size?.photo || product.photo,

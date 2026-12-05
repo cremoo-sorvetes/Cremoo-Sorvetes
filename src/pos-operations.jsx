@@ -3,7 +3,7 @@ import { salesDay } from './daily-sales.js';
 import { canRestockExchange, cashBalance, exchangeableLines, registerExchange, registerWithdrawal } from './pos-operations.js';
 import { availableStock } from './recipe-stock.js';
 import { ProductSelection } from './product-options';
-import { availableAddons, cartKeyFor, cartLines, date, methods, money, searchText, startingPrice } from './store';
+import { cartKeyFor, cartLines, date, hasProductOptions, methods, money, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ItemChoices, useShop } from './ui';
 
 export function CashWithdrawal({ close }) {
@@ -80,7 +80,7 @@ export function ProductExchange({ close }) {
   }
 
   function chooseProduct(product) {
-    if (product.sizes?.length || availableAddons(product, data.addons).length) setCustomizing(product.id);
+    if (hasProductOptions(product, data.addons)) setCustomizing(product.id);
     else chooseReplacement(cartKeyFor(product.id));
   }
 

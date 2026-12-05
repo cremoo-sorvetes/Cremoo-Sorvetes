@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Plus } from '@phosphor-icons/react';
-import { availableAddons, cartKeyFor, cartLines, money } from './store';
+import { availableAddons, cartKeyFor, cartLines, invalidOptionGroup, money } from './store';
 import { availableStock } from './recipe-stock.js';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 import { photoTypes, resizePhoto } from './image-upload';
@@ -57,7 +57,7 @@ export function Addons() {
     if (!name) return setError('Preencha o nome do acompanhamento.');
     if (!validRecipe(recipe, data.ingredients)) return setError('Confira os insumos e as quantidades do acompanhamento.');
     const addon = {
-      id: editing.id ?? crypto.randomUUID(), name, photo, recipe,
+      ...editing, id: editing.id ?? crypto.randomUUID(), name, photo, recipe,
       price: Math.round(Number(fields.get('price')) * 100), active: fields.has('active')
     };
     setData(current => ({
@@ -81,6 +81,7 @@ export function Addons() {
         <label>Nome do acompanhamento<input name="name" defaultValue={editing.name} required /></label>
         <label>Preço do acompanhamento em reais<input type="number" name="price" min="0" step="0.01" defaultValue={(editing.price ?? 0) / 100} required /></label>
         <PhotoField label="Foto do acompanhamento" photo={photo} update={setPhoto} />
+        {editing.ingredientIds?.length > 0 && <p className="notice">Insumos identificados: {data.ingredients.filter(item => editing.ingredientIds.includes(item.id)).map(item => item.name).join(' · ')}.</p>}
         <RecipeFields legend="Insumos por porção" ingredients={data.ingredients} recipe={recipe} onChange={setRecipe} />
         <label className="check"><input type="checkbox" name="active" defaultChecked={editing.active ?? true} /> Disponível para venda</label>
         {error && <p className="error" role="alert">{error}</p>}
@@ -100,23 +101,47 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
   const [error, setError] = useState('');
   const size = sizes.find(item => item.id === sizeId);
   const selected = extras.filter(item => addonIds.includes(item.id));
+  const groups = product.optionGroups ?? [];
+  const standalone = extras.filter(item => !groups.some(group => group.addonIds.includes(item.id)));
+  const hasOptions = Boolean(extras.length || groups.length);
   const held = !onChoose && cartKey ? cartLines(data.products, data[cartKey], data.addons) : [];
   const total = (size?.price ?? product.price) + selected.reduce((sum, item) => sum + item.price, 0);
   function submit(event) {
     event.preventDefault();
     if (sizes.length && !size) return setError('Selecione o tamanho do copo.');
     if (!availableStock(data, product, held, size ?? null, selected)) return setError('Os insumos não são suficientes para esta combinação.');
-    if (step === 'size' && extras.length) {
+    if (step === 'size' && hasOptions) {
       setStep('extras');
       setError('');
       return;
     }
+    const invalid = invalidOptionGroup(product, addonIds);
+    if (invalid) return setError(`Confira a quantidade de opções em ${invalid.name}.`);
     const key = cartKeyFor(product.id, sizeId, selected.map(item => item.id));
     if (onChoose) return onChoose(key);
     if (changeCart(cartKey, key, 1)) {
       close();
       tell(cartKey === 'cart' ? 'Adicionado à sacola.' : 'Adicionado ao pedido.');
     }
+  }
+  function renderChoices(items, group) {
+    const count = group ? addonIds.filter(id => group.addonIds.includes(id)).length : 0;
+    return <fieldset key={group?.name ?? 'extras'} className="option-group motion-step">
+      <legend>{group?.name ?? 'Acompanhamentos'} <small>{group?.min ? `Mín. ${group.min} · máx. ${group.max}`
+        : group ? `Opcional · até ${group.max}` : 'Opcional'}</small></legend>
+      {items.map(item => <label className="option-row" key={item.id}>
+        <input type="checkbox" checked={addonIds.includes(item.id)}
+          disabled={!addonIds.includes(item.id) && ((group && count >= group.max) || !availableStock(data, product, held, size ?? null, [...selected, item]))}
+          onChange={event => {
+            const checked = event.currentTarget.checked;
+            setAddonIds(ids => checked ? [...ids, item.id] : ids.filter(id => id !== item.id));
+            setError('');
+          }} />
+        {item.photo && <ProductPhoto photo={item.photo} />}
+        <span>{item.name}</span><b className="motion-addon-price">{item.price ? `+ ${money(item.price)}` : 'Incluso'}</b>
+      </label>)}
+      {!items.length && <small>Sem opções disponíveis neste momento.</small>}
+    </fieldset>;
   }
   return <Dialog title={product.name} close={close}>
     <form onSubmit={submit} className="product-selection">
@@ -128,24 +153,16 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
           {cupVolume(item) ? <CupSizeIcon volume={cupVolume(item)} /> : item.photo && <ProductPhoto photo={item.photo} />}
           <span>{item.name}</span><b>{money(item.price)}</b>
         </label>)}
-      </fieldset> : <fieldset key="extras" className="option-group motion-step"><legend>Acompanhamentos <small>Opcional</small></legend>
-        {size && <p className="muted">Tamanho: {size.name}</p>}
-        {extras.map(item => <label className="option-row" key={item.id}>
-          <input type="checkbox" checked={addonIds.includes(item.id)}
-            disabled={!addonIds.includes(item.id) && !availableStock(data, product, held, size ?? null, [...selected, item])} onChange={event => {
-            const checked = event.currentTarget.checked;
-            setAddonIds(ids => checked ? [...ids, item.id] : ids.filter(id => id !== item.id));
-          }} />
-          {item.photo && <ProductPhoto photo={item.photo} />}
-          <span>{item.name}</span><b className="motion-addon-price">+ {money(item.price)}</b>
-        </label>)}
-        {!extras.length && <small>Este produto não tem acompanhamentos disponíveis.</small>}
-      </fieldset>}
+      </fieldset> : <>
+        {size && hasOptions && <p className="muted">Tamanho: {size.name}</p>}
+        {groups.map(group => renderChoices(extras.filter(item => group.addonIds.includes(item.id)), group))}
+        {standalone.length > 0 && renderChoices(standalone)}
+      </>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row between total" aria-live="polite"><span>{sizes.length && !size ? 'A partir de' : 'Total do item'}</span><strong key={total} className="motion-count">{money(sizes.length && !size ? Math.min(...sizes.map(item => item.price)) : total)}</strong></div>
       <div className="row actions">
         {step === 'extras' && !!sizes.length && <button type="button" className="button outline" onClick={() => setStep('size')}>Voltar ao tamanho</button>}
-        <button className="button primary motion-press">{step === 'size' && extras.length ? 'Escolher acompanhamentos' : onChoose ? 'Usar na troca' : cartKey === 'cart' ? 'Adicionar à sacola' : 'Adicionar ao pedido'}</button>
+        <button className="button primary motion-press">{step === 'size' && hasOptions ? 'Escolher opções' : onChoose ? 'Usar na troca' : cartKey === 'cart' ? 'Adicionar à sacola' : 'Adicionar ao pedido'}</button>
       </div>
     </form>
   </Dialog>;

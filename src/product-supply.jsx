@@ -16,6 +16,7 @@ export function ProductSupply({ product, close }) {
   const draft = { ...product, stockMode: mode, recipe, sizes };
   const availability = saleAvailability(data, draft);
   const targetSize = sizes?.find(size => size.id === targetSizeId);
+  const references = data.ingredients.filter(ingredient => product.ingredientIds?.includes(ingredient.id));
 
   async function save(event) {
     event.preventDefault();
@@ -58,6 +59,10 @@ export function ProductSupply({ product, close }) {
         <option value="unit">Item pronto por unidade</option>
       </select></label>
       {mode === 'recipe' ? <>
+        {references.length > 0 && <div className="notice"><b>Insumos identificados no cardápio</b>
+          <small>{references.map(item => item.name).join(' · ')}</small>
+          <small>Informe abaixo a quantidade por porção para ativar a baixa automática.</small>
+        </div>}
         {!!sizes?.length && <label>Aplicar baixa automática em
           <select value={targetSizeId} onChange={event => setTargetSizeId(event.target.value)}>
             <option value="">Todos os tamanhos (padrão)</option>

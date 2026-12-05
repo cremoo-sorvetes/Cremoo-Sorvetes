@@ -90,7 +90,7 @@ export function customerShop(state, user, code) {
   return {
     ingredients: null,
     hiddenPosCollections: state.hiddenPosCollections ?? [],
-    products: state.products.filter(item => item.active).map(({ unitCost, minimum, recipe, sizes, preparation, ...item }) => {
+    products: state.products.filter(item => item.active).map(({ unitCost, minimum, recipe, sizes, preparation, ingredientIds, catalogReview, ...item }) => {
       const product = { ...item, unitCost, recipe, sizes };
       const stock = availableStock(state, product);
       return {
@@ -101,7 +101,7 @@ export function customerShop(state, user, code) {
         }) })
       };
     }),
-    addons: state.addons.filter(item => item.active).map(({ recipe, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
+    addons: state.addons.filter(item => item.active).map(({ recipe, ingredientIds, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
     orders: user ? state.orders.filter(order => order.channel === 'Delivery' && order.customerId === user.id)
       .map(({ items, referral, courier, fiscalCpf, visitId, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, preparation, ...item }) => item) })) : [],
     customers: profile ? [profile] : [],

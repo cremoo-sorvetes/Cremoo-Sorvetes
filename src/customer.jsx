@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Bag, CaretDown, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
-import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, startingPrice, subtotal } from './store';
+import { awaitingDeliveryPayment, cartKeyFor, cartLines, date, hasProductOptions, money, quantity, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
 import { Basket, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
 import { ProductSelection } from './product-options';
@@ -150,7 +150,7 @@ export function Catalog({ searching }) {
   products.sort((a, b) => order === 'asc' ? startingPrice(a) - startingPrice(b)
     : order === 'desc' ? startingPrice(b) - startingPrice(a) : Number(b.featured) - Number(a.featured));
   function addProduct(product) {
-    if (product.sizes?.length || availableAddons(product, data.addons).length) setSelected(product.id);
+    if (hasProductOptions(product, data.addons)) setSelected(product.id);
     else if (changeCart('cart', product.id, 1)) tell('Adicionado à sacola.');
   }
   const selectedProduct = data.products.find(product => product.id === selected);
