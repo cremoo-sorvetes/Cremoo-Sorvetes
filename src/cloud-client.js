@@ -62,7 +62,7 @@ export async function cloudRequest(path, body) {
     if (refreshed) {
       response = await send(refreshed);
       if (response.status === 401) await discardRejectedSession(refreshed);
-    } else if (path === '/api/shop' && body === undefined) {
+    } else if (path.split('?')[0] === '/api/shop' && !new URLSearchParams(path.split('?')[1]).has('view') && body === undefined) {
       response = await send(null);
     }
   }

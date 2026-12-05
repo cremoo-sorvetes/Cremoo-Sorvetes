@@ -6,6 +6,7 @@ import { nativeConnection, nativeFiscal } from '../server/native-fiscal.js';
 import { limitAction } from '../server/request-limits.js';
 import { fiscalReceiptEmail, fiscalReceiptEmailStatus, retryFiscalReceiptEmails } from '../server/fiscal-mail.js';
 import { paidAddonProducts } from '../src/paid-addons.js';
+import { notifyFiscalDocument, notifyShopConfig } from '../server/shop-signals.js';
 
 const publicSettings = config => {
   if (!config) return null;
@@ -90,7 +91,9 @@ export default jsonHandler(async req => {
   if (body.action === 'native-certificate') {
     if (typeof body.pfx !== 'string' || body.pfx.length > 350000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body.pfx)
       || typeof body.password !== 'string' || !body.password || body.password.length > 200) throw failure(400, 'Confira o certificado A1 e a senha.');
-    return nativeFiscal('/certificate', { pfx: body.pfx, password: body.password }, { mode });
+    const result = await nativeFiscal('/certificate', { pfx: body.pfx, password: body.password }, { mode });
+    await notifyShopConfig(db, 'native-nfce');
+    return result;
   }
   if (body.action === 'native-cancel' || body.action === 'native-inutilize') {
     if (body.action === 'native-inutilize') {
@@ -105,6 +108,8 @@ export default jsonHandler(async req => {
     if (result.status === 'closed') {
       const { error: writeError } = await fiscalTable(db).update({ status: 'closed', document: { ...row.document, message: result.message } }).eq('order_id', body.orderId);
       if (writeError) throw failure(503, 'O evento foi recebido pelo emissor. Consulte novamente para reconciliar a nota no painel.');
+      const order = row.channel === 'Delivery' ? (await loadShop(db)).data.orders.find(item => String(item.id) === body.orderId) : null;
+      await notifyFiscalDocument(db, order);
     }
     return result;
   }

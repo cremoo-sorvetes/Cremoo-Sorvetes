@@ -9,6 +9,7 @@ import { partnerAccount } from '../src/partner-program.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 import { protectRequest } from './request-limits.js';
 import { paidAddonProducts } from '../src/paid-addons.js';
+import { notifyShopConfig, publishShopSignals, shopWriteSignals } from './shop-signals.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons'];
@@ -48,11 +49,13 @@ export async function loadShop(db, knownRevision) {
   return { revision: data.revision, data: { ...structuredClone(initialData), ...data.data } };
 }
 
-export async function saveShop(db, revision, data) {
+export async function saveShop(db, current, data) {
   const state = Object.fromEntries(storedFields.map(key => [key, data[key]]));
+  const { revision } = current;
   const response = await db.from('cremoo_shop').update({ revision: revision + 1, data: state })
     .eq('id', 1).eq('revision', revision).select('revision').maybeSingle();
   if (response.error) throw failure(503, 'O banco da loja não confirmou a gravação.');
+  if (response.data) await publishShopSignals(db, shopWriteSignals(current.data, data));
   return Boolean(response.data);
 }
 
@@ -60,7 +63,7 @@ export async function changeShop(db, update) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await loadShop(db);
     const result = update(current.data);
-    if (!result.data || await saveShop(db, current.revision, result.data)) return result;
+    if (!result.data || await saveShop(db, current, result.data)) return result;
   }
   throw failure(409, 'O estoque ou pedidos mudaram em outro dispositivo. Tente novamente.');
 }
@@ -154,6 +157,7 @@ export async function writeGateway(db, kind, id, data, insert = false) {
   const response = await (insert ? table.insert(row) : table.upsert(row));
   if (insert && response.error?.code === '23505') return false;
   if (response.error) throw failure(503, 'Não foi possível gravar o pagamento.');
+  if (kind === 'config') await notifyShopConfig(db, id);
   return true;
 }
 

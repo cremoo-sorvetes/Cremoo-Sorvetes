@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowRight, Bag, CaretDown, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
 import { awaitingDeliveryPayment, cartKeyFor, date, deliveryCartLines, hasProductOptions, money, quantity, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
-import { Basket, BasketItemDetails, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
+import { Basket, BasketItemDetails, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop, useShopResource } from './ui';
 import { ProductSelection } from './product-options';
 import { openStoneCheckout, stoneLinkMinutes } from './delivery-payment.js';
 import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
@@ -291,6 +291,23 @@ function DeliveryCheckout() {
   useEffect(() => {
     if (hasItems && !admin) trackDelivery('checkout');
   }, [hasItems, admin]);
+  useShopResource('pricing', async active => {
+    if (!applied || !customer || placingLock.current || couponLock.current) return;
+    couponLock.current = true;
+    setCheckingCoupon(true);
+    try {
+      const result = await cloudRequest('/api/shop', { action: 'coupon', code: applied.code, cart: data.cart });
+      if (active()) setCoupon(previous => previous === applied ? { ...result, signature: cartSignature } : previous);
+    } catch (failure) {
+      if (active()) {
+        setCoupon(previous => previous === applied ? null : previous);
+        setCouponMessage(failure.message);
+      }
+    } finally {
+      couponLock.current = false;
+      setCheckingCoupon(false);
+    }
+  }, Boolean(customer && applied && !placing));
   useEffect(() => {
     if (paymentOrder) checkoutHeading.current?.focus();
   }, [paymentOrder?.id]);

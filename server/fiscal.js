@@ -7,6 +7,7 @@ import { loadShop, readGateway } from './cloud-store.js';
 import { submitNativeNfce } from './native-fiscal.js';
 import { fiscalReceiptEmail } from './fiscal-mail.js';
 import { stoneFiscalAuthorization } from './stone-checkout.js';
+import { notifyFiscalDocument } from './shop-signals.js';
 
 export const fiscalProviderKey = provider => provider === 'native' ? 'native-nfce' : 'focus-nfce';
 export async function fiscalConfig(db, provider) {
@@ -310,6 +311,7 @@ export async function processFiscalOrder(db, orderId, { retry = false, config, s
   if (saved?.status === 'authorized' && saved.channel === 'Delivery' && saved.environment === 'production') {
     await fiscalReceiptEmail(db, row.order_id, { invoice: saved, order }).catch(() => {});
   }
+  if (saved) await notifyFiscalDocument(db, order);
   return saved;
 }
 

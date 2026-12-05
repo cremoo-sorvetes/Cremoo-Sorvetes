@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { loadShop, readGateway } from './cloud-store.js';
 import { nativeFiscal } from './native-fiscal.js';
 import { failure } from './cash-gateway.js';
+import { notifyFiscalDocument } from './shop-signals.js';
 
 const mailTable = db => db.from('cremoo_fiscal_receipt_emails');
 const publicColumns = 'status,sent_at,message';
@@ -89,6 +90,7 @@ export async function fiscalReceiptEmail(db, orderId, { immediate = false, invoi
   const { data, error } = await mailTable(db).update({ ...outcome, lease_id: null, lease_until: '-infinity' })
     .eq('order_id', id).eq('lease_id', lease).select(publicColumns).maybeSingle();
   if (error) throw failure(503, 'Não foi possível registrar a resposta do envio.');
+  if (data) await notifyFiscalDocument(db, order);
   return data;
 }
 

@@ -13,7 +13,9 @@ const decimal = value => value == null ? '' : (value / 100).toFixed(2).replace('
 
 export function CampaignControls({ settings, lastRun, onSaved }) {
   const { data } = useShop();
-  const [config, setConfig] = useState(settings);
+  const [draft, setDraft] = useState(null);
+  const config = draft ?? settings;
+  const setConfig = updater => setDraft(current => typeof updater === 'function' ? updater(current ?? settings) : updater);
   const [segment, setSegment] = useState('welcome');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -31,8 +33,8 @@ export function CampaignControls({ settings, lastRun, onSaved }) {
       setFeedback(null);
       try {
         const result = await cloudRequest(endpoint, { action: 'settings', ...config, cooldown: Number(config.cooldown) });
-        setConfig(result.config);
         onSaved(result.config);
+        setDraft(null);
         setFeedback({ message: 'Configuração das campanhas salva.' });
       } catch (error) { setFeedback({ error: true, message: error.message }); }
       finally { setBusy(false); }

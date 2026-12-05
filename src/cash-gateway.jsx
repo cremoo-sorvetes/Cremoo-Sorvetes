@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { money } from './store';
-import { href, useShop } from './ui';
+import { href, useShop, useShopResource } from './ui';
 import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
 import { ProviderLogo } from './provider-logo';
@@ -16,22 +16,21 @@ async function gateway(path, data) {
 
 export function GatewaySettings() {
   const [config, setConfig] = useState(null);
-  const [mode, setMode] = useState('sandbox');
+  const [draft, setDraft] = useState({});
+  const mode = draft.mode ?? config?.mode ?? 'sandbox';
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let mounted = true;
-    gateway('settings').then(result => {
-      if (!mounted) return;
+  useShopResource('gateways', async active => {
+    try {
+      const result = await gateway('settings');
+      if (!active()) return;
       setConfig(result);
-      setMode(result?.mode ?? 'sandbox');
       setReady(true);
-    }).catch(failure => { if (mounted) setError(failure.message); });
-    return () => { mounted = false; };
-  }, []);
+    } catch (failure) { if (active() && !ready) setError(failure.message); }
+  }, !busy);
 
   async function submit(event) {
     event.preventDefault();
@@ -44,6 +43,7 @@ export function GatewaySettings() {
       setConfig(await gateway('settings', {
         mode, accountId: fields.get('accountId').trim(), days: fields.get('days')
       }));
+      setDraft({});
       setMessage('Gateway validado e salvo.');
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
@@ -54,10 +54,13 @@ export function GatewaySettings() {
     <p className="muted">Cash-in por boleto de depósito e cash-out por Pix na Conta Stone.</p>
     {ready && <form onSubmit={submit}>
       <div className="form-grid settings-field-grid">
-        <OptionPicker label="Ambiente" value={mode} options={bankingModes} onChange={setMode} />
-        <label>ID da Conta Stone<input key={mode} name="accountId" defaultValue={config?.mode === mode ? config.accountId : ''} maxLength={36} required />
+        <OptionPicker label="Ambiente" value={mode} options={bankingModes}
+          onChange={value => setDraft(current => ({ ...current, mode: value, accountId: undefined }))} />
+        <label>ID da Conta Stone<input name="accountId" value={draft.accountId ?? (config?.mode === mode ? config.accountId : '')}
+          onChange={event => setDraft(current => ({ ...current, accountId: event.target.value }))} maxLength={36} required />
           <small>Use o account_id da Stone Banking. O Client ID e a chave RSA ficam na Vercel.</small></label>
-        <label>Vencimento após emissão (dias)<input name="days" type="number" min="1" max="30" defaultValue={config?.days ?? 2} required /></label>
+        <label>Vencimento após emissão (dias)<input name="days" type="number" min="1" max="30" value={draft.days ?? config?.days ?? 2}
+          onChange={event => setDraft(current => ({ ...current, days: event.target.value }))} required /></label>
       </div>
       {mode === 'production' && <p className="notice">Boleto e Pix de produção movimentam a Conta Stone real.</p>}
       <button className="button primary" disabled={busy}>{busy ? 'Validando…' : 'Validar e salvar gateway'}</button>

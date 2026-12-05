@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { IceCream, Minus, Plus, X } from '@phosphor-icons/react';
 import { deliveryCartLines, initialData, money, posCartLines, quantity, registerOrder, subtotal } from './store';
 import { availableLineStock } from './recipe-stock.js';
@@ -9,11 +9,45 @@ import { CupSizeIcon } from './cup-size-icon';
 import { cupVolume } from './cup-sizes.js';
 import { CollectionIcon } from './collection-icon';
 import { paidAddonCollection } from './paid-addons';
+import { validCatalogSignal } from './shop-realtime';
 
 const Context = createContext(null);
 export const useShop = () => useContext(Context);
 export const href = page => '#/' + page;
 export const go = page => { location.hash = '/' + page; };
+
+export function useShopResource(scope, read, enabled = true, fallbackMs = 60_000) {
+  const { subscribeShopChanges } = useShop();
+  const refresh = useEffectEvent(read);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    let busy = false;
+    let queued = false;
+    async function run() {
+      if (busy) { queued = true; return; }
+      busy = true;
+      do {
+        queued = false;
+        try { await refresh(() => active); } catch { /* The next refresh retries a transient failure. */ }
+      } while (active && queued);
+      busy = false;
+    }
+    const wake = () => { if (!document.hidden) void run(); };
+    const unsubscribe = scope.split(' ').map(topic => subscribeShopChanges(topic, run));
+    const timer = window.setInterval(wake, fallbackMs);
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+    void run();
+    return () => {
+      active = false;
+      for (const stop of unsubscribe) stop();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
+    };
+  }, [scope, enabled, fallbackMs, subscribeShopChanges]);
+}
 
 export function ShopProvider({ children, staff, directory }) {
   const [data, render] = useState(() => {
@@ -28,6 +62,7 @@ export function ShopProvider({ children, staff, directory }) {
   const [loaded, setLoaded] = useState(null);
   const [message, tell] = useState('');
   const [cartFeedback, setCartFeedback] = useState(null);
+  const [realtime, setRealtime] = useState(null);
   const current = useRef(data);
   const revision = useRef(0);
   const inFlight = useRef(0);
@@ -36,22 +71,35 @@ export function ShopProvider({ children, staff, directory }) {
   const activeUser = useRef(null);
   const requests = useRef(new Map());
   const appliedView = useRef(null);
+  const subscribers = useRef(new Map());
+  const liveState = useRef(false);
   const admin = session?.user?.app_metadata?.cremoo_role === 'admin';
   const staffView = Boolean(staff && admin);
   const userId = session?.user.id ?? null;
   const viewKey = (userId ?? '') + (staffView ? ':staff' : ':customer');
+  const connection = realtime?.viewKey === viewKey ? realtime : null;
+
+  const subscribeShopChanges = useCallback((scope, listener) => {
+    const listeners = subscribers.current.get(scope) ?? new Set();
+    subscribers.current.set(scope, listeners);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) subscribers.current.delete(scope);
+    };
+  }, []);
 
   const apply = useCallback(next => {
     current.current = next;
     render(next);
   }, []);
 
-  const reload = useCallback(async ({ conditional = false } = {}) => {
+  const reload = useCallback(async ({ conditional = false, afterCurrent = false, background = false } = {}) => {
     if (!supabase || inFlight.current || activeUser.current !== userId) return;
     const before = epoch.current;
     const kind = conditional ? 'poll' : 'full';
     const existing = requests.current.get(viewKey);
-    if (existing?.epoch === before && (conditional || existing.kind === 'full')) return existing.task;
+    if (!afterCurrent && existing?.epoch === before && (conditional || existing.kind === 'full')) return existing.task;
     if (existing?.epoch === before) await existing.task;
     if (before !== epoch.current || activeUser.current !== userId || inFlight.current) return;
     const replaced = requests.current.get(viewKey);
@@ -64,6 +112,8 @@ export function ShopProvider({ children, staff, directory }) {
         const next = await cloudRequest('/api/shop' + (search.size ? '?' + search : ''));
         if (before !== epoch.current || inFlight.current || (appliedView.current === viewKey && next.revision < revision.current)) return;
         if (!next.unchanged) {
+          if (next.realtime) setRealtime(previous => previous?.viewKey === viewKey
+            && JSON.stringify(previous.topics) === JSON.stringify(next.realtime) ? previous : { viewKey, topics: next.realtime });
           const previous = current.current;
           const sameView = appliedView.current === viewKey;
           revision.current = next.revision ?? 0;
@@ -74,7 +124,7 @@ export function ShopProvider({ children, staff, directory }) {
         setLoaded(viewKey);
         setError('');
       } catch (failure) {
-        if (before === epoch.current && (!conditional || appliedView.current !== viewKey)) setError(failure.message);
+        if (before === epoch.current && (!(conditional || background) || appliedView.current !== viewKey)) setError(failure.message);
       } finally {
         if (requests.current.get(viewKey) === record) requests.current.delete(viewKey);
       }
@@ -119,37 +169,89 @@ export function ShopProvider({ children, staff, directory }) {
   useEffect(() => {
     if (starting) return;
     const refresh = () => { if (!document.hidden) void reload(); };
-    const poll = () => { if (!document.hidden) void reload({ conditional: true }); };
+    let round = 0;
+    const poll = () => { if (!document.hidden) void reload({ conditional: liveState.current && ++round % 5 !== 0, background: true }); };
     refresh();
     const timer = window.setInterval(poll, staffView ? 12_000 : 25_000);
     window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       epoch.current++;
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [reload, staffView, starting]);
 
   useEffect(() => {
+    if (!connection || !supabase) return;
+    const { catalog, catalogKey, staff: staffChannel, customer: customerChannel } = connection.topics;
+    let active = true;
+    let timer;
+    const seen = new Map();
+    const pending = new Set();
+    const channels = [catalog, staffChannel, customerChannel].filter(Boolean);
+    const joined = new Set();
+    function schedule(scopes) {
+      if (!active) return;
+      for (const scope of scopes) pending.add(scope);
+      if (timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        const scopes = [...pending];
+        pending.clear();
+        if (scopes.includes('shop')) void reload({ afterCurrent: true, background: true });
+        for (const scope of scopes) for (const listener of subscribers.current.get(scope) ?? []) void listener();
+      }, 90);
+    }
+    const subscriptions = channels.map(topic => supabase.channel(topic).on('broadcast', { event: 'changed' }, async ({ payload }) => {
+      if (topic === catalog) {
+        if (!await validCatalogSignal(topic, catalogKey, payload) || seen.has(payload.nonce)) return;
+        for (const [nonce, stamp] of seen) if (Date.now() - stamp > 60_000) seen.delete(nonce);
+        seen.set(payload.nonce, payload.stamp);
+        schedule(payload.scope === 'pricing' ? ['shop', 'pricing'] : ['shop']);
+      } else if (Array.isArray(payload?.scopes)) schedule(payload.scopes);
+    }).subscribe(status => {
+      if (!active) return;
+      if (status === 'SUBSCRIBED') {
+        joined.add(topic);
+        schedule(['shop', ...subscribers.current.keys()]);
+      } else if (['CLOSED', 'TIMED_OUT', 'CHANNEL_ERROR'].includes(status)) joined.delete(topic);
+      liveState.current = joined.size === channels.length;
+    }));
+    return () => {
+      active = false;
+      liveState.current = false;
+      window.clearTimeout(timer);
+      for (const channel of subscriptions) void supabase.removeChannel(channel);
+    };
+  }, [connection, reload]);
+
+  useEffect(() => {
     if (!staffView || !directory || loaded !== viewKey) return;
     let active = true;
     let busy = false;
+    let pending = false;
     async function refresh() {
-      if (busy || document.hidden) return;
+      if (busy) { pending = true; return; }
       busy = true;
-      try {
-        const { customers } = await cloudRequest('/api/shop?view=staff&directory=1');
-        if (active && Array.isArray(customers) && activeUser.current === userId) apply({ ...current.current, customers });
-      } catch (failure) { if (active) tell(failure.message); }
-      finally { busy = false; }
+      do {
+        pending = false;
+        try {
+          const { customers } = await cloudRequest('/api/shop?view=staff&directory=1');
+          if (active && Array.isArray(customers) && activeUser.current === userId) apply({ ...current.current, customers });
+        } catch (failure) { if (active) tell(failure.message); }
+      } while (active && pending);
+      busy = false;
     }
+    const unsubscribe = subscribeShopChanges('directory', refresh);
     void refresh();
     const timer = window.setInterval(refresh, 60_000);
     window.addEventListener('focus', refresh);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
-  }, [apply, directory, loaded, staffView, userId, viewKey]);
+    return () => { active = false; unsubscribe(); window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+  }, [apply, directory, loaded, staffView, userId, viewKey, subscribeShopChanges]);
 
   useEffect(() => {
     try { sessionStorage.setItem('cremoo-cart', JSON.stringify(data.cart)); } catch {}
@@ -251,7 +353,7 @@ export function ShopProvider({ children, staff, directory }) {
     const { error } = await supabase.auth.updateUser({ data: fields });
     if (error) throw new Error('Não foi possível salvar o perfil.');
     if (Object.hasOwn(fields, 'deliveryAddress')) setData(previous => ({ ...previous, deliveryAddress: null }));
-    await reload();
+    await Promise.all([reload({ afterCurrent: true }), cloudRequest('/api/shop', { action: 'profile-changed' }).catch(() => {})]);
   }
   async function saveAddress(value) {
     const deliveryAddress = normalizeDeliveryAddress(value);
@@ -266,7 +368,7 @@ export function ShopProvider({ children, staff, directory }) {
 
   return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, deliveryAddress, saveAddress, cartFeedback,
     admin, signedIn: Boolean(session), authReady: !starting, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
-    error, reload, flushCloud, updateProfile, signOut, resetSession }}>
+    error, reload, flushCloud, updateProfile, signOut, resetSession, subscribeShopChanges }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>
   </Context.Provider>;

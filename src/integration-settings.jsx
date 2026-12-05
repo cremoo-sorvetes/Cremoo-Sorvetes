@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
 import { ProviderLogo } from './provider-logo';
+import { useShopResource } from './ui';
 
 const stoneModes = [
   { value: 'sandbox', label: 'Sandbox · testes' },
@@ -25,25 +26,25 @@ export function IntegrationSettings({ provider }) {
   const stone = provider === 'stone';
   const path = '/api/integrations?provider=' + provider;
   const [config, setConfig] = useState(null);
-  const [mode, setMode] = useState('sandbox');
-  const [stoneCode, setStoneCode] = useState('');
+  const [draft, setDraft] = useState({});
+  const mode = draft.mode ?? config?.mode ?? 'sandbox';
+  const stoneCode = draft.stoneCode ?? config?.stoneCode ?? '';
+  const change = (field, value) => setDraft(current => ({ ...current, [field]: value }));
+  const input = event => change(event.currentTarget.name, event.currentTarget.value);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const reuseKey = config?.hasKey && (!stone || (mode === config.mode && stoneCode.trim() === config.stoneCode));
 
-  useEffect(() => {
-    let active = true;
-    cloudRequest(path).then(result => {
-      if (!active) return;
+  useShopResource(stone ? 'gateways' : 'marketing', async active => {
+    try {
+      const result = await cloudRequest(path);
+      if (!active()) return;
       setConfig(result.config);
-      setMode(result.config?.mode ?? 'sandbox');
-      setStoneCode(result.config?.stoneCode ?? '');
       setReady(true);
-    }).catch(failure => { if (active) setError(failure.message); });
-    return () => { active = false; };
-  }, [path]);
+    } catch (failure) { if (active() && !ready) setError(failure.message); }
+  }, !busy);
 
   async function save(event) {
     event.preventDefault();
@@ -58,6 +59,7 @@ export function IntegrationSettings({ provider }) {
     try {
       const { config } = await cloudRequest(path, { ...settings, key: fields.get('key') });
       setConfig(config);
+      setDraft({});
       form.elements.namedItem('key').value = '';
       setMessage(integration.success);
     } catch (failure) { setError(failure.message); }
@@ -72,16 +74,16 @@ export function IntegrationSettings({ provider }) {
     <p className="muted">{integration.description}</p>
     {ready && <form onSubmit={save}>
       <div className="form-grid settings-field-grid">{stone ? <>
-        <OptionPicker label="Ambiente" value={mode} options={stoneModes} onChange={setMode} />
-        <label>StoneCode<input value={stoneCode} onChange={event => setStoneCode(event.target.value)} inputMode="numeric"
+        <OptionPicker label="Ambiente" value={mode} options={stoneModes} onChange={value => change('mode', value)} />
+        <label>StoneCode<input name="stoneCode" value={stoneCode} onChange={input} inputMode="numeric"
           pattern="[0-9]{4,20}" maxLength={20} required /><small>Código do estabelecimento vinculado à conta Stone.</small></label>
-        <label>Número de série da maquininha<input name="serial" defaultValue={config?.serial ?? ''} maxLength={40} />
+        <label>Número de série da maquininha<input name="serial" value={draft.serial ?? config?.serial ?? ''} onChange={input} maxLength={40} />
           <small>Opcional. Código de série do terminal exibido na maquininha.</small></label>
-        <label>Identificador da integração<input name="serviceReferer" defaultValue={config?.serviceReferer ?? ''} maxLength={100} />
+        <label>Identificador da integração<input name="serviceReferer" value={draft.serviceReferer ?? config?.serviceReferer ?? ''} onChange={input} maxLength={100} />
           <small>Opcional. Use o ServiceRefererName informado pela Stone no Partner Hub.</small></label>
       </> : <>
-        <label>Nome do remetente<input name="name" defaultValue={config?.name ?? 'Cremoo'} maxLength={80} required /></label>
-        <label>E-mail remetente<input name="sender" type="email" defaultValue={config?.sender ?? ''} maxLength={254} required />
+        <label>Nome do remetente<input name="name" value={draft.name ?? config?.name ?? 'Cremoo'} onChange={input} maxLength={80} required /></label>
+        <label>E-mail remetente<input name="sender" type="email" value={draft.sender ?? config?.sender ?? ''} onChange={input} maxLength={254} required />
           <small>Use um endereço de um domínio verificado na Resend.</small></label>
       </>}</div>
       <label>{stone ? 'Secret Key Pagar.me' : 'Chave de API Resend'}<input name="key" type="password" autoComplete="new-password"

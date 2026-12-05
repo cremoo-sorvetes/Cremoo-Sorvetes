@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { GatewaySettings } from './cash-gateway';
 import { FiscalSettings } from './fiscal-settings';
 import { IntegrationSettings } from './integration-settings';
@@ -8,9 +8,17 @@ import { href, useShop } from './ui';
 
 function StoreSettings() {
   const { data, commitData, flushCloud, tell } = useShop();
+  const [draft, setDraft] = useState({});
+  const [saving, setSaving] = useState(false);
+  const values = { ...data.settings, fee: data.settings.fee / 100, ...draft };
+  const update = event => {
+    const { name, value } = event.currentTarget;
+    setDraft(previous => ({ ...previous, [name]: value }));
+  };
 
   async function save(event) {
     event.preventDefault();
+    if (saving) return;
     const fields = new FormData(event.currentTarget);
     const settings = {
       name: fields.get('name').trim(), unit: fields.get('unit').trim(), operator: fields.get('operator').trim(),
@@ -18,21 +26,26 @@ function StoreSettings() {
     };
     if (!settings.name || !settings.unit || !settings.operator) return tell('Preencha os dados da loja e do operador.');
     if (!Number.isSafeInteger(settings.fee) || settings.fee < 0) return tell('Confira a taxa de entrega.');
-    if (commitData(current => ({ ...current, settings: { ...current.settings, ...settings } })) && await flushCloud()) {
-      tell('Configurações salvas.');
-    }
+    const edits = Object.fromEntries(Object.entries(settings).filter(([name]) => Object.hasOwn(draft, name)));
+    setSaving(true);
+    try {
+      if (commitData(current => ({ ...current, settings: { ...current.settings, ...edits } }), { optimistic: false }) && await flushCloud()) {
+        setDraft({});
+        tell('Configurações salvas.');
+      }
+    } finally { setSaving(false); }
   }
 
   return <section className="panel settings" aria-labelledby="store-settings-title">
     <h2 id="store-settings-title">Dados da loja</h2>
     <form onSubmit={save}>
-      <label>Nome da loja<input name="name" defaultValue={data.settings.name} required /></label>
-      <label>Unidade<input name="unit" defaultValue={data.settings.unit} required /></label>
-      <label>Operador do caixa<input name="operator" defaultValue={data.settings.operator} required /></label>
-      <label>Taxa de entrega em reais<input name="fee" type="number" min="0" step="0.01" required defaultValue={data.settings.fee / 100} />
+      <label>Nome da loja<input name="name" value={values.name} onChange={update} disabled={saving} required /></label>
+      <label>Unidade<input name="unit" value={values.unit} onChange={update} disabled={saving} required /></label>
+      <label>Operador do caixa<input name="operator" value={values.operator} onChange={update} disabled={saving} required /></label>
+      <label>Taxa de entrega em reais<input name="fee" type="number" min="0" step="0.01" required value={values.fee} onChange={update} disabled={saving} />
         <small>Valor cobrado no delivery e repassado ao entregador vinculado quando a entrega for concluída.</small>
       </label>
-      <button className="button primary">Salvar dados da loja</button>
+      <button className="button primary" disabled={saving}>Salvar dados da loja</button>
     </form>
   </section>;
 }

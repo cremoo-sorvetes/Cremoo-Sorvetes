@@ -9,6 +9,7 @@ import { couponCode, customerInsights, quoteCoupon } from '../server/promotions.
 import { limitAction } from '../server/request-limits.js';
 import { deliveryVisitId } from '../server/delivery-activity.js';
 import { stoneDeliveryConfig } from '../server/stone-checkout.js';
+import { notifyProfile, shopRealtime } from '../server/shop-signals.js';
 
 async function customers(db, shop) {
   const profiles = [];
@@ -78,7 +79,7 @@ export default jsonHandler(async req => {
       if (directory) return { customers: await customers(db, data) };
       const compact = req.query.compact === '1';
       const [profiles, fiscal] = await Promise.all([compact ? null : customers(db, data), fiscalConfig(db)]);
-      return { revision, data: { ...data, ...(profiles && { customers: profiles }), fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv),
+      return { revision, realtime: shopRealtime(user, true), data: { ...data, ...(profiles && { customers: profiles }), fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv),
         posFiscalAddonIds: fiscalAddonIds(data, fiscal, 'pdv') } };
     }
     const [codes, fiscal] = await Promise.all([customerCodes(db, user ? [user.id] : []), fiscalConfig(db)]);
@@ -87,11 +88,16 @@ export default jsonHandler(async req => {
       view.settings.fiscalDelivery = { city: fiscal.city };
       view.fiscalAddonIds = fiscalAddonIds(data, fiscal);
     }
-    return { revision, data: view };
+    return { revision, realtime: shopRealtime(user, false), data: view };
   }
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   const user = await identity(db, req);
   const body = req.body ?? {};
+  if (body.action === 'profile-changed') {
+    await limitAction(db, req, 'profile-changed', { userId: user.id, limit: 12 });
+    await notifyProfile(db, user.id);
+    return { updated: true };
+  }
   if (body.action === 'coupon') {
     await limitAction(db, req, 'coupon', { userId: user.id, limit: 12, ipLimit: 60 });
     const [{ data }, fiscal] = await Promise.all([loadShop(db), fiscalConfig(db)]);
@@ -102,7 +108,7 @@ export default jsonHandler(async req => {
     await limitAction(db, req, 'shop-admin', { userId: user.id, limit: 90 });
     if (!Number.isInteger(body.revision) || !body.patch || typeof body.patch !== 'object') throw failure(400, 'Alteração inválida.');
     const current = await loadShop(db);
-    if (current.revision !== body.revision || !await saveShop(db, body.revision, updateAdminState(current.data, body.patch))) {
+    if (current.revision !== body.revision || !await saveShop(db, current, updateAdminState(current.data, body.patch))) {
       throw failure(409, 'O caixa ou cardápio mudou em outro dispositivo. Os dados foram atualizados. Repita a operação.');
     }
     if (Array.isArray(body.patch.orders)) {

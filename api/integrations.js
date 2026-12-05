@@ -1,4 +1,5 @@
 import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff, writeGateway } from '../server/cloud-store.js';
+import { notifyProfile } from '../server/shop-signals.js';
 import { failure } from '../server/cash-gateway.js';
 import { checkResend, checkStone, resendSettings, stoneSettings } from '../server/integrations.js';
 import { campaigns, marketingEmail } from '../server/marketing.js';
@@ -97,6 +98,7 @@ export default async function integrationHandler(req, res) {
       if (data?.user && !isStaff(data.user) && data.user.user_metadata?.marketing?.subscribed === true) {
         const result = await db.auth.admin.updateUserById(id, { user_metadata: { marketing: { subscribed: false } } });
         if (result.error) throw failure(503, 'Tente novamente em instantes.');
+        await notifyProfile(db, id);
       }
     }
     const message = req.method === 'POST' ? '<p>Você saiu da lista de marketing da CREMOO.</p>'

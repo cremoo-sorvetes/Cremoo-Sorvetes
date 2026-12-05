@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import signup from '../supabase/templates/signup.html?raw';
 import recovery from '../supabase/templates/recovery.html?raw';
 import { campaigns, marketingEmail } from '../server/marketing.js';
 import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
-import { useShop } from './ui';
+import { useShop, useShopResource } from './ui';
 import { CampaignControls, CouponControls } from './campaign-controls';
 
 const endpoint = '/api/integrations?provider=marketing';
@@ -28,16 +28,15 @@ export function MarketingSettings() {
   const [mobile, setMobile] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    cloudRequest(endpoint).then(result => {
-      if (!active) return;
+  useShopResource('marketing', async active => {
+    try {
+      const result = await cloudRequest(endpoint);
+      if (!active()) return;
       setTemplates(result.templates);
       setConfiguration(result.config);
       setLastRun(result.lastRun);
-    }).catch(failure => { if (active) setError(failure.message); });
-    return () => { active = false; };
-  }, []);
+    } catch (failure) { if (active() && !configuration) setError(failure.message); }
+  });
 
   const available = [...authTemplates, ...templates];
   const current = preview?.email ?? available.find(item => item.id === selected);

@@ -90,6 +90,7 @@ function PixForm({ pix, refresh }) {
 }
 
 export function ProfilePartners({ initialAccount, customerId }) {
+  const { subscribeShopChanges } = useShop();
   const [snapshot, setSnapshot] = useState(null);
   const account = snapshot?.customerId === customerId ? snapshot.account : initialAccount;
   const topic = snapshot?.customerId === customerId ? snapshot.topic : null;
@@ -116,14 +117,16 @@ export function ProfilePartners({ initialAccount, customerId }) {
         if (connected) sync();
       });
     if (!topic) sync();
+    const unsubscribe = subscribeShopChanges('shop', sync);
     const fallback = window.setInterval(() => {
       if (!connected || Date.now() - checkedAt >= 8000) sync();
     }, 2500);
     return () => {
       window.clearInterval(fallback);
+      unsubscribe();
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [customerId, refresh, topic]);
+  }, [customerId, refresh, topic, subscribeShopChanges]);
 
   const influencer = account?.influencer?.active;
   const courier = account?.courier?.active;

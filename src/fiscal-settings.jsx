@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { cloudRequest } from './cloud-client';
 import { OptionPicker } from './option-picker';
 import { ProviderLogo } from './provider-logo';
-import { useShop } from './ui';
+import { useShop, useShopResource } from './ui';
 import { paidAddonProducts } from './paid-addons';
 
 const FiscalCatalog = lazy(() => import('./fiscal-catalog').then(module => ({ default: module.FiscalCatalog })));
@@ -36,6 +36,7 @@ function DocumentLinks({ document }) {
 }
 
 export function FiscalInvoice({ order, staff = false }) {
+  const { subscribeShopChanges } = useShop();
   const [invoice, setInvoice] = useState();
   const [readError, setReadError] = useState(false);
   const [sending, setSending] = useState(false);
@@ -48,6 +49,7 @@ export function FiscalInvoice({ order, staff = false }) {
     let visible = !globalThis.IntersectionObserver;
     let busy = false;
     let settled = false;
+    let pending = false;
     async function read() {
       if (!visible || busy || settled || document.hidden) return;
       busy = true;
@@ -60,7 +62,10 @@ export function FiscalInvoice({ order, staff = false }) {
             (!result.invoice && (order.status === 'Cancelado' || Date.now() - Date.parse(order.created) > 86400000));
         }
       } catch { if (active) setReadError(true); }
-      finally { busy = false; }
+      finally {
+        busy = false;
+        if (active && pending) { pending = false; settled = false; void read(); }
+      }
     }
     const observer = globalThis.IntersectionObserver && new IntersectionObserver(entries => {
       visible = entries.some(entry => entry.isIntersecting);
@@ -69,8 +74,13 @@ export function FiscalInvoice({ order, staff = false }) {
     if (observer && anchor.current) observer.observe(anchor.current);
     else void read();
     const timer = window.setInterval(read, staff && order.channel === 'PDV' ? 4_000 : 30_000);
-    return () => { active = false; observer?.disconnect(); window.clearInterval(timer); };
-  }, [order.id, order.created, order.channel, order.status, eligible, staff]);
+    const unsubscribe = subscribeShopChanges('fiscal-documents', () => {
+      if (busy) { pending = true; return; }
+      settled = false;
+      void read();
+    });
+    return () => { active = false; unsubscribe(); observer?.disconnect(); window.clearInterval(timer); };
+  }, [order.id, order.created, order.channel, order.status, eligible, staff, subscribeShopChanges]);
   async function sendReceipt() {
     if (sending) return;
     setSending(true);
@@ -119,28 +129,41 @@ export function FiscalSettings() {
   const [activeProvider, setActiveProvider] = useState('focus');
   const [nativeConfigured, setNativeConfigured] = useState({});
   const [event, setEvent] = useState(null);
+  const edited = useRef(false);
+  const initialized = useRef(false);
   const native = provider === 'native';
   const nativeReady = Boolean(nativeConfigured?.[mode]);
   const running = saved?.enabled && activeProvider === provider;
   const confirmProduction = native && mode === 'production' && config?.enabled
     && (!running || saved.mode !== mode || config.cnpj.replace(/[.\/\s-]/g, '') !== saved.cnpj);
-  const set = (name, value) => setConfig(current => ({ ...current, [name]: value }));
+  function set(name, value) {
+    edited.current = true;
+    setConfig(current => ({ ...current, [name]: value }));
+  }
 
-  async function load(initial = false, selected = provider) {
+  async function load(initial = false, selected = provider, active = () => true, synchronize = false) {
     const result = await fiscalRequest(undefined, undefined, selected);
+    if (!active()) return;
     setRows(result.rows);
     setStorageReady(result.storageReady);
     setActiveProvider(result.activeProvider);
     setNativeConfigured(result.nativeConfigured);
-    if (initial) {
+    if (initial || synchronize) {
+      initialized.current = true;
       setProvider(selected || result.activeProvider || 'focus');
       setSaved(result.settings);
-      setConfig({ ...defaults, ...result.settings });
-      setMode(result.settings?.mode ?? defaults.mode);
+      if (initial || !edited.current) {
+        edited.current = false;
+        setConfig({ ...defaults, ...result.settings });
+        setMode(result.settings?.mode ?? defaults.mode);
+      }
     }
   }
 
-  useEffect(() => { load(true, '').catch(failure => setError(failure.message)); }, []);
+  useShopResource('fiscal-settings fiscal-documents', async active => {
+    try { await load(!initialized.current, initialized.current ? provider : '', active, true); }
+    catch (failure) { if (active() && !initialized.current) setError(failure.message); }
+  }, !busy);
   async function run(action, work) {
     setBusy(action);
     setError('');
@@ -191,6 +214,7 @@ export function FiscalSettings() {
           confirmProduction: fields.get('confirm-production') === 'on'
         }, undefined, provider);
         setSaved(result.settings);
+        edited.current = false;
         setConfig({ ...defaults, ...result.settings });
         if (form.elements.namedItem('token')) form.elements.namedItem('token').value = '';
         setNotice('Configuração fiscal salva.');
