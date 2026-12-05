@@ -64,7 +64,7 @@ html:has(.cart-drawer[open]) { overflow: hidden; }
     ::view-transition { pointer-events: none; }
     ::view-transition-old(cremoo-page) { animation: page-leave 135ms ease-in both; }
     ::view-transition-new(cremoo-page) { animation: page-arrive 250ms var(--motion-settle) both; }
-    html:not(:active-view-transition) .admin-main.page-motion { animation: page-arrive 210ms var(--motion-settle) both; }
+    html:not(:active-view-transition) :is(.admin-main, .shop-main).page-motion { animation: page-arrive 210ms var(--motion-settle) both; }
   }
 
   @supports not (view-transition-name: cremoo-page) {

@@ -49,7 +49,7 @@ function App() {
   const update = useEffectEvent(() => {
     const nextPage = currentPage();
     const renderPage = () => setPage(nextPage);
-    if (isAdmin && Object.hasOwn(admin, nextPage)) {
+    if (isAdmin === Object.hasOwn(admin, nextPage)) {
       startTransition(renderPage);
     } else if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.startViewTransition(() => flushSync(renderPage));
@@ -69,19 +69,31 @@ function App() {
   return <ShopProvider staff={isAdmin} directory={directory}><ShopScreen page={page} isAdmin={isAdmin} /></ShopProvider>;
 }
 
+function StorefrontLoading() {
+  return <main id="content" className="shop-loading">
+    <p className="shop-loading-feedback" role="status">Carregando a loja…</p>
+  </main>;
+}
+
 function ShopScreen({ page, isAdmin }) {
   const { data, admin: authorized, signedIn, authReady, starting, error, reload, signOut, tell, resetSession } = useShop();
+  const [deliveryPlaybackDone, setDeliveryPlaybackDone] = useState(false);
   const [deliveryOpened, setDeliveryOpened] = useState(false);
   const [desktop] = useState(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   const [desktopOpeningDone, setDesktopOpeningDone] = useState(false);
   const isDelivery = Object.hasOwn(customer, page);
   const accountPage = ['login', 'signup', 'recover'].includes(page) || (isAdmin && !authorized);
-  const finishDelivery = useCallback(() => setDeliveryOpened(true), []);
+  const finishDeliveryPlayback = useCallback(() => setDeliveryPlaybackDone(true), []);
   const finishDesktopOpening = useCallback(() => setDesktopOpeningDone(true), []);
 
   useEffect(() => {
     if (isDelivery) void loadCustomer().catch(() => {});
   }, [isDelivery]);
+  useEffect(() => {
+    if (isDelivery && deliveryPlaybackDone && !deliveryOpened && (!starting || accountPage)) {
+      startTransition(() => setDeliveryOpened(true));
+    }
+  }, [isDelivery, deliveryPlaybackDone, deliveryOpened, starting, accountPage]);
   useEffect(() => {
     if (isDelivery && authReady && !authorized) return observeDelivery();
   }, [isDelivery, authReady, authorized]);
@@ -97,20 +109,17 @@ function ShopScreen({ page, isAdmin }) {
     if (resetSession && page !== 'recover') go('recover');
   }, [resetSession, page]);
 
-  if (isDelivery && !deliveryOpened) {
-    return <LoadingScreen key="delivery-opening" settings={data.settings} interactive onComplete={finishDelivery} />;
-  }
   if (isAdmin && desktop && !desktopOpeningDone) {
     return <LoadingScreen key="desktop-opening" settings={data.settings} onComplete={finishDesktopOpening} />;
-  }
-  if (starting && !accountPage) {
-    return <LoadingScreen key="loading" settings={data.settings} staticOnly />;
   }
   const Shell = isAdmin && authorized ? AdminShell : CustomerShell;
   const content = isAdmin ? admin[page] : Object.hasOwn(customer, page) ? customer[page] : (
     <section className="panel"><h1>Página não encontrada</h1><a href={href('delivery')}>Voltar ao cardápio</a></section>
   );
-  return <Suspense fallback={<LoadingScreen settings={data.settings} staticOnly />}>
+  const fallback = isAdmin ? <LoadingScreen settings={data.settings} staticOnly /> : <StorefrontLoading />;
+  const screen = isDelivery && !deliveryOpened
+    ? <LoadingScreen settings={data.settings} interactive onComplete={finishDeliveryPlayback} />
+    : starting && !accountPage ? fallback : <>
     <Suspense>{signedIn && data.orders.some(order => ['pending', 'starting'].includes(order.onlinePayment?.state)) && <DeliveryPaymentSync />}
       {isAdmin && authorized && <DeliveryChime />}</Suspense>
     <Shell page={page} key={page}>
@@ -130,7 +139,8 @@ function ShopScreen({ page, isAdmin }) {
           </div>
         </section>}
     </Shell>
-  </Suspense>;
+  </>;
+  return <Suspense fallback={fallback}>{screen}</Suspense>;
 }
 
 document.addEventListener('contextmenu', event => event.preventDefault());

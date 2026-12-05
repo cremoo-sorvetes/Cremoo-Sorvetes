@@ -108,7 +108,7 @@ export function LoadingScreen({ settings, onComplete, interactive = false, stati
         autoPlay={!interactive} muted={!interactive} playsInline preload={interactive && !started ? 'metadata' : 'auto'}
         disablePictureInPicture disableRemotePlayback aria-hidden="true"
         onPlaying={() => setHasFrame(true)} />}
-      {(!hasFrame || failed) && <div className="shop-loading-placeholder">
+      {!hasFrame && !failed && <div className="shop-loading-placeholder">
         <Brand settings={settings} linked={false} />
       </div>}
     </div>
