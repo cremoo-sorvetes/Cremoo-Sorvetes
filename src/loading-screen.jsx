@@ -14,16 +14,25 @@ export function LoadingScreen({ settings, onComplete, interactive = false, stati
 
   useLayoutEffect(() => {
     if (!exiting) return;
-    const animations = screenRef.current.getAnimations?.() ?? [];
-    if (!animations.length) {
+    const screen = screenRef.current;
+    if (!screen.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       onExitComplete();
       return;
     }
-    let active = true;
-    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
-      if (active) onExitComplete();
+    let animation;
+    // Give the browser a frame with the loaded page under the stationary cover.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        animation = screen.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }], {
+          duration: 680, easing: 'cubic-bezier(.42, 0, .38, 1)', fill: 'forwards'
+        });
+        void animation.finished.then(onExitComplete, () => {});
+      });
     });
-    return () => { active = false; };
+    return () => {
+      cancelAnimationFrame(frame);
+      animation?.cancel();
+    };
   }, [exiting, onExitComplete]);
 
   useEffect(() => {
