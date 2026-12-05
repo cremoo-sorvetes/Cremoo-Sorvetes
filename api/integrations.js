@@ -2,7 +2,7 @@ import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, re
 import { failure } from '../server/cash-gateway.js';
 import { checkResend, checkStone, resendSettings, stoneSettings } from '../server/integrations.js';
 import { campaigns, marketingEmail } from '../server/marketing.js';
-import { marketingPreferences } from '../src/marketing-preferences.js';
+import { marketingCampaignAllowed } from '../src/marketing-preferences.js';
 import { isPartnerCode } from '../src/partner-program.js';
 import { customerInsights, prepareCoupon } from '../server/promotions.js';
 import { campaignDefaults, campaignForCustomer, campaignSettings, marketingOrigin, unsubscribeUser, validateCampaignActivation } from '../server/campaign-delivery.js';
@@ -52,8 +52,9 @@ async function previewMarketing(db, req) {
   if (!isPartnerCode(customerId) || (template && !Object.hasOwn(campaigns, template))) throw failure(422, 'Confira o cliente e a campanha.');
   const [{ data: { user } = {}, error }, { data }] = await Promise.all([db.auth.admin.getUserById(customerId), loadShop(db)]);
   if (error || !user || user.is_anonymous || isStaff(user)) throw failure(404, 'Cliente indisponível.');
-  const profile = marketingPreferences(user.user_metadata?.marketing);
-  if (!profile.subscribed || !user.email_confirmed_at) throw failure(409, 'O cliente ainda não confirmou o e-mail ou a adesão ao marketing.');
+  if (!marketingCampaignAllowed(user.user_metadata?.marketing) || !user.email_confirmed_at) {
+    throw failure(409, 'O cliente ainda não confirmou o e-mail ou a adesão a sugestões personalizadas.');
+  }
   const insight = customerInsights(data, customerId);
   const { email } = campaignForCustomer(data, user, config, { ...insight, campaign: template }, origin);
   return { email, suggested: insight.segment, purchases: { count: insight.profile.count, days: insight.profile.days, interval: insight.profile.interval } };

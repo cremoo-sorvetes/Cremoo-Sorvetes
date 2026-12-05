@@ -3,7 +3,7 @@ import { failure } from './cash-gateway.js';
 import { isStaff, loadShop, readGateway, writeGateway } from './cloud-store.js';
 import { campaigns, marketingEmail } from './marketing.js';
 import { couponEligible, couponUsed, customerInsights } from './promotions.js';
-import { marketingPreferences } from '../src/marketing-preferences.js';
+import { marketingCampaignAllowed } from '../src/marketing-preferences.js';
 import { brazilDay, isPartnerCode } from '../src/partner-program.js';
 
 const DAY = 86400000;
@@ -105,7 +105,7 @@ export async function runCampaigns(db, now = new Date(), fetcher = fetch) {
   for (; index < users.length && stats.accepted + stats.failed < 5 && Date.now() - started < 15000; index++) {
     const user = users[index];
     if (!user.email || !user.email_confirmed_at || user.is_anonymous || isStaff(user)
-      || !marketingPreferences(user.user_metadata?.marketing).subscribed) continue;
+      || !marketingCampaignAllowed(user.user_metadata?.marketing)) continue;
     const insight = customerInsights(shop, user.id, shop.orders, now.getTime());
     if (!config.rules?.[insight.segment]?.enabled) continue;
     const logId = 'marketing-contact-' + user.id;
@@ -116,7 +116,7 @@ export async function runCampaigns(db, now = new Date(), fetcher = fetch) {
     await writeGateway(db, 'config', logId, { at: now.toISOString(), segment: insight.segment, state: 'reserved' });
     const latest = await db.auth.admin.getUserById(user.id);
     if (latest.error || latest.data?.user?.email !== user.email || !latest.data?.user?.email_confirmed_at
-      || !marketingPreferences(latest.data?.user?.user_metadata?.marketing).subscribed) {
+      || !marketingCampaignAllowed(latest.data?.user?.user_metadata?.marketing)) {
       await writeGateway(db, 'config', event, { state: 'skipped', at: now.toISOString() });
       continue;
     }

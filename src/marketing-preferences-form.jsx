@@ -26,10 +26,12 @@ export function MarketingPreferences({ customer, save }) {
       finally { setBusy(false); }
     }}>
       <label className="check"><input type="checkbox" checked={draft.subscribed} onChange={event => change('subscribed', event.target.checked)} />
-        Quero receber novidades e sugestões personalizadas da CREMOO por e-mail</label>
+        Receber novidades da CREMOO por e-mail</label>
       {draft.subscribed && <>
-        <label className="check"><input type="checkbox" required checked={Boolean(draft.adult)} onChange={event => change('adult', event.target.checked)} />
-          Confirmo que tenho 18 anos ou mais</label>
+        <label className="check"><input type="checkbox" checked={Boolean(draft.adult)} onChange={event => change('adult', event.target.checked)} />
+          Tenho 18 anos ou mais e quero receber sugestões personalizadas</label>
+      </>}
+      {draft.subscribed && draft.adult && <>
         <p className="muted">Podemos usar seus pedidos e as respostas abaixo para personalizar as mensagens. Os três campos são opcionais.</p>
         <div className="form-grid">
           {Object.entries(marketingFields).map(([key, { label, choices }]) => <OptionPicker key={key} label={label}

@@ -565,7 +565,8 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
         back.search = '';
         const ref = referralCode();
         if (ref) back.searchParams.set('ref', ref);
-        const response = await supabase.auth.signUp({ email, password, options: { ...captchaOptions, data: { name, phone }, emailRedirectTo: back.href } });
+        const marketing = { subscribed: form.get('marketing') === 'on' };
+        const response = await supabase.auth.signUp({ email, password, options: { ...captchaOptions, data: { name, phone, marketing }, emailRedirectTo: back.href } });
         if (response.error) return setError('Não foi possível criar a conta com esses dados.');
         if (!response.data.session) {
           setAccountEmail(email);
@@ -634,6 +635,9 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
       {signup && <label>Telefone com DDD<input name="phone" type="tel" autoComplete="tel" defaultValue={defaults.phone} required /></label>}
       <label htmlFor={passwordId}>Senha</label><div className="password-row"><input id={passwordId} name="password" type={visible ? 'text' : 'password'} autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} required /><button type="button" className="icon outline" aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setVisible(!visible)}>{visible ? <EyeSlash size={21} /> : <Eye size={21} />}</button></div>
       {signup && <small>Use pelo menos 8 caracteres.</small>}
+      {signup && <label className="check signup-marketing"><input name="marketing" type="checkbox" defaultChecked />
+        Receber novidades da CREMOO por e-mail. Você pode mudar essa opção no perfil.
+      </label>}
       {error && <p role="alert" className="error">{error}</p>}
       {challenge}
       <button className="button primary" disabled={pending || captchaRequired && !captchaToken}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</button>

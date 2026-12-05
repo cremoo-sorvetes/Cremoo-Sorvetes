@@ -5,9 +5,11 @@ export const marketingFields = {
 };
 
 export function marketingPreferences(value) {
-  const subscribed = value?.subscribed === true && value?.adult === true;
-  if (!subscribed) return { subscribed: false };
+  if (value?.subscribed !== true) return { subscribed: false };
+  if (value.adult !== true) return { subscribed: true };
   const profile = Object.fromEntries(Object.entries(marketingFields).flatMap(([key, { choices }]) =>
     typeof value[key] === 'string' && Object.hasOwn(choices, value[key]) ? [[key, value[key]]] : []));
   return { subscribed: true, adult: true, ...profile };
 }
+
+export const marketingCampaignAllowed = value => value?.subscribed === true && value?.adult === true;
