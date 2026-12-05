@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MagnifyingGlass, PencilSimple, Plus } from '@phosphor-icons/react';
+import { MagnifyingGlass, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
 import { PhotoField } from './product-options';
 import { cupSizeOptions, cupVolume } from './cup-sizes.js';
 import { CupSizeIcon } from './cup-size-icon';
@@ -193,6 +193,41 @@ export function PosCollections() {
   </>;
 }
 
+function ProductArchiveDialog({ product, close }) {
+  const { commitData, flushCloud, tell } = useShop();
+  const [saving, setSaving] = useState(false);
+  const restoring = Boolean(product.archivedAt);
+  const action = restoring ? 'Restaurar produto' : 'Apagar produto';
+  async function submit(event) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    const archivedAt = restoring ? null : new Date().toISOString();
+    const queued = commitData(current => {
+      const item = current.products.find(entry => entry.id === product.id);
+      if (!item || Boolean(item.archivedAt) !== restoring) return null;
+      return { ...current, products: current.products.map(entry => entry === item ? { ...entry, active: false, archivedAt } : entry) };
+    }, { optimistic: false });
+    if (!queued || !await flushCloud()) {
+      if (!queued) tell('A lista de produtos mudou. Confira o estado atual antes de tentar novamente.');
+      setSaving(false);
+      return;
+    }
+    close();
+    tell(restoring ? 'Produto restaurado como oculto.' : 'Produto apagado do cardápio.');
+  }
+  return <Dialog title={action} close={close}>
+    <form onSubmit={submit}>
+      <p>{restoring ? <><strong>{product.name}</strong> voltará como oculto. Edite o produto para colocá-lo à venda novamente.</>
+        : <><strong>{product.name}</strong> sairá do Delivery e do PDV. O estoque e os pedidos anteriores serão preservados. Você poderá restaurá-lo no filtro Apagados.</>}</p>
+      <div className="row actions">
+        <button className="button outline" type="button" onClick={close}>Cancelar</button>
+        <button className="button primary" type="submit" disabled={saving}>{saving ? 'Salvando…' : action}</button>
+      </div>
+    </form>
+  </Dialog>;
+}
+
 export function MenuAdmin() {
   const { data } = useShop();
   const [query, setQuery] = useState('');
@@ -200,10 +235,11 @@ export function MenuAdmin() {
   const [visibility, setVisibility] = useState('');
   const [editing, setEditing] = useState(null);
   const [supplyId, setSupplyId] = useState(null);
+  const [archiving, setArchiving] = useState(null);
   const supply = data.products.find(product => product.id === supplyId);
   const products = data.products.filter(product =>
     (!category || category === product.category)
-    && (!visibility || product.active === (visibility === 'visible'))
+    && (visibility === 'archived' ? Boolean(product.archivedAt) : !product.archivedAt && (!visibility || product.active === (visibility === 'visible')))
     && searchText(`${product.name} ${product.sku}`).includes(searchText(query)));
 
   return <>
@@ -216,7 +252,7 @@ export function MenuAdmin() {
     <div className="filter-row">
       <label className="search"><MagnifyingGlass /><input aria-label="Buscar por produto ou SKU" placeholder="Produto ou SKU" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <select aria-label="Categoria" value={category} onChange={event => setCategory(event.target.value)}><option value="">Todas as categorias</option>{categories.map(name => <option key={name}>{name}</option>)}</select>
-      <select aria-label="Visibilidade no cardápio" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="">Todos os produtos</option><option value="visible">Visíveis</option><option value="hidden">Ocultos</option></select>
+      <select aria-label="Visibilidade no cardápio" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="">Todos os produtos</option><option value="visible">Visíveis</option><option value="hidden">Ocultos</option><option value="archived">Apagados</option></select>
     </div>
     {products.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label="Produtos do cardápio"><table className="menu-products-table" role="table">
       <thead role="rowgroup"><tr role="row">{['Produto', 'Preço de venda', 'Tamanhos dos copos', 'Acompanhamentos vinculados', 'Venda', 'Ações'].map(label => <th key={label} role="columnheader" scope="col">{label}</th>)}</tr></thead>
@@ -233,15 +269,19 @@ export function MenuAdmin() {
           {startingPrice(product) == null ? 'Sem preço' : `${sizes.length > 1 ? 'Desde ' : ''}${money(startingPrice(product))}`}</td>
         <td role="cell" className={!sizes.length ? 'menu-empty-options' : undefined}><span className="menu-cell-label" aria-hidden="true">Tamanhos dos copos</span><ProductOptionList items={sizes} empty="Sem tamanhos cadastrados" /></td>
         <td role="cell" className={!addons.length ? 'menu-empty-options' : undefined}><span className="menu-cell-label" aria-hidden="true">Acompanhamentos</span><ProductOptionList items={addons} empty="Nenhum vinculado" extra /></td>
-        <td role="cell"><span className={availability.stock ? 'badge good' : 'badge warn'}>{availability.label}</span></td>
+        <td role="cell"><span className={availability.stock ? 'badge good' : 'badge warn'}>{product.archivedAt ? 'Apagado' : availability.label}</span></td>
         <td role="cell"><div className="row actions menu-product-actions">
-          <button className="button outline" aria-label={`Editar ${product.name}`} onClick={() => setEditing(product)}><PencilSimple size={17} />Editar</button>
-          <button className="button outline" aria-label={`Configurar venda de ${product.name}`} onClick={() => setSupplyId(product.id)}>Disponibilidade</button>
+          {product.archivedAt ? <button type="button" className="button outline" aria-label={`Restaurar ${product.name}`} onClick={() => setArchiving(product)}>Restaurar</button> : <>
+            <button className="button outline" aria-label={`Editar ${product.name}`} onClick={() => setEditing(product)}><PencilSimple size={17} />Editar</button>
+            <button className="button outline" aria-label={`Configurar venda de ${product.name}`} onClick={() => setSupplyId(product.id)}>Disponibilidade</button>
+            <button type="button" className="button outline" aria-label={`Apagar ${product.name}`} onClick={() => setArchiving(product)}><Trash size={17} aria-hidden="true" />Apagar</button>
+          </>}
         </div></td>
       </tr>;
       })}</tbody>
     </table></div> : <Empty>Nenhum produto encontrado com esses filtros.</Empty>}
     {editing && <ProductEditor product={editing} close={() => setEditing(null)} />}
     {supply && <ProductSupply product={supply} close={() => setSupplyId(null)} />}
+    {archiving && <ProductArchiveDialog product={archiving} close={() => setArchiving(null)} />}
   </>;
 }

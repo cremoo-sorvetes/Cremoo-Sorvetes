@@ -116,6 +116,7 @@ export function updateAdminState(current, patch) {
     !product || product.preparation != null && (typeof product.preparation !== 'string' || product.preparation.length > 600)))) {
     throw failure(400, 'Confira as instruções de preparo dos produtos.');
   }
+  if (fields.products) fields.products = fields.products.map(product => product.archivedAt && product.active ? { ...product, active: false } : product);
   if (Object.hasOwn(fields, 'ingredients')) {
     const rows = fields.ingredients;
     if (!Array.isArray(rows) || rows.some(item => !item?.id || !item.name || !ingredientUnits.includes(item.unit)
