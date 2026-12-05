@@ -268,7 +268,8 @@ export function ShopProvider({ children, staff, directory }) {
 }
 
 export function ProductPhoto({ photo }) {
-  if (!photo || !/^(data:image\/|https:\/\/)/i.test(photo)) {
+  const bundled = typeof photo === 'string' && /^\/art\/(?:[\w-]+\/)*[\w.-]+\.(?:webp|png|jpe?g|avif)$/i.test(photo);
+  if (typeof photo !== 'string' || (!bundled && !/^(data:image\/|https:\/\/)/i.test(photo))) {
     return <div className="product-photo placeholder" aria-hidden="true"><IceCream size={50} /></div>;
   }
   return <img className="product-photo" src={photo} alt="" loading="lazy" decoding="async" />;
