@@ -255,7 +255,7 @@ export function MenuAdmin() {
       <select aria-label="Visibilidade no cardápio" value={visibility} onChange={event => setVisibility(event.target.value)}><option value="">Todos os produtos</option><option value="visible">Visíveis</option><option value="hidden">Ocultos</option><option value="archived">Apagados</option></select>
     </div>
     {products.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label="Produtos do cardápio"><table className="menu-products-table" role="table">
-      <thead role="rowgroup"><tr role="row">{['Produto', 'Preço de venda', 'Tamanhos dos copos', 'Acompanhamentos vinculados', 'Venda', 'Ações'].map(label => <th key={label} role="columnheader" scope="col">{label}</th>)}</tr></thead>
+      <thead role="rowgroup"><tr role="row">{['Produto', 'Preço', 'Tamanhos', 'Acompanhamentos', 'Venda', 'Ações'].map(label => <th key={label} role="columnheader" scope="col">{label}</th>)}</tr></thead>
       <tbody role="rowgroup">{products.map(product => {
         const sizes = product.sizes ?? [];
         const addons = data.addons.filter(addon => product.addonIds?.includes(addon.id));
