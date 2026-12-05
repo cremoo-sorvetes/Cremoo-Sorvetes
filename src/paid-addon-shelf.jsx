@@ -1,43 +1,54 @@
 import React, { useId, useState } from 'react';
-import { CaretDown, Check, Plus } from '@phosphor-icons/react';
+import { CaretDown, Check, MagnifyingGlassPlus, Plus } from '@phosphor-icons/react';
 import { CollectionIcon } from './collection-icon';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons';
 import { availableStock } from './recipe-stock';
 import { money } from './store';
-import { ProductPhoto, useShop } from './ui';
+import { Dialog, ProductPhoto, useShop } from './ui';
 import './paid-addon-shelf.css';
 
 export function PaidAddonCards({ products, basket, inCart = false }) {
   const { data, changeCart, tell } = useShop();
   const [announcement, setAnnouncement] = useState('');
-  return <ul className="paid-addon-cards">
-    {products.map(product => {
-      const qty = data.cart[product.id] ?? 0;
-      const available = availableStock(data, product, basket) > 0;
-      return <li className="paid-addon-card" key={product.id}>
-        <div className="paid-addon-visual">
-          <ProductPhoto photo={product.photo} fallback={<CollectionIcon name={paidAddonCollection} />} />
-        </div>
-        <div className="paid-addon-copy">
-          <h3>{product.name}</h3>
-          <strong>{money(product.price)}</strong>
-          {!available && !qty && <small>Esgotado</small>}
-        </div>
-        <button type="button" className="paid-addon-add motion-press" disabled={!available}
-          aria-label={`Adicionar ${product.name} à sacola por ${money(product.price)}`}
-          onClick={() => {
-            if (changeCart('cart', product.id, 1)) {
-              if (inCart) setAnnouncement(`${product.name} · ${qty + 1} na sacola`);
-              else tell('Adicionado à sacola.');
-            }
-          }}>
-          {qty > 0 ? <span key={qty} className="motion-count"><Check size={14} aria-hidden="true" />{qty}</span>
-            : <Plus size={19} aria-hidden="true" />}
-        </button>
-      </li>;
-    })}
-    {inCart && <li className="sr-only" role="status">{announcement}</li>}
-  </ul>;
+  const [preview, setPreview] = useState(null);
+  return <>
+    <ul className={`paid-addon-cards${inCart ? '' : ' paid-addon-gallery'}`}>
+      {products.map(product => {
+        const qty = data.cart[product.id] ?? 0;
+        const available = availableStock(data, product, basket) > 0;
+        return <li className="paid-addon-card" key={product.id}>
+          {product.photo ? <button className="paid-addon-visual" type="button" aria-haspopup="dialog"
+            aria-label={`Ver foto de ${product.name}`} onClick={() => setPreview(product)}>
+            <ProductPhoto photo={product.photo} />
+            <span className="paid-addon-zoom"><MagnifyingGlassPlus size={14} aria-hidden="true" /></span>
+          </button> : <div className="paid-addon-visual">
+            <ProductPhoto fallback={<CollectionIcon name={paidAddonCollection} />} />
+          </div>}
+          <div className="paid-addon-copy">
+            <h3>{product.name}</h3>
+            <strong>{money(product.price)}</strong>
+            {!available && !qty && <small>Esgotado</small>}
+          </div>
+          <button type="button" className="paid-addon-add motion-press" disabled={!available}
+            aria-label={`Adicionar ${product.name} à sacola por ${money(product.price)}`}
+            onClick={() => {
+              if (changeCart('cart', product.id, 1)) {
+                if (inCart) setAnnouncement(`${product.name} · ${qty + 1} na sacola`);
+                else tell('Adicionado à sacola.');
+              }
+            }}>
+            {qty > 0 ? <span key={qty} className="motion-count"><Check size={14} aria-hidden="true" />{qty}</span>
+              : <Plus size={19} aria-hidden="true" />}
+          </button>
+        </li>;
+      })}
+      {inCart && <li className="sr-only" role="status">{announcement}</li>}
+    </ul>
+    {preview && <Dialog title={preview.name} className="paid-addon-preview" close={() => setPreview(null)}>
+      <ProductPhoto photo={preview.photo} />
+      <p>Porção avulsa <strong>{money(preview.price)}</strong></p>
+    </Dialog>}
+  </>;
 }
 
 export function CartAddons({ items }) {

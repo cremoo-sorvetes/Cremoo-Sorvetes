@@ -30,7 +30,7 @@
 }
 .paid-addon-card {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 44px;
+  grid-template-columns: 56px minmax(0, 1fr) 44px;
   align-items: center;
   gap: 9px;
   padding: 6px;
@@ -42,16 +42,49 @@
 .paid-addon-card:nth-child(3n + 2) { --addon-tile: #f9ebd1; }
 .paid-addon-card:nth-child(3n) { --addon-tile: #f4dfca; }
 .paid-addon-visual {
+  position: relative;
   display: grid;
   place-items: center;
+  width: 100%;
   aspect-ratio: 1;
   overflow: hidden;
+  padding: 0;
+  border: 0;
   border-radius: 8px;
   background: var(--addon-tile, var(--pink));
   color: var(--brand-deep);
 }
-.paid-addon-visual .product-photo { height: 48px; }
+.paid-addon-visual .product-photo { position: absolute; inset: 0; height: 100%; }
 .paid-addon-visual .placeholder { background: transparent; color: inherit; }
+.paid-addon-zoom {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--brand-deep);
+}
+.paid-addon-gallery {
+  grid-template-columns: repeat(auto-fill, minmax(min(40%, 155px), 1fr));
+  gap: clamp(8px, 2vw, 14px);
+}
+.paid-addon-gallery .paid-addon-card {
+  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-rows: auto 1fr;
+  border-radius: 15px;
+  align-items: end;
+}
+.paid-addon-gallery .paid-addon-visual { grid-column: 1 / -1; aspect-ratio: 1.2; }
+.paid-addon-gallery .paid-addon-copy { align-self: start; padding: 3px 0 4px 3px; }
+.paid-addon-gallery .paid-addon-zoom { width: 26px; height: 26px; }
+.paid-addon-preview { max-width: min(420px, calc(100% - 24px)); }
+.paid-addon-preview > .product-photo { height: auto; aspect-ratio: 1; border-radius: 12px; }
+.paid-addon-preview > p { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 0; color: var(--muted); }
+.paid-addon-preview > p strong { color: var(--brand-deep); }
 .paid-addon-copy h3 { font: 800 .92rem/1.18 Nunito, sans-serif; margin: 0 0 3px; overflow-wrap: anywhere; }
 .paid-addon-copy strong { display: block; color: var(--brand-deep); font: 750 .95rem/1.15 Outfit, sans-serif; }
 .paid-addon-copy small { color: var(--muted); }
