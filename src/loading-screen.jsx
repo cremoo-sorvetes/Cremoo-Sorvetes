@@ -1,15 +1,30 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight } from '@phosphor-icons/react';
 import { Brand } from './ui';
 
 const stallTimeout = 12000;
 
-export function LoadingScreen({ settings, onComplete, interactive = false, staticOnly = false }) {
+export function LoadingScreen({ settings, onComplete, interactive = false, staticOnly = false, exiting = false, onExitComplete }) {
+  const screenRef = useRef(null);
   const videoRef = useRef(null);
   const startRef = useRef(null);
   const [hasFrame, setHasFrame] = useState(false);
   const [failed, setFailed] = useState(false);
   const [started, setStarted] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!exiting) return;
+    const animations = screenRef.current.getAnimations?.() ?? [];
+    if (!animations.length) {
+      onExitComplete();
+      return;
+    }
+    let active = true;
+    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (active) onExitComplete();
+    });
+    return () => { active = false; };
+  }, [exiting, onExitComplete]);
 
   useEffect(() => {
     if (staticOnly) return;
@@ -101,7 +116,8 @@ export function LoadingScreen({ settings, onComplete, interactive = false, stati
     };
   }, [interactive, onComplete, staticOnly]);
 
-  return <main id="content" className="shop-loading">
+  return <main ref={screenRef} id={exiting ? undefined : 'content'} aria-hidden={exiting || undefined}
+    className={exiting ? 'shop-loading shop-loading-exit' : 'shop-loading'}>
     <div className="shop-loading-frame">
       {!staticOnly && !failed && <video className="shop-loading-video"
         ref={videoRef} src="/art/carregamento-cremoo.mp4" width="1920" height="1080"

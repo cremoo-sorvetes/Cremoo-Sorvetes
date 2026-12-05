@@ -23,6 +23,8 @@
   height: 100%;
 }
 
+.shop-loading-exit { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+
 .cart-drawer header {
   margin: 0;
   padding: 16px 20px;
@@ -58,6 +60,7 @@ html:has(.cart-drawer[open]) { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .shop-loading-exit { animation: storefront-reveal 420ms var(--motion-settle) forwards; }
   @supports (view-transition-name: cremoo-page) {
     :root { view-transition-name: none; }
     .page-motion { view-transition-name: cremoo-page; }
@@ -103,6 +106,10 @@ html:has(.cart-drawer[open]) { overflow: hidden; }
   @media (max-width: 720px) {
     .cart-drawer { --drawer-offset: translateY(100%); }
   }
+}
+
+@keyframes storefront-reveal {
+  to { transform: translateY(-100%); }
 }
 
 @keyframes page-leave {

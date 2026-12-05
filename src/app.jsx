@@ -79,11 +79,13 @@ function ShopScreen({ page, isAdmin }) {
   const { data, admin: authorized, signedIn, authReady, starting, error, reload, signOut, tell, resetSession } = useShop();
   const [deliveryPlaybackDone, setDeliveryPlaybackDone] = useState(false);
   const [deliveryOpened, setDeliveryOpened] = useState(false);
+  const [deliveryIntroDismissed, setDeliveryIntroDismissed] = useState(false);
   const [desktop] = useState(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   const [desktopOpeningDone, setDesktopOpeningDone] = useState(false);
   const isDelivery = Object.hasOwn(customer, page);
   const accountPage = ['login', 'signup', 'recover'].includes(page) || (isAdmin && !authorized);
   const finishDeliveryPlayback = useCallback(() => setDeliveryPlaybackDone(true), []);
+  const dismissDeliveryIntro = useCallback(() => setDeliveryIntroDismissed(true), []);
   const finishDesktopOpening = useCallback(() => setDesktopOpeningDone(true), []);
 
   useEffect(() => {
@@ -117,9 +119,7 @@ function ShopScreen({ page, isAdmin }) {
     <section className="panel"><h1>Página não encontrada</h1><a href={href('delivery')}>Voltar ao cardápio</a></section>
   );
   const fallback = isAdmin ? <LoadingScreen settings={data.settings} staticOnly /> : <StorefrontLoading />;
-  const screen = isDelivery && !deliveryOpened
-    ? <LoadingScreen settings={data.settings} interactive onComplete={finishDeliveryPlayback} />
-    : starting && !accountPage ? fallback : <>
+  const screen = starting && !accountPage ? fallback : <>
     <Suspense>{signedIn && data.orders.some(order => ['pending', 'starting'].includes(order.onlinePayment?.state)) && <DeliveryPaymentSync />}
       {isAdmin && authorized && <DeliveryChime />}</Suspense>
     <Shell page={page} key={page}>
@@ -140,7 +140,11 @@ function ShopScreen({ page, isAdmin }) {
         </section>}
     </Shell>
   </>;
-  return <Suspense fallback={fallback}>{screen}</Suspense>;
+  return <Suspense fallback={fallback}>
+    {isDelivery && !deliveryIntroDismissed && <LoadingScreen settings={data.settings} interactive onComplete={finishDeliveryPlayback}
+      exiting={deliveryOpened} onExitComplete={dismissDeliveryIntro} />}
+    {(!isDelivery || deliveryOpened) && screen}
+  </Suspense>;
 }
 
 document.addEventListener('contextmenu', event => event.preventDefault());
