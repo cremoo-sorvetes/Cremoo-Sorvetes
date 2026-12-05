@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Bag, CaretDown, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
-import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, searchText, startingPrice, subtotal } from './store';
+import { availableAddons, awaitingDeliveryPayment, cartKeyFor, cartLines, date, money, quantity, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
 import { Basket, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop } from './ui';
 import { ProductSelection } from './product-options';
@@ -17,6 +17,7 @@ import { MarketingPreferences } from './marketing-preferences-form';
 import { fiscalCpf } from './fiscal-fields';
 import { Turnstile, turnstileSiteKey } from './turnstile.jsx';
 import { trackDelivery } from './delivery-activity';
+import { matchesCatalogSearch } from './catalog-discovery';
 import './delivery-checkout.css';
 
 const ProfilePartners = lazy(() => import('./partners-ui').then(module => ({ default: module.ProfilePartners })));
@@ -131,11 +132,21 @@ export function Catalog({ searching }) {
   const [order, setOrder] = useState('featured');
   const [sorting, setSorting] = useState(false);
   const [selected, setSelected] = useState(null);
+  useEffect(() => {
+    if (searching) return;
+    const url = new URL(location.href);
+    const id = url.searchParams.get('produto');
+    const product = id && document.getElementById('catalog-product-' + id);
+    if (!product) return;
+    product.scrollIntoView({ block: 'center' });
+    url.searchParams.delete('produto');
+    history.replaceState(history.state, '', url);
+  }, [data.products, searching]);
   const basket = cartLines(data.products, data.cart, data.addons);
   const visibleCategories = ['Todos', ...categoryOrder].filter(name => !data.hiddenPosCollections.includes(name));
   const activeCategory = visibleCategories.includes(category) ? category : 'Todos';
   const products = data.products.filter(item => item.active && (activeCategory === 'Todos' || item.category === activeCategory)
-    && searchText(item.name + ' ' + item.description).includes(searchText(query)));
+    && matchesCatalogSearch(item, query));
   products.sort((a, b) => order === 'asc' ? startingPrice(a) - startingPrice(b)
     : order === 'desc' ? startingPrice(b) - startingPrice(a) : Number(b.featured) - Number(a.featured));
   function addProduct(product) {
@@ -161,7 +172,7 @@ export function Catalog({ searching }) {
     ))}</div>}
     {groups.filter(([, items]) => items.length).map(([title, items], index) => <section className="catalog-group" key={title}>
       <h2>{title}</h2>
-      <div className={`shop-grid${showHighlights && index === 0 ? ' highlight-grid' : ''}`}>{items.map(product => <article className="shop-product" key={product.id}>
+      <div className={`shop-grid${showHighlights && index === 0 ? ' highlight-grid' : ''}`}>{items.map(product => <article id={'catalog-product-' + product.id} className="shop-product" key={product.id}>
         <ProductPhoto photo={product.photo} />
         <div className="product-copy"><h3>{product.name}</h3><p>{product.description}</p>
           <div className="row between product-actions">

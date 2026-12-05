@@ -7,6 +7,11 @@
     { "path": "/api/supabase-activity", "schedule": "0 11 * * *" }
   ],
   "rewrites": [
+    { "source": "/robots.txt", "destination": "/api/catalog-seo?view=robots" },
+    { "source": "/sitemap.xml", "destination": "/api/catalog-seo?view=sitemap" },
+    { "source": "/cardapio", "destination": "/api/catalog-seo?view=catalog" },
+    { "source": "/produto/:slug/foto", "destination": "/api/catalog-seo?view=photo&slug=:slug" },
+    { "source": "/produto/:slug", "destination": "/api/catalog-seo?view=product&slug=:slug" },
     { "source": "/api/delivery-payment/:action", "destination": "/api/delivery-payment?action=:action" },
     { "source": "/api/cash-gateway/:action", "destination": "/api/cash-gateway?action=:action" }
   ],

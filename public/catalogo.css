@@ -1,0 +1,29 @@
+:root { color: #2e1916; background: #f9f1e2; font: 500 1rem/1.5 system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #9b173d; text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid #d21449; outline-offset: 3px; }
+header { background: #b7113b; }
+.wrap { width: min(960px, calc(100% - 32px)); margin: 0 auto; }
+header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 70px; }
+header img { display: block; width: min(120px, 34vw); height: auto; }
+main { padding: clamp(24px, 4vw, 44px) 0 64px; }
+h1, h2 { line-height: 1.15; overflow-wrap: anywhere; }
+h1 { margin: 0 0 12px; font-size: clamp(2rem, 6vw, 3.3rem); }
+h2 { margin: 5px 0 0; font-size: 1.2rem; }
+p { margin: 0 0 16px; overflow-wrap: anywhere; }
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; border-radius: 30px; background: #c41140; color: white; font-weight: 750; text-decoration: none; }
+.button:hover { background: #9b173d; }
+.secondary { border: 1px solid #ffffff85; background: transparent; }
+header :focus-visible { outline-color: white; }
+.products { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; margin-top: 24px; }
+.products article, .product { background: #fffaf3; border: 1px solid #e8d3c2; border-radius: 16px; overflow: hidden; }
+.products article > div, .product > div { padding: 18px; }
+.products article p { margin: 10px 0 0; }
+.products img, .product-image { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; }
+.product { display: flex; flex-wrap: wrap; align-items: flex-start; margin-top: 16px; }
+.product-image { flex: 1 1 300px; min-width: 0; }
+.product > div { flex: 1 1 260px; min-width: 0; }
+.prices { margin: 16px 0; padding: 0; list-style: none; }
+.prices li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; border-top: 1px solid #e8d3c2; padding-block: 8px; }
+small { color: #75574b; }
