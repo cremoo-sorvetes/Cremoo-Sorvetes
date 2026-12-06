@@ -30,6 +30,14 @@
 .delivery-live-cities li span { overflow-wrap: anywhere; }
 .delivery-live-cities li small { display: inline; }
 .delivery-live-cities li b { font-size: .85rem; white-space: nowrap; }
+.delivery-traffic { margin-bottom: 18px; }
+.delivery-traffic dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 5px; }
+.delivery-traffic dl > div { display: grid; align-content: space-between; gap: 4px; padding: 8px; border-radius: 9px; background: #f5e9dc; color: #67483c; }
+.delivery-traffic dl > [data-traffic="human"] { background: #e8f3e8; color: #235738; }
+.delivery-traffic dl > [data-traffic="bot"] { background: var(--pink); color: var(--brand-deep); }
+.delivery-traffic dt { font-size: .79rem; line-height: 1.2; font-weight: 750; overflow-wrap: anywhere; }
+.delivery-traffic dd { margin: 0; font: 800 1.35rem/1 Outfit, sans-serif; }
+.delivery-city-traffic { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; }
 .delivery-live-methods article { border-top: 1px solid var(--border); padding-top: 9px; }
 .delivery-live-methods article strong { color: var(--brand-deep); white-space: nowrap; }
 .delivery-live-methods dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin: 8px 0 0; }

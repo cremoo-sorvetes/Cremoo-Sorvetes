@@ -1,4 +1,4 @@
-import { deliveryDayBounds } from '../src/delivery-day.js';
+import { deliveryDay, deliveryDayBounds } from '../src/delivery-day.js';
 import { failure } from './cash-gateway.js';
 
 export function deliveryVisitId(value) {
@@ -19,6 +19,26 @@ export function deliveryVisitLocation(headers, env = process.env) {
 const methods = ['Pix', 'Cartão de crédito'];
 const inProgress = new Set(['new', 'starting', 'pending']);
 const unfinished = new Set(['failed', 'cancelled', 'expired']);
+const trafficPrefix = 'traffic:';
+const botAgent = /(?:bot\b|crawler\b|spider\b|headlesschrome|facebookexternalhit|facebot|curl\/|wget\/|python-requests|postmanruntime|go-http-client|undici)/i;
+
+export function detectDeliveryTraffic(userAgent, interaction = false) {
+  if (typeof userAgent === 'string' && botAgent.test(userAgent)) return 'bot';
+  return interaction && typeof userAgent === 'string' && /\b(?:Mozilla|AppleWebKit)\//i.test(userAgent) ? 'human' : null;
+}
+
+export async function markDeliveryTraffic(db, id, type, now = new Date()) {
+  const key = `${trafficPrefix}${deliveryDay(now)}:${id}:${type}`;
+  // Separate idempotent observations let a detected bot take precedence over a gesture.
+  const { error } = await db.from('cremoo_gateway').upsert({ kind: 'config', id: key, data: {} },
+    { onConflict: 'kind,id', ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+export function cleanDeliveryTraffic(db, now = Date.now()) {
+  const cutoff = trafficPrefix + deliveryDay(now - 7 * 86_400_000);
+  return db.from('cremoo_gateway').delete().eq('kind', 'config').gte('id', trafficPrefix).lt('id', cutoff);
+}
 
 async function readRows(query, key) {
   const batch = 1000;
@@ -35,20 +55,24 @@ async function readRows(query, key) {
 }
 
 export async function dailyDeliveryActivity(db, now = new Date()) {
-  const { start, end } = deliveryDayBounds(now);
+  const { day, start, end } = deliveryDayBounds(now);
   const asOf = now.toISOString();
-  const [visits, attempts, presence] = await Promise.all([
+  const prefix = `${trafficPrefix}${day}:`;
+  const [visits, attempts, presence, observations] = await Promise.all([
     readRows(() => db.from('cremoo_delivery_visits').select('id,started_at,opened_at,cart_at,checkout_at,method,method_at,city,region,country')
       .gte('started_at', start).lt('started_at', end).lte('started_at', asOf), 'id'),
     readRows(() => db.from('cremoo_delivery_attempts').select('id,visit_id,order_id,method,state,environment,amount,started_at,changed_at,pending_at')
       .gte('changed_at', start).lt('changed_at', end).lte('changed_at', asOf), 'id'),
     readRows(() => db.from('cremoo_delivery_presence').select('connection_id,visit_id,expires_at')
-      .eq('visible', true).gt('expires_at', asOf), 'connection_id')
+      .eq('visible', true).gt('expires_at', asOf), 'connection_id'),
+    readRows(() => db.from('cremoo_gateway').select('id').eq('kind', 'config').like('id', prefix + '%'), 'id')
   ]);
-  return deliverySnapshot({ visits, attempts, presence }, now);
+  return deliverySnapshot({ visits, attempts, presence, observations }, now);
 }
 
-export function deliverySnapshot({ visits, attempts, presence }, now) {
+const trafficCounts = () => ({ human: 0, bot: 0, unknown: 0 });
+
+export function deliverySnapshot({ visits, attempts, presence, observations = [] }, now) {
   const { day, start, end } = deliveryDayBounds(now);
   const cutoff = Date.parse(start);
   const asOf = now.toISOString();
@@ -58,7 +82,13 @@ export function deliverySnapshot({ visits, attempts, presence }, now) {
   };
   const recentSince = Math.max(cutoff, now.getTime() - 3_600_000);
   const dailyVisits = visits.filter(visit => today(visit.started_at));
-  const visitIds = new Set(dailyVisits.map(visit => visit.id));
+  const types = new Map();
+  for (const { id } of observations) {
+    const [, observedDay, visitId, type] = id.split(':');
+    if (observedDay !== day) continue;
+    if (type === 'bot' || (type === 'human' && !types.has(visitId))) types.set(visitId, type);
+  }
+  const visitIds = new Set(dailyVisits.filter(visit => types.get(visit.id) !== 'bot').map(visit => visit.id));
   const active = new Map();
   for (const row of presence) {
     const expires = Date.parse(row.expires_at);
@@ -67,9 +97,9 @@ export function deliverySnapshot({ visits, attempts, presence }, now) {
   const payments = new Map(methods.map(method => [method, { method, selected: 0, pending: 0, confirmed: 0, failed: 0, amount: 0 }]));
   const converted = new Set();
   const activity = [];
-  function record(kind, at, method, order_id = null, amount = null) {
+  function record(kind, at, method, order_id = null, amount = null, trafficType) {
     const stamp = Date.parse(at);
-    if (stamp >= recentSince && stamp <= now.getTime()) activity.push({ kind, at, method, order_id, amount });
+    if (stamp >= recentSince && stamp <= now.getTime()) activity.push({ kind, at, method, order_id, amount, trafficType });
   }
   for (const attempt of attempts) {
     const payment = payments.get(attempt.method);
@@ -89,8 +119,19 @@ export function deliverySnapshot({ visits, attempts, presence }, now) {
     if (attempt.state !== 'pending') record('pending', attempt.pending_at, attempt.method, attempt.order_id, attempt.amount);
   }
   const cities = new Map();
+  const traffic = trafficCounts();
   let opened = 0, cart = 0, checkout = 0;
   for (const visit of dailyVisits) {
+    const type = types.get(visit.id) ?? 'unknown';
+    traffic[type]++;
+    if (visit.city) {
+      const key = JSON.stringify([visit.city, visit.region, visit.country]);
+      if (!cities.has(key)) cities.set(key, { city: visit.city, region: visit.region, country: visit.country, sessions: 0, traffic: trafficCounts() });
+      cities.get(key).sessions++;
+      cities.get(key).traffic[type]++;
+    }
+    record('visit', visit.started_at, null, null, null, type);
+    if (type === 'bot') continue;
     const paid = converted.has(visit.id);
     const reachedCheckout = paid || today(visit.checkout_at);
     const reachedCart = reachedCheckout || today(visit.cart_at);
@@ -98,12 +139,6 @@ export function deliverySnapshot({ visits, attempts, presence }, now) {
     if (reachedCart) cart++;
     if (reachedCart || today(visit.opened_at)) opened++;
     if (today(visit.method_at) && payments.has(visit.method)) payments.get(visit.method).selected++;
-    if (visit.city) {
-      const key = JSON.stringify([visit.city, visit.region, visit.country]);
-      if (!cities.has(key)) cities.set(key, { city: visit.city, region: visit.region, country: visit.country, sessions: 0 });
-      cities.get(key).sessions++;
-    }
-    record('visit', visit.started_at, null);
     record('opened', visit.opened_at, null);
     record('cart', visit.cart_at, null);
     record('checkout', visit.checkout_at, null);
@@ -112,7 +147,7 @@ export function deliverySnapshot({ visits, attempts, presence }, now) {
   return {
     day, asOf, nextDayAt: end, active: active.size,
     presenceExpiresAt: active.size ? new Date(Math.min(...active.values())).toISOString() : null,
-    sessions: dailyVisits.length, opened, cart, checkout, converted: converted.size,
+    sessions: visitIds.size, traffic, opened, cart, checkout, converted: converted.size,
     cities: [...cities.values()].sort((a, b) => b.sessions - a.sessions || a.city.localeCompare(b.city, 'pt-BR')).slice(0, 5),
     payments: [...payments.values()],
     activity: activity.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.kind.localeCompare(b.kind)).slice(0, 12)

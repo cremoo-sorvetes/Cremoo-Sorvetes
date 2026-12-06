@@ -9,6 +9,7 @@ let sending = false;
 let timer;
 let retryDelay = 500;
 let appOpened = false;
+let interactedVisit;
 
 export function deliveryVisit() {
   if (!session) {
@@ -85,15 +86,27 @@ export function observeDelivery() {
     send(visibleVisit, true);
   }
 
+  function recordInteraction(event) {
+    if (!event.isTrusted || document.visibilityState !== 'visible') return;
+    const id = deliveryVisit();
+    if (interactedVisit === id) return;
+    interactedVisit = id;
+    trackDelivery('interaction');
+  }
+
   updatePresence();
   const heartbeat = setInterval(updatePresence, 15_000);
   document.addEventListener('visibilitychange', updatePresence);
+  document.addEventListener('pointerdown', recordInteraction, { passive: true, capture: true });
+  document.addEventListener('keydown', recordInteraction, true);
   window.addEventListener('pagehide', leave);
   window.addEventListener('pageshow', updatePresence);
   window.addEventListener('online', updatePresence);
   return () => {
     clearInterval(heartbeat);
     document.removeEventListener('visibilitychange', updatePresence);
+    document.removeEventListener('pointerdown', recordInteraction, true);
+    document.removeEventListener('keydown', recordInteraction, true);
     window.removeEventListener('pagehide', leave);
     window.removeEventListener('pageshow', updatePresence);
     window.removeEventListener('online', updatePresence);

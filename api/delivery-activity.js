@@ -2,7 +2,7 @@ import { failure } from '../server/cash-gateway.js';
 import { cloudDatabase, identity, jsonHandler, requireStaff } from '../server/cloud-store.js';
 import { limitAction } from '../server/request-limits.js';
 import { onlineMethods } from '../src/delivery-payment.js';
-import { dailyDeliveryActivity, deliveryVisitId, deliveryVisitLocation } from '../server/delivery-activity.js';
+import { dailyDeliveryActivity, deliveryVisitId, deliveryVisitLocation, detectDeliveryTraffic, markDeliveryTraffic } from '../server/delivery-activity.js';
 
 export default jsonHandler(async req => {
   if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
@@ -22,6 +22,8 @@ export default jsonHandler(async req => {
       throw failure(400, 'Presença do delivery inválida.');
     }
     await limitAction(db, req, 'delivery-presence', { userId: id, limit: 48, ipLimit: 240 });
+    const traffic = presence.visible && presence.sequence === 1 && detectDeliveryTraffic(req.headers['user-agent']);
+    if (traffic) await markDeliveryTraffic(db, id, traffic).catch(() => {});
     const location = presence.visible && deliveryVisitLocation(req.headers);
     const { error } = await db.rpc(location ? 'cremoo_record_delivery_presence_with_location' : 'cremoo_record_delivery_presence', {
       ...location,
@@ -32,9 +34,12 @@ export default jsonHandler(async req => {
   }
   if (!steps || typeof steps !== 'object' || Array.isArray(steps)
     || Object.entries(steps).some(([stage, value]) => stage === 'method' ? typeof value !== 'string' || !Object.hasOwn(onlineMethods, value)
-      : !['opened', 'cart', 'checkout'].includes(stage) || value !== true)) throw failure(400, 'Evento de delivery inválido.');
+      : !['opened', 'cart', 'checkout', 'interaction'].includes(stage) || value !== true)) throw failure(400, 'Evento de delivery inválido.');
   await limitAction(db, req, 'delivery-activity-write', { userId: id, limit: 36, ipLimit: 180 });
-  const { error } = await db.rpc('cremoo_record_delivery_visit', { visit_id: id, steps });
+  const { interaction, ...funnelSteps } = steps;
+  const traffic = detectDeliveryTraffic(req.headers['user-agent'], interaction);
+  if (traffic) await markDeliveryTraffic(db, id, traffic).catch(() => {});
+  const { error } = await db.rpc('cremoo_record_delivery_visit', { visit_id: id, steps: funnelSteps });
   if (error) throw failure(503, 'Não foi possível registrar a atividade do delivery.');
   return { recorded: true };
 });

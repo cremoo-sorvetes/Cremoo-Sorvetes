@@ -9,6 +9,7 @@ const dayLabel = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo
 const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
 const number = new Intl.NumberFormat('pt-BR');
 const stages = [['sessions', 'Acessos'], ['opened', 'App aberto'], ['cart', 'Sacola com itens'], ['checkout', 'No checkout'], ['converted', 'Pagaram']];
+const trafficLabels = { human: 'Humanos prováveis', bot: 'Bots identificados', unknown: 'Não identificados' };
 const activityText = {
   visit: 'Novo acesso', opened: 'App aberto', cart: 'Produto na sacola', checkout: 'Checkout aberto', method: 'Forma selecionada',
   new: 'Pedido enviado para pagamento', starting: 'Preparando cobrança', pending: 'Aguardando pagamento',
@@ -19,13 +20,27 @@ function DeliveryCities({ cities }) {
   return <section className="delivery-live-cities" aria-labelledby="delivery-live-cities-title">
     <h3 id="delivery-live-cities-title"><MapPin size={19} aria-hidden="true" /> Cidades com mais acessos</h3>
     <small>Sessões iniciadas hoje · localização aproximada</small>
-    {cities.length ? <ol>{cities.map(({ city, region, country, sessions }) => {
+    {cities.length ? <ol>{cities.map(({ city, region, country, sessions, traffic }) => {
       const place = country === 'BR' ? region : [region, country].filter(Boolean).join(', ');
       return <li key={JSON.stringify([city, region, country])}>
         <div><span>{city}{place && <small> · {place}</small>}</span><b>{number.format(sessions)} {sessions === 1 ? 'acesso' : 'acessos'}</b></div>
         <div className="delivery-live-track" aria-hidden="true"><i style={{ width: `${100 * sessions / cities[0].sessions}%` }} /></div>
+        {traffic && <div className="delivery-city-traffic">
+          {Object.entries(trafficLabels).filter(([key]) => traffic[key] > 0).map(([key, label]) =>
+            <small key={key}>{number.format(traffic[key])} {label.toLocaleLowerCase('pt-BR')}</small>)}
+        </div>}
       </li>;
     })}</ol> : <p className="muted">Nenhuma cidade identificada hoje.</p>}
+  </section>;
+}
+
+function DeliveryTraffic({ traffic }) {
+  return <section className="delivery-traffic" aria-labelledby="delivery-traffic-title">
+    <h3 id="delivery-traffic-title">Tipos de acesso</h3>
+    <dl>{Object.entries(trafficLabels).map(([key, label]) => <div key={key} data-traffic={key}>
+      <dt>{label}</dt><dd>{number.format(traffic[key])}</dd>
+    </div>)}</dl>
+    <small>O funil exclui bots identificados. Visitas sem sinais suficientes ficam como não identificadas.</small>
   </section>;
 }
 
@@ -118,6 +133,7 @@ export function DeliveryLive() {
             <div><span><Users aria-hidden="true" size={19} /> Sessões ativas</span><strong>{snapshot.active}</strong><small>Com o delivery visível agora</small></div>
             <div><span><ShoppingBag aria-hidden="true" size={18} /> Conversão do dia</span><strong>{percent.format(conversion)}</strong><small>{snapshot.converted} de {snapshot.sessions} sessões pagaram</small></div>
           </div>
+          {snapshot.traffic && <DeliveryTraffic traffic={snapshot.traffic} />}
           <h3 id="delivery-live-funnel-title">Funil de compra</h3>
           <ol>{stages.map(([key, name], index) => {
             const share = snapshot.sessions ? snapshot[key] / snapshot.sessions : 0;
@@ -125,7 +141,7 @@ export function DeliveryLive() {
             return <li key={key}>
               <div><span>{name}</span><b>{snapshot[key]}</b></div>
               <div className="delivery-live-track" aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></div>
-              <small>{index === 0 ? 'Sessões iniciadas hoje' : previous ? percent.format(snapshot[key] / previous) + ' da etapa anterior' : '—'}</small>
+              <small>{index === 0 ? 'Sessões do dia sem bots identificados' : previous ? percent.format(snapshot[key] / previous) + ' da etapa anterior' : '—'}</small>
             </li>;
           })}</ol>
         </section>
@@ -143,7 +159,7 @@ export function DeliveryLive() {
             <h3 id="delivery-live-stream-title"><Pulse size={20} aria-hidden="true" /> Atividade da última hora</h3>
             {snapshot.activity.length ? <ol className="delivery-live-stream">{snapshot.activity.map((item, index) => <li key={`${item.at}-${item.kind}-${item.order_id || index}`}>
               <time dateTime={item.at}>{clock.format(new Date(item.at))}</time>
-              <div><b>{activityText[item.kind]}</b>{item.method && <small>{item.order_id && `#${item.order_id} · `}{item.method}</small>}</div>
+              <div><b>{activityText[item.kind]}</b>{item.trafficType && <small>{trafficLabels[item.trafficType]}</small>}{item.method && <small>{item.order_id && `#${item.order_id} · `}{item.method}</small>}</div>
               {item.kind === 'paid' && <strong>{money(item.amount)}</strong>}
             </li>)}</ol> : <p className="muted">Nenhuma atividade registrada na última hora.</p>}
           </section>
