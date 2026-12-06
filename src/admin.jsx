@@ -9,7 +9,7 @@ import { ProductSelection } from './product-options';
 import { PosCustomer } from './pos-customer';
 import { DailySales } from './daily-sales.jsx';
 import { CashWithdrawal, DeliveryControl, ProductExchange } from './pos-operations.jsx';
-import { CashOperations } from './cash';
+import { CashOpeningForm, CashOperations } from './cash';
 import { PosPayment } from './pos-payment';
 import { ProductProfit } from './product-profit';
 import { normalizeLocation } from './delivery-address.js';
@@ -140,13 +140,13 @@ export function Pos() {
         {!products.length && <Empty>Nenhum produto corresponde à busca.</Empty>}
       </section>
       <section className="panel pos-basket"><h2>Pedido Atual</h2><PosCustomer /><Basket cartKey="posCart" />
-        {!data.shift && <p className="notice">Caixa fechado. <a href={href('cash')}>Abrir caixa</a></p>}
+        {!data.shift && <p className="notice">Caixa fechado. Você pode abrir o caixa ao seguir para o pagamento.</p>}
         <div className="pos-summary">
           {!items.length && <div className="row between total"><span>Subtotal</span><b>{money(base)}</b></div>}
           <div className="row between"><span>Desconto</span><b>{money(applied)}</b></div>
           <div className="row between total"><span>Total</span><strong>{money(base - applied)}</strong></div>
           <div className="row actions"><button className="button outline" disabled={!items.length} onClick={() => setModal('discount')}>Desconto</button><button className="button outline" disabled={!items.length} onClick={() => setModal('clear')}>Limpar pedido</button></div>
-          <button className="button primary full pos-pay" disabled={!data.shift || !items.length} onClick={() => setModal('payment')}>Ir para pagamento</button>
+          <button className="button primary full pos-pay" disabled={!items.length} onClick={() => setModal('payment')}>Ir para pagamento</button>
         </div>
       </section>
     </div>
@@ -160,10 +160,13 @@ export function Pos() {
       setModal('');
     }}><label>Valor em reais<input name="discount" type="number" min="0" max={base / 100} step="0.01" defaultValue={applied / 100} required /></label><button className="button primary">Aplicar desconto</button></form></Dialog>}
     {modal === 'clear' && <Dialog title="Limpar pedido?" close={() => setModal('')}><p>Os itens e o vínculo do cliente serão removidos do pedido atual.</p><button className="button primary" onClick={() => { setData(current => ({ ...current, posCart: {}, posCustomerId: null })); setDiscount(0); setModal(''); }}>Limpar itens</button></Dialog>}
-    {modal === 'payment' && <PosPayment fiscal={data.fiscalPdv} total={base - applied} customer={linkedCustomer} close={() => setModal('')} confirm={async payment => {
+    {modal === 'payment' && (!data.shift ? <Dialog title="Abrir caixa" close={() => setModal('')}>
+      <p>Informe o dinheiro disponível no caixa para começar o turno e continuar com este pedido.</p>
+      <CashOpeningForm proceed />
+    </Dialog> : <PosPayment fiscal={data.fiscalPdv} total={base - applied} customer={linkedCustomer} close={() => setModal('')} confirm={async payment => {
       const order = await checkout('posCart', { ...payment, channel: 'PDV', discount: applied, customerId: data.posCustomerId });
       if (order) { setModal(''); setDiscount(0); setReceipt(order); }
-    }} />}
+    }} />)}
     {receipt && <Dialog title={`Venda #${receipt.id} registrada`} close={() => setReceipt(null)}>
       <p>Total pago <strong>{money(receipt.total)}</strong></p>
       {data.fiscalPdv ? <FiscalInvoice order={receipt} staff /> : <p className="muted">A emissão fiscal do PDV está desativada nas configurações.</p>}

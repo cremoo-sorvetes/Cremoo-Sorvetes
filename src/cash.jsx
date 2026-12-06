@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { cashDate, cashMonth, parseCash, reconcileCash, summarizeCashMonth } from './cash-closing.js';
 import { DepositBoleto, useDepositBoleto } from './cash-gateway';
 import { cashBalance } from './pos-operations.js';
@@ -134,8 +134,44 @@ function CashMonth() {
   </section>;
 }
 
+export function CashOpeningForm({ proceed = false }) {
+  const { commitData, flushCloud, tell } = useShop();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const savingLock = useRef(false);
+
+  async function open(event) {
+    event.preventDefault();
+    if (savingLock.current) return;
+    const opening = parseCash(new FormData(event.currentTarget).get('opening'));
+    if (opening === null) return setError('Informe um fundo de caixa válido.');
+    savingLock.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      const started = commitData(current => current.shift ? null : { ...current, shift: {
+        id: crypto.randomUUID(), operator: current.settings.operator, opening, created: new Date().toISOString()
+      } }, { optimistic: false });
+      if (started && await flushCloud()) tell('Caixa aberto.');
+      else setError('A abertura do caixa não foi confirmada. Confira o status ou tente novamente.');
+    } finally {
+      savingLock.current = false;
+      setSaving(false);
+    }
+  }
+
+  return <form onSubmit={open}>
+    <label>Fundo de caixa em reais<input name="opening" type="text" inputMode="decimal"
+      pattern="[0-9]{1,8}([,.][0-9]{1,2})?" defaultValue="0,00" disabled={saving} required /></label>
+    {error && <p className="error" role="alert">{error}</p>}
+    <button className="button primary" disabled={saving}>
+      {saving ? 'Abrindo caixa…' : proceed ? 'Abrir caixa e continuar' : 'Abrir caixa'}
+    </button>
+  </form>;
+}
+
 export function Cash() {
-  const { data, setData, tell } = useShop();
+  const { data } = useShop();
   const [closing, setClosing] = useState(false);
   const [newlyClosed, setNewlyClosed] = useState(null);
   const deposits = useDepositBoleto();
@@ -157,15 +193,7 @@ export function Cash() {
         {withdrawn > 0 && <div className="row between total"><span>Sangrias</span><b>{money(-withdrawn)}</b></div>}
         <div className="row between total"><span>Dinheiro esperado</span><strong>{money(expected)}</strong></div>
         <button className="button primary" onClick={() => setClosing(true)}>Fechar caixa</button>
-      </> : <form onSubmit={event => {
-        event.preventDefault();
-        const opening = parseCash(new FormData(event.currentTarget).get('opening'));
-        if (opening === null) return tell('Informe um fundo de caixa válido.');
-        const newShift = { id: crypto.randomUUID(), operator: data.settings.operator, opening, created: new Date().toISOString() };
-        setData(current => current.shift ? current : { ...current, shift: newShift });
-        tell('Caixa aberto.');
-      }}><label>Fundo de caixa em reais<input name="opening" type="text" inputMode="decimal" pattern="[0-9]{1,8}([,.][0-9]{1,2})?" defaultValue="0,00" required /></label>
-      <button className="button primary">Abrir caixa</button></form>}
+      </> : <CashOpeningForm />}
     </section>
     {shift ? <section className="panel"><h2>Operações do caixa aberto</h2><CashOperations operations={operations} /></section>
       : receipt && <section className="panel"><h2>Caixa fechado</h2><p>{date(receipt.closed)} · {receipt.operator}</p>
