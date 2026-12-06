@@ -1,6 +1,7 @@
 import { access } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { changeShop, cloudDatabase, loadShop } from '../server/cloud-store.js';
 import { searchText } from '../src/store.js';
 
@@ -66,10 +67,17 @@ const maxFlavors = flavors([
   choice('Avelã e chocolate belga', hazelnut, grams('Chocolate belga')), choice('Pistache e caramelo', pistachio, caramel),
   choice('Nutella e Oreo', nutella, oreo), choice('Ovomaltine e KitKat', malt, kitkat)
 ]);
-const acaiIncludedOptions = [banana, strawberry, grams('Granola'), condensed, powdered,
-  liquid('Mel'), coconut, peanut, malt, confetti, sprinkles, mms, hazelnut].map(ingredientChoice);
-const acaiAddons = { ...group('Adicional incluso', acaiIncludedOptions, 1, acaiIncludedOptions.length), includedCount: 3, extraPrice: 250 };
-const acaiSpecials = group('Adicionais especiais', [nutella, pistachio, ninho].map(item => extra(item, 500)), 0, 3);
+const acaiIncludedOptions = [peanut, grams('Granola'), grams('Sorvete'), banana, grams('Sucrilhos'), condensed,
+  grams('Cereja artificial'), grams('Farinha láctea'), strawberrySauce, grams('Amendoim'), confetti].map(ingredientChoice);
+const acaiSpecials = [
+  [300, [grams('Gotas de chocolate'), grams('Leite Ninho'), dream]],
+  [600, [whipped, grams('Cereja (fruta)'), strawberry, mms, grams('Creme de Ovomaltine'), nutella, ninho]]
+].map(([price, ingredients]) => group(`Adicionais especiais · R$ ${price / 100},00`,
+  ingredients.map(ingredient => extra(ingredient, price)), 0, ingredients.length));
+const acaiGroups = [
+  { ...group('Adicionais comuns', acaiIncludedOptions, 0, acaiIncludedOptions.length), includedCount: 3, extraPrice: 250 },
+  ...acaiSpecials
+];
 const kidsFlavors = flavors([...sorvete('Morango', 'Chocolate', 'Baunilha'),
   choice('Misto de morango e chocolate', base('Morango'), base('Chocolate')),
   choice('Misto de morango e baunilha', base('Morango'), base('Baunilha')),
@@ -88,7 +96,7 @@ const menu = [
   { key: 'kids', name: 'Cremoo Kids', price: 800, ingredients: [unit('Copo sobremesa')], groups: [kidsFlavors, toppings([sprinkles, confetti, mms, condensed, coconut])], description: 'Sorvete em copo para escolher o sabor e a cobertura.' },
   { key: 'max-bom', name: 'Max Bom', sizes: [[500, 1490]], ingredients: [base('Baunilha')], groups: [maxFlavors], description: 'Copo de 500 ml com uma combinação de dois sabores.' },
   { key: 'max-bom-acai', name: 'Max Bom Açaí', category: 'Açaí', sizes: [[300, 1690]], ingredients: [acai, milkCream, condensed, milk, powdered, peanut], description: 'Açaí com creme de leite, leite condensado, leite, leite em pó e paçoca.' },
-  { key: 'monte-seu-acai', name: 'Monte seu Açaí', category: 'Açaí', sizes: [[300, 1490], [400, 1690], [500, 1890]], ingredients: [acai], groups: [acaiAddons, acaiSpecials], description: 'Açaí montado na hora com até 3 adicionais comuns inclusos. A partir do 4º, R$ 2,50 por adicional comum. Os especiais saem a R$ 5,00 cada.' },
+  { key: 'monte-seu-acai', name: 'Monte seu Açaí', category: 'Açaí', sizes: [[300, 1490], [400, 1690], [500, 1890]], ingredients: [acai], groups: acaiGroups, description: 'Monte seu açaí com até 3 adicionais comuns grátis. A partir do 4º, pague R$ 2,50 por adicional comum. Especiais de R$ 3,00 ou R$ 6,00 à parte.' },
   { key: 'cone-cremoo', name: 'Cone Cremoo', category: 'Açaí', ingredients: [cascao, acai, condensed, grams('Biscoito de Ovomaltine'), hazelnut], description: 'Cone com açaí, creme de avelã, leite condensado e biscoito de Ovomaltine.' },
   { key: 'shake-mix', name: 'Shake Mix Cremoo', category: 'Milkshakes', sizes: [[150, 700]], ingredients: [acai, strawberry, condensed, sprinkles, powdered, malt], description: 'Shake de açaí e morango com leite condensado, granulado, leite em pó e Ovomaltine.' },
   { key: 'milk-shake-premium', name: 'Milk-Shake Premium', category: 'Milkshakes', sizes: [[230, 1290], [400, 1890], [770, 2490]], ingredients: [milk, base('Creme')], groups: [premiumFlavors], description: 'Milk-shake cremoso da linha Premium. Escolha um tamanho e um sabor.' },
@@ -101,7 +109,7 @@ const compactName = name => searchText(name).replace(/\s+/g, '');
 const hash = value => createHash('sha256').update(value).digest('hex').slice(0, 14);
 const asset = key => `/art/cardapio/${key}.webp`;
 
-export function mergeCremooMenu(current) {
+export function mergeCremooMenu(current, { updateAcai = false } = {}) {
   const ingredients = [...current.ingredients];
   const addons = [...current.addons];
   const products = [...current.products];
@@ -116,37 +124,53 @@ export function mergeCremooMenu(current) {
   function addonId(option) {
     const ingredientIds = option.ingredients.map(stockId);
     const id = 'cardapio-adicional-' + hash(JSON.stringify([option.name, option.price, option.ingredients]));
-    if (!addons.some(item => item.id === id)) addons.push({ id, name: option.name, price: option.price, active: true, ingredientIds });
+    if (!addons.some(item => item.id === id)) {
+      const sameItem = addons.find(item => item.name === option.name && isDeepStrictEqual(item.ingredientIds, ingredientIds));
+      addons.push({ id, name: option.name, price: option.price, active: true, ingredientIds,
+        ...(sameItem?.photo && { photo: sameItem.photo }), ...(sameItem?.recipe && { recipe: sameItem.recipe }),
+        ...(sameItem?.retailPrice && { retailPrice: sameItem.retailPrice }) });
+    }
     return id;
   }
-  for (const product of menu) {
+  const selected = updateAcai ? menu.filter(product => product.key === 'monte-seu-acai') : menu;
+  for (const product of selected) {
     const id = 'cardapio-' + product.key;
-    if (products.some(item => item.id === id || compactName(item.name) === compactName(product.name))) continue;
+    const index = products.findIndex(item => item.id === id || compactName(item.name) === compactName(product.name));
+    const configure = () => {
+      const optionGroups = (product.groups ?? []).map(({ options, ...rules }) => ({ ...rules, addonIds: options.map(addonId) }));
+      return { optionGroups, addonIds: optionGroups.flatMap(group => group.addonIds), description: product.description };
+    };
+    if (index !== -1) {
+      if (updateAcai) products[index] = { ...products[index], ...configure() };
+      continue;
+    }
+    if (updateAcai) throw new Error('O produto Monte seu Açaí não foi encontrado.');
     const sizes = (product.sizes ?? []).map(([volumeMl, price]) => ({ id: `cup-${volumeMl}`,
       volumeMl, name: volumeMl === 1000 ? '1 L' : `${volumeMl} ml`, price }));
     const ingredientIds = [...new Set([...product.ingredients, ...sizes.map(size => cup(size.volumeMl))].map(stockId))];
-    const optionGroups = (product.groups ?? []).map(({ options, ...rules }) => ({ ...rules, addonIds: options.map(addonId) }));
     const active = product.price != null || sizes.length > 0;
     products.push({ id, sku: `CRE-${product.key.toUpperCase()}`, name: product.name, category: product.category ?? 'Sorvetes',
-      price: product.price ?? null, description: product.description, photo: asset(product.key), sizes, ingredientIds,
-      addonIds: optionGroups.flatMap(group => group.addonIds), optionGroups, active, stock: 0, minimum: 0, stockMode: 'recipe',
+      price: product.price ?? null, photo: asset(product.key), sizes, ingredientIds,
+      ...configure(), active, stock: 0, minimum: 0, stockMode: 'recipe',
       ...(!active && { catalogReview: 'O cardápio de referência não informa este preço. Preencha o preço antes de publicar.' }) });
   }
   const summary = { products: products.length - current.products.length, addons: addons.length - current.addons.length,
     ingredients: ingredients.length - current.ingredients.length, drafts: products.filter(item => item.id.startsWith('cardapio-') && !item.active).map(item => item.name) };
+  if (updateAcai) summary.updated = !isDeepStrictEqual(products, current.products);
   return { data: { ...current, products, addons, ingredients }, summary };
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const db = cloudDatabase();
+  const options = { updateAcai: process.argv.includes('--monte-seu-acai') };
   if (process.argv.includes('--apply')) {
-    await Promise.all(menu.map(product => access(new URL(`../public${asset(product.key)}`, import.meta.url))));
+    if (!options.updateAcai) await Promise.all(menu.map(product => access(new URL(`../public${asset(product.key)}`, import.meta.url))));
     const result = await changeShop(db, current => {
-      const next = mergeCremooMenu(current);
-      return next.summary.products ? next : { summary: next.summary };
+      const next = mergeCremooMenu(current, options);
+      return next.summary.products || next.summary.updated || next.summary.addons || next.summary.ingredients ? next : { summary: next.summary };
     });
     console.log(JSON.stringify(result.summary));
   } else {
-    console.log(JSON.stringify(mergeCremooMenu((await loadShop(db)).data).summary));
+    console.log(JSON.stringify(mergeCremooMenu((await loadShop(db)).data, options).summary));
   }
 }
