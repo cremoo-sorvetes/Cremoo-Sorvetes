@@ -2,7 +2,7 @@ import { failure } from '../server/cash-gateway.js';
 import { cloudDatabase, identity, jsonHandler, requireStaff } from '../server/cloud-store.js';
 import { limitAction } from '../server/request-limits.js';
 import { onlineMethods } from '../src/delivery-payment.js';
-import { deliveryVisitId, deliveryVisitLocation } from '../server/delivery-activity.js';
+import { dailyDeliveryActivity, deliveryVisitId, deliveryVisitLocation } from '../server/delivery-activity.js';
 
 export default jsonHandler(async req => {
   if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
@@ -11,10 +11,7 @@ export default jsonHandler(async req => {
     const user = await identity(db, req);
     requireStaff(user);
     await limitAction(db, req, 'delivery-activity-read', { userId: user.id, limit: 90 });
-    const { data, error } = await db.rpc('cremoo_delivery_activity');
-    if (error?.code === 'PGRST202') throw failure(503, 'Aplique a migração de atividade do delivery no Supabase para ativar este painel.');
-    if (error) throw failure(503, 'Não foi possível consultar a atividade do delivery.');
-    return data;
+    return dailyDeliveryActivity(db);
   }
 
   const { id, steps, presence } = req.body ?? {};

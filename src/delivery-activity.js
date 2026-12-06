@@ -1,3 +1,5 @@
+import { deliveryDay } from './delivery-day.js';
+
 const sessionKey = 'cremoo-delivery-visit';
 const inactivity = 30 * 60_000;
 const activityUrl = '/api/delivery-activity';
@@ -6,13 +8,16 @@ let session;
 let sending = false;
 let timer;
 let retryDelay = 500;
+let appOpened = false;
 
 export function deliveryVisit() {
   if (!session) {
     try { session = JSON.parse(sessionStorage.getItem(sessionKey)); } catch {}
   }
   const now = Date.now();
-  if (!session?.id || now - session.last > inactivity) session = { id: crypto.randomUUID(), last: now };
+  const day = deliveryDay(now);
+  if (!session?.id || !Number.isFinite(session.last) || now - session.last > inactivity
+    || (session.day ?? deliveryDay(session.last)) !== day) session = { id: crypto.randomUUID(), last: now, day };
   session.last = now;
   try { sessionStorage.setItem(sessionKey, JSON.stringify(session)); } catch {}
   return session.id;
@@ -42,6 +47,7 @@ async function flush() {
 }
 
 export function trackDelivery(stage, method = true) {
+  if (stage === 'opened') appOpened = true;
   const id = deliveryVisit();
   if (queued.size >= 4 && !queued.has(id)) queued.delete(queued.keys().next().value);
   queued.set(id, { ...queued.get(id), ...(stage && { [stage]: method }) });
@@ -52,6 +58,7 @@ export function observeDelivery() {
   const connection = crypto.randomUUID();
   let sequence = 0;
   let visibleVisit;
+  let lastVisibleVisit;
 
   function send(id, visible) {
     const body = JSON.stringify({ id, presence: { connection, sequence: ++sequence, visible } });
@@ -70,7 +77,11 @@ export function observeDelivery() {
 
   function updatePresence() {
     if (document.visibilityState !== 'visible') return leave();
-    visibleVisit = deliveryVisit();
+    const nextVisit = deliveryVisit();
+    if (visibleVisit && nextVisit !== visibleVisit) leave();
+    if (lastVisibleVisit && nextVisit !== lastVisibleVisit && appOpened) trackDelivery('opened');
+    lastVisibleVisit = nextVisit;
+    visibleVisit = nextVisit;
     send(visibleVisit, true);
   }
 
@@ -89,3 +100,4 @@ export function observeDelivery() {
     leave();
   };
 }
+

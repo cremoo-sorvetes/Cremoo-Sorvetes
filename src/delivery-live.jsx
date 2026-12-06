@@ -5,6 +5,7 @@ import { money } from './store';
 import './delivery-live.css';
 
 const clock = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', timeStyle: 'medium' });
+const dayLabel = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' });
 const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
 const number = new Intl.NumberFormat('pt-BR');
 const stages = [['sessions', 'Acessos'], ['opened', 'App aberto'], ['cart', 'Sacola com itens'], ['checkout', 'No checkout'], ['converted', 'Pagaram']];
@@ -39,6 +40,7 @@ export function DeliveryLive() {
     let dirty = false;
     let scheduled;
     let expiryTimer;
+    let dayTimer;
 
     function schedule() {
       if (!alive || document.hidden) return;
@@ -58,6 +60,12 @@ export function DeliveryLive() {
           setSnapshot(next);
           setError('');
           clearTimeout(expiryTimer);
+          clearTimeout(dayTimer);
+          const remainingDay = Date.parse(next.nextDayAt) - Date.parse(next.asOf);
+          if (Number.isFinite(remainingDay)) dayTimer = setTimeout(() => {
+            setSnapshot(current => current?.day === next.day ? null : current);
+            void refresh();
+          }, Math.max(100, remainingDay + 100));
           if (next.presenceExpiresAt) {
             const remaining = Date.parse(next.presenceExpiresAt) - Date.parse(next.asOf);
             expiryTimer = setTimeout(refresh, Math.max(100, remaining + 100));
@@ -89,6 +97,7 @@ export function DeliveryLive() {
       alive = false;
       clearTimeout(scheduled);
       clearTimeout(expiryTimer);
+      clearTimeout(dayTimer);
       clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', refresh);
       if (channel) void supabase.removeChannel(channel);
@@ -99,7 +108,7 @@ export function DeliveryLive() {
   const status = error ? 'Atualização indisponível' : !snapshot ? 'Conectando' : connected ? 'Ao vivo' : 'Atualização a cada 15 s';
   return <section className="panel delivery-live" aria-labelledby="delivery-live-title">
     <header className="delivery-live-heading">
-      <div><h2 id="delivery-live-title">Delivery em tempo real</h2><p className="muted">Acessos, compras e pagamentos de hoje · horário de Brasília</p></div>
+      <div><h2 id="delivery-live-title">Delivery em tempo real</h2><p className="muted">Acessos, compras e pagamentos {snapshot ? `de ${dayLabel.format(new Date(snapshot.asOf))}` : 'de hoje'} · horário de Brasília</p></div>
       <span className="delivery-live-badge" data-live={Boolean(snapshot && connected && !error)}><i aria-hidden="true" />{status}</span>
     </header>
     {!snapshot ? <p className="muted" role="status">{error || 'Carregando atividade do delivery…'}</p> : <>
