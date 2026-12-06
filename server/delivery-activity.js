@@ -23,11 +23,14 @@ const unfinished = new Set(['failed', 'cancelled', 'expired']);
 async function readRows(query, key) {
   const batch = 1000;
   const rows = [];
-  for (let offset = 0; ; offset += batch) {
-    const { data, error } = await query().order(key).range(offset, offset + batch - 1);
+  let cursor;
+  for (;;) {
+    const request = query().order(key).limit(batch);
+    const { data, error } = await (cursor ? request.gt(key, cursor) : request);
     if (error) throw failure(503, 'Não foi possível consultar a atividade do delivery.');
     rows.push(...data);
     if (data.length < batch) return rows;
+    cursor = data.at(-1)[key];
   }
 }
 
@@ -39,7 +42,7 @@ export async function dailyDeliveryActivity(db, now = new Date()) {
       .gte('started_at', start).lt('started_at', end).lte('started_at', asOf), 'id'),
     readRows(() => db.from('cremoo_delivery_attempts').select('id,visit_id,order_id,method,state,environment,amount,started_at,changed_at,pending_at')
       .gte('changed_at', start).lt('changed_at', end).lte('changed_at', asOf), 'id'),
-    readRows(() => db.from('cremoo_delivery_presence').select('visit_id,expires_at')
+    readRows(() => db.from('cremoo_delivery_presence').select('connection_id,visit_id,expires_at')
       .eq('visible', true).gt('expires_at', asOf), 'connection_id')
   ]);
   return deliverySnapshot({ visits, attempts, presence }, now);
