@@ -46,8 +46,15 @@ export default jsonHandler(async req => {
     const file = req.query.file;
     if (file) {
       const accessible = data?.status === 'authorized' || (isStaff(user) && file === 'xml' && data?.status === 'closed' && data.document?.protocol);
-      if (!['xml', 'pdf58', 'pdf80'].includes(file) || !accessible || data.document?.provider !== 'native') {
+      if (!['xml', 'pdf58', 'pdf80'].includes(file) || !accessible) {
         throw failure(404, 'Arquivo fiscal indisponível.');
+      }
+      if (data.document?.provider !== 'native') {
+        if (!isStaff(user) || file === 'xml' || !data.document?.danfe) throw failure(404, 'Arquivo fiscal indisponível.');
+        await limitAction(db, req, 'fiscal-thermal-print', { userId: user.id, limit: 20 });
+        const { focusThermalPdf } = await import('../server/focus-thermal.js');
+        const pdf = await focusThermalPdf(data.document.danfe, data.environment, Number(file.slice(3)));
+        return { file: Buffer.from(pdf).toString('base64') };
       }
       const response = await nativeFiscal('/documents/CREMOONFCE' + orderId + '/' + file, undefined, { mode: data.environment, binary: true });
       return { file: Buffer.from(await response.arrayBuffer()).toString('base64') };

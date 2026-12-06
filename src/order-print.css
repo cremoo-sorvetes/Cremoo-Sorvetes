@@ -20,10 +20,4 @@
 .thermal-slip footer > div { display: flex; justify-content: space-between; gap: 2mm; }
 .thermal-slip footer b { white-space: nowrap; }
 .thermal-slip footer p { margin: 2mm 0 0; text-align: center; font-size: 8pt; }
-.thermal-print-sheet { display: none; }
-
-@media print {
-  body:has(> .thermal-print-sheet) > :not(.thermal-print-sheet) { display: none !important; }
-  .thermal-print-sheet { display: block; page: thermal-slip; }
-  .thermal-print-sheet .thermal-slip { margin: 0; }
-}
+.thermal-slip-dialog > .button { margin-top: 10px; }

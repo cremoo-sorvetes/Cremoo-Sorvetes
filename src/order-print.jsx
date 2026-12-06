@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { Printer } from '@phosphor-icons/react';
 import { Brand, Dialog, useShop } from './ui';
 import { money, quantity } from './store';
@@ -39,36 +39,22 @@ function PreparationSlip({ order, settings, width }) {
 export function PreparationPrint({ order, close }) {
   const { data } = useShop();
   const [width, setWidth] = useState(80);
-  const [pageHeight, setPageHeight] = useState(200);
-  const preview = useRef(null);
-
-  function print() {
-    const height = Math.ceil(preview.current.firstElementChild.getBoundingClientRect().height * 25.4 / 96 + 2);
-    flushSync(() => setPageHeight(height));
-    window.print();
-  }
 
   const slip = <PreparationSlip order={order} settings={data.settings} width={width} />;
-  return createPortal(<>
+  return createPortal(
     <Dialog title={`Comanda de copa · Pedido #${order.id}`} close={close} className="thermal-slip-dialog">
       <div className="row between thermal-slip-controls">
         <div className="row" role="group" aria-label="Largura da bobina">{[58, 80].map(size => <button type="button"
           className="button outline" key={size} aria-pressed={width === size} onClick={() => setWidth(size)}>{size} mm</button>)}</div>
-        <button className="button primary" type="button" onClick={print}><Printer size={19} aria-hidden="true" /> Imprimir comanda</button>
       </div>
-      <p className="muted">Selecione a mesma largura na impressora e use escala de 100%.</p>
-      <div className="thermal-slip-preview" ref={preview}>{slip}</div>
-    </Dialog>
-    <div className="thermal-print-sheet" aria-hidden="true">
-      <style>{`@page thermal-slip { size: ${width}mm ${pageHeight}mm; margin: 0; }`}</style>
-      {slip}
-    </div>
-  </>, document.body);
+      <ThermalPdfButton order={order} width={width} label="Imprimir comanda" />
+      <p className="muted">No PDF, use a largura da bobina e escala de 100% (tamanho real).</p>
+      <div className="thermal-slip-preview">{slip}</div>
+    </Dialog>, document.body);
 }
 
-export function CombinedFiscalPrint({ order }) {
+function ThermalPdfButton({ order, orderId = order.id, width, fiscal = false, label }) {
   const { data } = useShop();
-  const [width, setWidth] = useState(80);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
@@ -80,21 +66,24 @@ export function CombinedFiscalPrint({ order }) {
     if (preview) {
       preview.opener = null;
       preview.document.title = 'Preparando impressão CREMOO';
-      preview.document.body.textContent = 'Preparando a notinha e a comanda…';
+      preview.document.body.textContent = 'Preparando o PDF para a bobina…';
     }
     setBusy(true);
     setError('');
     try {
-      const [{ file }, { fiscalSalePdf }] = await Promise.all([
-        cloudRequest('/api/fiscal?' + new URLSearchParams({ order: order.id, file: `pdf${width}` })), import('./order-print-pdf.js')
+      const [fiscalDocument, { thermalPdf }, logo] = await Promise.all([
+        fiscal ? cloudRequest('/api/fiscal?' + new URLSearchParams({ order: orderId, file: `pdf${width}` })) : null,
+        import('./order-print-pdf.js'),
+        order && data.settings.name === 'CREMOO' ? fetch('/art/cremoo-logo-web-creme.png')
+          .then(response => response.ok ? response.arrayBuffer() : null).catch(() => null) : null
       ]);
-      const pdf = await fiscalSalePdf(file, order, data.settings, width);
+      const pdf = await thermalPdf(fiscalDocument?.file, order, data.settings, width, logo);
       const url = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
       if (preview && !preview.closed) preview.location.replace(url);
       else {
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = `cremoo-pdv-${order.id}-${width}mm.pdf`;
+        anchor.download = `cremoo-${fiscal ? 'danfe' : 'comanda'}-${orderId}-${width}mm.pdf`;
         anchor.click();
       }
       setTimeout(() => URL.revokeObjectURL(url), 120_000);
@@ -104,14 +93,22 @@ export function CombinedFiscalPrint({ order }) {
     } finally { lock.current = false; setBusy(false); }
   }
 
+  return <>
+    <button type="button" className="button primary" disabled={busy} onClick={openPrint}><Printer size={19} aria-hidden="true" />
+      {busy ? 'Preparando…' : label}</button>
+    {error && <p className="error" role="alert">{error}</p>}
+  </>;
+}
+
+export function CombinedFiscalPrint({ orderId, order }) {
+  const [width, setWidth] = useState(80);
   return <div className="thermal-slip-batch">
     <div className="row actions thermal-slip-controls" role="group" aria-label="Impressão da venda">
       {[58, 80].map(size => <button type="button" className="button outline" key={size} aria-pressed={width === size}
-        disabled={busy} onClick={() => setWidth(size)}>{size} mm</button>)}
-      <button type="button" className="button primary" disabled={busy} onClick={openPrint}><Printer size={19} aria-hidden="true" />
-        {busy ? 'Preparando…' : 'Imprimir notinha e comanda'}</button>
+        onClick={() => setWidth(size)}>{size} mm</button>)}
+      <ThermalPdfButton orderId={orderId} width={width} fiscal label="Imprimir notinha" />
+      {order && <ThermalPdfButton order={order} orderId={orderId} width={width} fiscal label="Imprimir notinha e comanda" />}
     </div>
-    <small>O PDF abre com a notinha primeiro. Imprima as páginas na ordem, com escala de 100%.</small>
-    {error && <p className="error" role="alert">{error}</p>}
+    <small>{order && 'O PDF abre com a notinha primeiro. '}Use a largura da bobina e escala de 100% (tamanho real).</small>
   </div>;
 }

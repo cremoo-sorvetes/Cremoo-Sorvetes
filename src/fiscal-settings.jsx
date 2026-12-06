@@ -100,8 +100,9 @@ export function FiscalInvoice({ order, staff = false }) {
     <p>{statusLabels[invoice.status]}{invoice.document?.number ? ' · Nº ' + invoice.document.number : ''}</p>
     {staff && invoice.document?.message && <p>{invoice.document.message}</p>}
     {invoice.status === 'authorized' && (invoice.document?.provider === 'native'
-      ? <Suspense>{salePrint && <CombinedFiscalPrint order={order} />}<NativeFiscalFileLinks orderId={order.id} /></Suspense>
-      : <><DocumentLinks document={invoice.document} />{salePrint && <small>Imprima o DANFE da Focus e depois abra a comanda de copa.</small>}</>)}
+      ? <Suspense>{staff && <CombinedFiscalPrint orderId={order.id} order={salePrint ? order : undefined} />}<NativeFiscalFileLinks orderId={order.id} /></Suspense>
+      : <><DocumentLinks document={invoice.document} />{staff && invoice.document?.danfe &&
+        <Suspense><CombinedFiscalPrint orderId={order.id} order={salePrint ? order : undefined} /></Suspense>}</>)}
     {staff && invoice.status === 'closed' && invoice.document?.provider === 'native' && invoice.document.protocol &&
       <Suspense><NativeFiscalFileLinks orderId={order.id} xmlOnly /></Suspense>}
     {staff && mail && <div>

@@ -3,6 +3,9 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/fiscal.js": { "includeFiles": "node_modules/@sparticuz/chromium/bin/**" }
+  },
   "crons": [
     { "path": "/api/supabase-activity", "schedule": "0 11 * * *" }
   ],
