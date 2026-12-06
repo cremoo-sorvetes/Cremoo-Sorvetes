@@ -103,6 +103,16 @@ export default jsonHandler(async req => {
     const [{ data }, fiscal] = await Promise.all([loadShop(db), fiscalConfig(db)]);
     return quoteCoupon(data, user.id, body.code, subtotal(deliveryItems(data, body.cart, fiscal)), data.settings.fee);
   }
+  if (body.action === 'delivery-availability') {
+    requireStaff(user);
+    if (typeof body.open !== 'boolean') throw failure(400, 'Informe se o delivery deve ficar aberto ou fechado.');
+    await limitAction(db, req, 'delivery-availability', { userId: user.id, limit: 30 });
+    await changeShop(db, current => {
+      if ((current.settings.deliveryOpen !== false) === body.open) return {};
+      return { data: { ...current, settings: { ...current.settings, deliveryOpen: body.open } } };
+    });
+    return { open: body.open };
+  }
   if (body.action === 'admin') {
     requireStaff(user);
     await limitAction(db, req, 'shop-admin', { userId: user.id, limit: 90 });
@@ -144,6 +154,7 @@ export default jsonHandler(async req => {
       if (existing.customerId !== user.id) throw failure(409, 'Este identificador já foi usado.');
       return { order: existing };
     }
+    if (current.settings.deliveryOpen === false) throw failure(409, 'O delivery está fechado. Sua sacola foi mantida.');
     if (current.orders.filter(order => order.customerId === user.id && awaitingDeliveryPayment(order)).length >= 3) {
       throw failure(409, 'Você já tem três pedidos aguardando pagamento. Acompanhe ou cancele um deles no histórico.');
     }

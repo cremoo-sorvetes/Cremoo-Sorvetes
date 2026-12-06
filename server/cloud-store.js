@@ -114,12 +114,13 @@ export function customerShop(state, user, code) {
       .map(({ items, referral, courier, fiscalCpf, visitId, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, preparation, ...item }) => item) })) : [],
     customers: profile ? [profile] : [],
     myPartner: user ? partnerAccount(state, user.id) : null,
-    settings: { name: settings.name, unit: settings.unit, fee: settings.fee }
+    settings: { name: settings.name, unit: settings.unit, fee: settings.fee, deliveryOpen: settings.deliveryOpen !== false }
   };
 }
 
 export function updateAdminState(current, patch) {
   const fields = Object.fromEntries(adminFields.filter(key => Object.hasOwn(patch, key)).map(key => [key, patch[key]]));
+  if (fields.settings) fields.settings = { ...fields.settings, deliveryOpen: current.settings.deliveryOpen !== false };
   if (Object.hasOwn(fields, 'products') && (!Array.isArray(fields.products) || fields.products.some(product =>
     !product || product.preparation != null && (typeof product.preparation !== 'string' || product.preparation.length > 600)))) {
     throw failure(400, 'Confira as instruções de preparo dos produtos.');

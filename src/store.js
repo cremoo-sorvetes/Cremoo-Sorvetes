@@ -32,7 +32,7 @@ export const initialData = {
   session: null, deliveryAddress: null, posCustomerId: null,
   hiddenPosCollections: [],
   partners: {}, courierPayouts: [],
-  settings: { name: 'CREMOO', unit: '', operator: '', fee: 0 },
+  settings: { name: 'CREMOO', unit: '', operator: '', fee: 0, deliveryOpen: true },
   shift: null
 };
 

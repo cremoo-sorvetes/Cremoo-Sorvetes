@@ -1,10 +1,57 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { salesDay } from './daily-sales.js';
 import { canRestockExchange, cashBalance, exchangeableLines, registerExchange, registerWithdrawal } from './pos-operations.js';
 import { availableStock } from './recipe-stock.js';
 import { ProductSelection } from './product-options';
 import { cartKeyFor, date, hasProductOptions, methods, money, posCartLines, posProducts, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ItemChoices, useShop } from './ui';
+import { cloudRequest } from './cloud-client';
+
+export function DeliveryControl() {
+  const { deliveryOpen, reload, tell } = useShop();
+  const [shown, setShown] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const savingLock = useRef(false);
+
+  async function update(event) {
+    event.preventDefault();
+    if (savingLock.current || deliveryOpen === null) return;
+    savingLock.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      const { open } = await cloudRequest('/api/shop', { action: 'delivery-availability', open: !deliveryOpen });
+      await reload({ afterCurrent: true });
+      setShown(false);
+      tell(open ? 'Recebimento de pedidos aberto no delivery.' : 'Recebimento de pedidos fechado no delivery.');
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      savingLock.current = false;
+      setSaving(false);
+    }
+  }
+
+  return <>
+    <button className="button outline" type="button" aria-haspopup="dialog" disabled={deliveryOpen === null}
+      onClick={() => { setError(''); setShown(true); }}>
+      <img src="/favicon-32.png?v=2" width="20" height="20" alt="" />
+      {deliveryOpen === null ? 'Delivery' : deliveryOpen ? 'Delivery aberto' : 'Delivery fechado'}
+    </button>
+    {shown && <Dialog title="Recebimento de delivery" close={() => setShown(false)}>
+      <form onSubmit={update}>
+        <p>{deliveryOpen
+          ? 'Ao fechar, o app deixará de aceitar novos pedidos. Os pedidos já feitos continuarão disponíveis.'
+          : 'Ao abrir, o cardápio será liberado e o app voltará a receber pedidos.'}</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="button primary" disabled={saving || deliveryOpen === null}>
+          {saving ? 'Salvando…' : deliveryOpen ? 'Fechar recebimento' : 'Abrir recebimento'}
+        </button>
+      </form>
+    </Dialog>}
+  </>;
+}
 
 export function CashWithdrawal({ close }) {
   const { data, setData, tell } = useShop();

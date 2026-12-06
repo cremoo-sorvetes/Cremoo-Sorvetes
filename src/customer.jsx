@@ -89,7 +89,7 @@ function AddressDialog({ close }) {
 }
 
 export function CustomerShell({ page, children }) {
-  const { data, deliveryAddress, cartFeedback } = useShop();
+  const { data, deliveryOpen, deliveryAddress, cartFeedback } = useShop();
   const [addressOpen, setAddressOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const drawer = useRef(null);
@@ -111,7 +111,7 @@ export function CustomerShell({ page, children }) {
         <nav className="customer-nav" aria-label="Loja">
           {customerLinks.map(([key, label, Icon]) => <a key={key} href={href(key)} aria-current={page === key ? 'page' : undefined}><Icon size={21} />{label}</a>)}
         </nav>
-        <button type="button" className="button outline bag" aria-label={`Sacola ${count}`} aria-haspopup="dialog" aria-expanded={cartOpen} aria-controls="cart-drawer" onClick={() => {
+        <button type="button" className="button outline bag" aria-label={`Sacola ${count}`} aria-haspopup="dialog" aria-expanded={cartOpen} aria-controls="cart-drawer" disabled={deliveryOpen === false} onClick={() => {
           if (drawer.current.open) return;
           drawer.current.showModal();
           setCartOpen(true);
@@ -250,7 +250,7 @@ function CheckoutTotals({ items, fee, coupon }) {
 }
 
 function DeliveryCheckout() {
-  const { data, checkout, customer, deliveryAddress, saveAddress, reload, admin } = useShop();
+  const { data, deliveryOpen, checkout, customer, deliveryAddress, saveAddress, reload, admin } = useShop();
   const [method, setMethod] = useState('Pix');
   const [accountMode, setAccountMode] = useState(null);
   const [draft, setDraft] = useState({});
@@ -289,8 +289,8 @@ function DeliveryCheckout() {
     : !hasItems && (confirmedOrder ?? data.orders.find(awaitingDeliveryPayment));
 
   useEffect(() => {
-    if (hasItems && !admin) trackDelivery('checkout');
-  }, [hasItems, admin]);
+    if (hasItems && deliveryOpen && !admin) trackDelivery('checkout');
+  }, [hasItems, deliveryOpen, admin]);
   useShopResource('pricing', async active => {
     if (!applied || !customer || placingLock.current || couponLock.current) return;
     couponLock.current = true;
@@ -339,7 +339,7 @@ function DeliveryCheckout() {
 
   async function pay(event) {
     event.preventDefault();
-    if (placingLock.current || couponLock.current) return;
+    if (!deliveryOpen || placingLock.current || couponLock.current) return;
     if (!customer) return setAccountMode('login');
     setError('');
     const form = new FormData(event.currentTarget);
@@ -491,7 +491,7 @@ function DeliveryCheckout() {
 }
 
 export function History() {
-  const { data, customer, setData, tell } = useShop();
+  const { data, deliveryOpen, customer, setData, tell } = useShop();
   const catalog = [...data.products, ...paidAddonProducts(data)];
   const orders = data.orders.filter(order => order.channel === 'Delivery' && order.customerId === data.session)
     .sort((first, second) => Number(awaitingDeliveryPayment(second)) - Number(awaitingDeliveryPayment(first)));
@@ -517,6 +517,7 @@ export function History() {
     <a className="history-profile" href={href('profile')}><CustomerAvatar customer={customer} />
       <span>Meu perfil<strong>{customer?.name ?? 'Conta de cliente'}</strong></span><ArrowRight size={21} /></a>
     <h1>Histórico de Pedidos</h1>
+    {deliveryOpen === false && <p className="notice">O delivery está fechado para novos pedidos.</p>}
     {!orders.length && <div className="history-empty panel"><Receipt size={36} /><h2>Seu primeiro pedido começa no cardápio</h2><a className="button primary" href={href('delivery')}>Ver cardápio</a></div>}
     <div className="order-list">{orders.map(order => <article className="panel history-card" key={order.id}>
       <div className="row between"><h2>Pedido #{order.id}</h2><div className="order-meta"><time dateTime={order.created}>{date(order.created)}</time><span className="badge">{order.status}</span></div></div>
@@ -531,7 +532,7 @@ export function History() {
       <p className="muted">{order.address} · {order.method}{order.onlinePayment ? ' online' : ' na entrega'}</p>
       {order.onlinePayment && !awaitingDeliveryPayment(order) && <DeliveryPaymentActions order={order} />}
       <Suspense><FiscalInvoice order={order} /></Suspense>
-      <div className="row between total"><strong>{money(order.total)}</strong>{!awaitingDeliveryPayment(order) && <button className="button primary" onClick={() => reorder(order)}>Refazer pedido</button>}</div>
+      <div className="row between total"><strong>{money(order.total)}</strong>{!awaitingDeliveryPayment(order) && <button className="button primary" disabled={!deliveryOpen} onClick={() => reorder(order)}>Refazer pedido</button>}</div>
     </article>)}</div>
   </div>;
 }

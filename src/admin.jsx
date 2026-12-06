@@ -8,7 +8,7 @@ import { Basket, Brand, Dialog, Empty, href, ItemChoices, ProductPhoto, useShop 
 import { ProductSelection } from './product-options';
 import { PosCustomer } from './pos-customer';
 import { DailySales } from './daily-sales.jsx';
-import { CashWithdrawal, ProductExchange } from './pos-operations.jsx';
+import { CashWithdrawal, DeliveryControl, ProductExchange } from './pos-operations.jsx';
 import { CashOperations } from './cash';
 import { PosPayment } from './pos-payment';
 import { ProductProfit } from './product-profit';
@@ -110,6 +110,7 @@ export function Pos() {
       <nav className="pos-links row" aria-label="Navegação do PDV"><a href={href('finance')}><ArrowLeft size={16} /> Visão geral</a><a href={href('orders')}>Pedidos</a><a href={href('inventory')}>Estoque</a></nav>
       <div className="row actions" role="group" aria-label="Operações do caixa">
         <button className="button outline" onClick={() => setModal('withdrawal')}><Wallet size={19} /> Sangria</button>
+        <DeliveryControl />
         <button className="button outline" onClick={() => setModal('exchange')}><ArrowsLeftRight size={19} /> Troca de produto</button>
       </div>
     </div>

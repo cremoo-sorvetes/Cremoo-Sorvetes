@@ -60,6 +60,7 @@ export function ShopProvider({ children, staff, directory }) {
   const [starting, setStarting] = useState(Boolean(supabase));
   const [error, setError] = useState(supabase ? '' : 'Configure a conexão do Supabase na Vercel.');
   const [loaded, setLoaded] = useState(null);
+  const [deliveryOpen, setDeliveryOpen] = useState(null);
   const [message, tell] = useState('');
   const [cartFeedback, setCartFeedback] = useState(null);
   const [realtime, setRealtime] = useState(null);
@@ -112,6 +113,7 @@ export function ShopProvider({ children, staff, directory }) {
         const next = await cloudRequest('/api/shop' + (search.size ? '?' + search : ''));
         if (before !== epoch.current || inFlight.current || (appliedView.current === viewKey && next.revision < revision.current)) return;
         if (!next.unchanged) {
+          setDeliveryOpen(next.data.settings.deliveryOpen !== false);
           if (next.realtime) setRealtime(previous => previous?.viewKey === viewKey
             && JSON.stringify(previous.topics) === JSON.stringify(next.realtime) ? previous : { viewKey, topics: next.realtime });
           const previous = current.current;
@@ -368,7 +370,7 @@ export function ShopProvider({ children, staff, directory }) {
 
   return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, deliveryAddress, saveAddress, cartFeedback,
     admin, signedIn: Boolean(session), authReady: !starting, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
-    error, reload, flushCloud, updateProfile, signOut, resetSession, subscribeShopChanges }}>
+    deliveryOpen, error, reload, flushCloud, updateProfile, signOut, resetSession, subscribeShopChanges }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>
   </Context.Provider>;
