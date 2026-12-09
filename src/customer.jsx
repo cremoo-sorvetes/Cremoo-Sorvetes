@@ -5,7 +5,7 @@ import { awaitingDeliveryPayment, cartKeyFor, date, deliveryCartLines, hasProduc
 import { availableLineStock, availableStock } from './recipe-stock.js';
 import { Basket, BasketItemDetails, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop, useShopResource } from './ui';
 import { ProductSelection } from './product-options';
-import { openStoneCheckout, stoneLinkMinutes } from './delivery-payment.js';
+import { openDeliveryCheckout, checkoutMinutes } from './delivery-payment.js';
 import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
 import { cloudRequest, supabase } from './cloud-client';
 import { AvatarPicker, AvatarUpload, CustomerAvatar } from './customer-avatar';
@@ -369,7 +369,7 @@ function DeliveryCheckout() {
       if (editingAddress || !storedDestination) void saveAddress(savedDestination).catch(() => {});
       const result = await requestDeliveryPayment('start', order);
       setPlacedOrder({ ...order, onlinePayment: { ...order.onlinePayment, ...result } });
-      navigating = openStoneCheckout(result);
+      navigating = openDeliveryCheckout(result);
       if (!navigating) await reload();
     } catch (failure) { setError(failure.message); }
     finally {
@@ -379,7 +379,7 @@ function DeliveryCheckout() {
 
   if (paymentOrder) return <div className="delivery-checkout delivery-checkout-resume">
     <section className="panel delivery-checkout-card">
-      <h1 tabIndex={-1} ref={checkoutHeading}>{placing ? 'Abrindo a Stone…' : 'Pagamento do pedido'}</h1>
+      <h1 tabIndex={-1} ref={checkoutHeading}>{placing ? 'Abrindo o Mercado Pago…' : 'Pagamento do pedido'}</h1>
       <p className="muted">Pedido #{paymentOrder.id} · {paymentOrder.method} · <strong>{money(paymentOrder.total)}</strong></p>
       {placing ? <p role="status">Você será direcionado para pagar com segurança.</p> : <>
         {error && <p className="error" role="alert">{error}</p>}
@@ -398,11 +398,11 @@ function DeliveryCheckout() {
   const checkoutAction = <>
     {error && <p className="error" role="alert">{error}</p>}
     {customer ? <button className="button primary full delivery-checkout-pay" form={checkoutForm} type="submit" disabled={placing || checkingCoupon}>
-      {placing ? 'Abrindo a Stone…' : `Pagar ${money(total)} com ${method === 'Pix' ? 'Pix' : 'cartão'}`} <ArrowRight size={19} aria-hidden="true" />
+      {placing ? 'Abrindo o Mercado Pago…' : `Pagar ${money(total)} com ${method === 'Pix' ? 'Pix' : 'cartão'}`} <ArrowRight size={19} aria-hidden="true" />
     </button> : <button type="button" className="button primary full delivery-checkout-pay" onClick={() => setAccountMode('login')}>
       Entrar para pagar {money(total)} <ArrowRight size={19} aria-hidden="true" />
     </button>}
-    <small className="delivery-checkout-security"><LockKey size={15} aria-hidden="true" /> Pagamento seguro Stone / Pagar.me</small>
+    <small className="delivery-checkout-security"><LockKey size={15} aria-hidden="true" /> Pagamento seguro pelo Mercado Pago</small>
   </>;
 
   return <div className="delivery-checkout">
@@ -467,7 +467,7 @@ function DeliveryCheckout() {
         </details>
         <CheckoutTotals items={items} fee={fee} coupon={applied} />
         <div className="delivery-checkout-timing"><Clock size={19} aria-hidden="true" />
-          <span>Confirme o pagamento para seu pedido entrar na fila de preparo. O link vale por {stoneLinkMinutes} minutos.</span></div>
+          <span>Confirme o pagamento para seu pedido entrar na fila de preparo. O link vale por {checkoutMinutes} minutos.</span></div>
         <div className="delivery-checkout-cta">{checkoutAction}</div>
       </section>
     </div>

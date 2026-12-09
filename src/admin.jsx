@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, Printer, ShoppingCart, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
 import { date, exportCsv, hasProductOptions, isPendingDelivery, money, orderPayments, posCartLines, posCollections, posProducts, searchText, startingPrice, subtotal, visibleToStore } from './store';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons';
@@ -10,7 +10,9 @@ import { PosCustomer } from './pos-customer';
 import { DailySales } from './daily-sales.jsx';
 import { CashWithdrawal, DeliveryControl, ProductExchange } from './pos-operations.jsx';
 import { CashOpeningForm, CashOperations } from './cash';
-import { PosPayment } from './pos-payment';
+import { PointPaymentStatus, PosPayment } from './pos-payment';
+import { pointInProgress } from './point-methods.js';
+import { cloudRequest } from './cloud-client';
 import { ProductProfit } from './product-profit';
 import { normalizeLocation } from './delivery-address.js';
 import { deliveryStatuses } from './partner-program.js';
@@ -77,7 +79,7 @@ export function AdminShell({ page, children }) {
 }
 
 export function Pos() {
-  const { data, setData, changeCart, checkout, tell } = useShop();
+  const { data, setData, changeCart, checkout, tell, reload } = useShop();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Todos');
   const [discount, setDiscount] = useState(0);
@@ -85,7 +87,10 @@ export function Pos() {
   const [receipt, setReceipt] = useState(null);
   const [selected, setSelected] = useState(null);
   const [supplyId, setSupplyId] = useState(null);
+  const [pointOrder, setPointOrder] = useState(null);
+  const localPoint = useRef(null);
   const items = posCartLines(data);
+  const pendingPoint = data.orders.find(pointInProgress);
   const linkedCustomer = data.customers.find(customer => customer.id === data.posCustomerId);
   const selectedProduct = data.products.find(product => product.id === selected);
   const supply = data.products.find(product => product.id === supplyId);
@@ -106,6 +111,26 @@ export function Pos() {
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const pendingAddonRules = selectedCollection === paidAddonCollection && data.fiscalPdv
     && paidAddonProducts(data).some(item => item.active && !data.posFiscalAddonIds?.includes(item.id));
+  const pointRequest = (action, id) => cloudRequest('/api/delivery-payment/' + action, { id });
+  async function finishPoint(result) {
+    const local = localPoint.current;
+    if (local?.id === result.payment.id) localPoint.current = null;
+    setModal('');
+    setPointOrder(null);
+    if (result.payment.state === 'paid') {
+      if (local?.id === result.payment.id && local.cart === JSON.stringify(data.posCart) && local.customerId === data.posCustomerId) {
+        setData(current => ({ ...current, posCart: {}, posCustomerId: null }));
+        setDiscount(0);
+      }
+      setReceipt(result.order);
+    } else tell('A cobrança da Point foi encerrada sem confirmação de pagamento.');
+    await reload({ afterCurrent: true });
+  }
+  useEffect(() => {
+    if (modal || !localPoint.current) return;
+    const order = data.orders.find(item => item.pointPayment?.id === localPoint.current.id);
+    if (order && !pointInProgress(order)) void finishPoint({ order, payment: order.pointPayment });
+  }, [modal, data.orders]);
   return <><h1 className="sr-only">PDV / Vendas</h1>
     <div className="row between pos-controls">
       <nav className="pos-links row" aria-label="Navegação do PDV"><a href={href('finance')}><ArrowLeft size={16} /> Visão geral</a><a href={href('orders')}>Pedidos</a><a href={href('inventory')}>Estoque</a></nav>
@@ -147,7 +172,10 @@ export function Pos() {
           <div className="row between"><span>Desconto</span><b>{money(applied)}</b></div>
           <div className="row between total"><span>Total</span><strong>{money(base - applied)}</strong></div>
           <div className="row actions"><button className="button outline" disabled={!items.length} onClick={() => setModal('discount')}>Desconto</button><button className="button outline" disabled={!items.length} onClick={() => setModal('clear')}>Limpar pedido</button></div>
-          <button className="button primary full pos-pay" disabled={!items.length} onClick={() => setModal('payment')}>Ir para pagamento</button>
+          <button className="button primary full pos-pay" disabled={!items.length && !pendingPoint} onClick={() => {
+            if (pendingPoint) { setPointOrder(pendingPoint); setModal('point'); }
+            else setModal('payment');
+          }}>{pendingPoint ? 'Consultar cobrança na Point' : 'Ir para pagamento'}</button>
         </div>
       </section>
     </div>
@@ -164,10 +192,23 @@ export function Pos() {
     {modal === 'payment' && (!data.shift ? <Dialog title="Abrir caixa" close={() => setModal('')}>
       <p>Informe o dinheiro disponível no caixa para começar o turno e continuar com este pedido.</p>
       <CashOpeningForm proceed />
-    </Dialog> : <PosPayment fiscal={data.fiscalPdv} total={base - applied} customer={linkedCustomer} close={() => setModal('')} confirm={async payment => {
+    </Dialog> : <PosPayment fiscal={data.fiscalPdv} total={base - applied} customer={linkedCustomer} close={() => setModal('')} confirm={async (payment, pointId) => {
+      if (pointId) {
+        localPoint.current = { id: pointId, cart: JSON.stringify(data.posCart), customerId: data.posCustomerId };
+        let result;
+        try {
+          result = await cloudRequest('/api/delivery-payment/point-start', { ...payment, id: pointId, cart: data.posCart,
+            discount: applied, expectedTotal: base - applied, customerId: data.posCustomerId });
+        } finally { await reload({ afterCurrent: true }); }
+        if (!['starting', 'pending'].includes(result.payment.state)) return finishPoint(result);
+        setPointOrder(result.order);
+        setModal('point');
+        return;
+      }
       const order = await checkout('posCart', { ...payment, channel: 'PDV', discount: applied, customerId: data.posCustomerId });
       if (order) { setModal(''); setDiscount(0); setReceipt(order); }
     }} />)}
+    {modal === 'point' && pointOrder && <PointPaymentStatus order={pointOrder} close={() => setModal('')} request={pointRequest} finish={finishPoint} />}
     {receipt && <Dialog title={`Venda #${receipt.id} registrada`} close={() => setReceipt(null)}>
       <p>Total pago <strong>{money(receipt.total)}</strong></p>
       {data.fiscalPdv ? <FiscalInvoice order={receipt} staff /> : <p className="muted">A emissão fiscal do PDV está desativada nas configurações.</p>}
@@ -278,7 +319,7 @@ function periodOrders(orders, period) {
   const now = new Date();
   now.setHours(0, 0, 0, 0);
   now.setDate(now.getDate() - (Number(period) - 1));
-  return orders.filter(order => new Date(order.onlinePayment?.paidAt ?? order.created) >= now);
+  return orders.filter(order => new Date(order.onlinePayment?.paidAt ?? order.pointPayment?.paidAt ?? order.created) >= now);
 }
 
 const flavorColors = ['#da2045', '#653423', '#f0c288', '#d89f80', '#e18f36'];

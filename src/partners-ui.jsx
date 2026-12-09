@@ -143,35 +143,28 @@ export function ProfilePartners({ initialAccount, customerId }) {
   </div>;
 }
 
-function StonePayout({ account, customerId, role }) {
+function HistoricalPayout({ account, customerId, role }) {
   const { reload } = useShop();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(null);
   const pending = account.pendingPayouts.find(item => item.role === role);
-  const amount = pending?.amount ?? (role === 'courier' ? account.dueTotal
-    : account.commissionDue.reduce((sum, item) => sum + item.amount, 0));
-  if (!pending && (!amount || !account.pix)) return null;
+  if (!pending) return null;
   return <form onSubmit={async event => {
     event.preventDefault();
     if (busy) return;
-    const id = pending?.id ?? attempt ?? crypto.randomUUID();
     setBusy(true);
     setError('');
     setNotice('');
-    setAttempt(id);
     try {
-      const result = await partnerRequest({ action: 'stone-payout', customerId, role, payoutId: id, amount, confirm: !pending });
-      if (result.state !== 'pending') setAttempt(null);
+      const result = await partnerRequest({ action: 'stone-payout', customerId, role, payoutId: pending.id });
       setNotice({ paid: 'Pix liquidado pela Stone.', pending: 'Pix enviado para processamento. Consulte o status antes de novo pagamento.',
         failed: 'O Pix foi encerrado sem pagamento pela Stone.', sandbox: 'Pix de teste liquidado. O saldo real continua em aberto.' }[result.state]);
     } catch (failure) { setError(failure.message); }
     finally { await reload().catch(() => {}); setBusy(false); }
   }}>
-    <h3>Repasse por Pix Stone</h3>
-    {!pending && <label className="check"><input type="checkbox" required /> Confirmo o repasse de {money(amount)} para a chave Pix cadastrada</label>}
-    <button className="button outline" disabled={busy}>{busy ? 'Consultando…' : pending ? 'Consultar Pix de ' + money(amount) : 'Enviar Pix de ' + money(amount)}</button>
+    <h3>Repasse anterior pendente</h3>
+    <button className="button outline" disabled={busy}>{busy ? 'Consultando…' : 'Consultar Pix de ' + money(pending.amount)}</button>
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
   </form>;
@@ -188,6 +181,8 @@ function PartnerRoleEditor({ customer, role, close }) {
   const [error, setError] = useState('');
   const [payoutId, setPayoutId] = useState(null);
   const influencer = role === 'influencer';
+  const due = (influencer ? account?.commissionDue : account?.due) ?? [];
+  const dueAmount = due.reduce((sum, item) => sum + item.amount, 0);
 
   async function save(body, message) {
     setSaving(true);
@@ -226,24 +221,24 @@ function PartnerRoleEditor({ customer, role, close }) {
       {account.pix ? <CopyValue label={`Chave Pix · ${pixTypes[account.pix.type]}`} value={account.pix.key} />
         : <p className="notice">O entregador ainda precisa cadastrar sua chave Pix no perfil.</p>}
       <CourierSummary account={account} />
-      {account.dueTotal > 0 && account.pix && !account.pendingPayouts.some(item => item.role === 'courier') && <form onSubmit={async event => {
+    </div>}
+    {profile && dueAmount > 0 && account.pix && !account.pendingPayouts.some(item => item.role === role) && <form onSubmit={async event => {
         event.preventDefault();
         if (saving) return;
         const id = payoutId ?? crypto.randomUUID();
         const form = event.currentTarget;
         setPayoutId(id);
-        if (await save({ action: 'payout', payoutId: id, reference: new FormData(form).get('reference'),
-          amount: account.dueTotal, orderIds: account.due.map(item => item.orderId) }, 'Pagamento confirmado.')) {
+        if (await save({ action: 'payout', role, payoutId: id, reference: new FormData(form).get('reference'),
+          amount: dueAmount, orderIds: due.map(item => item.orderId) }, 'Pagamento confirmado.')) {
           setPayoutId(null);
           form.reset();
         }
       }}>
-        <h3>Registrar Pix realizado fora do sistema</h3>
+        <h3>Registrar Pix realizado no Mercado Pago</h3>
         <label>Referência do comprovante<input name="reference" maxLength={120} required /></label>
-        <button className="button outline" disabled={saving}>Registrar pagamento de {money(account.dueTotal)}</button>
+        <button className="button outline" disabled={saving}>Registrar pagamento de {money(dueAmount)}</button>
       </form>}
-    </div>}
-    {profile && <StonePayout account={account} customerId={customer.id} role={role} />}
+    {profile && <HistoricalPayout account={account} customerId={customer.id} role={role} />}
     {error && <p className="error" role="alert">{error}</p>}
   </Dialog>;
 }

@@ -15,7 +15,7 @@ export function summarizeDailySales(orders, now = new Date(), operations = []) {
     if (!Object.hasOwn(channels, order.channel) || !visibleToStore(order)) continue;
     if (order.channel === 'PDV' && order.status !== 'Concluído') continue;
     if (order.channel === 'Delivery' && ['Cancelado', 'Cancelada'].includes(order.status)) continue;
-    const created = new Date(order.onlinePayment?.paidAt ?? order.created);
+    const created = new Date(order.onlinePayment?.paidAt ?? order.pointPayment?.paidAt ?? order.created);
     if (!Number.isFinite(created.getTime()) || salesDay.format(created) !== today) continue;
     if (!Number.isFinite(order.total)) continue;
     const channel = channels[order.channel];

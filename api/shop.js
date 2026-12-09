@@ -8,7 +8,7 @@ import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop
 import { couponCode, customerInsights, quoteCoupon } from '../server/promotions.js';
 import { limitAction } from '../server/request-limits.js';
 import { deliveryVisitId } from '../server/delivery-activity.js';
-import { stoneDeliveryConfig } from '../server/stone-checkout.js';
+import { mercadoConfig } from '../server/mercado-pago.js';
 import { notifyProfile, shopRealtime } from '../server/shop-signals.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 
@@ -141,7 +141,7 @@ export default jsonHandler(async req => {
   }
   if (body.action !== 'checkout') throw failure(400, 'Operação inválida.');
   await limitAction(db, req, 'checkout', { userId: user.id, limit: 12, ipLimit: 60 });
-  await stoneDeliveryConfig(db);
+  await mercadoConfig(db, 'online');
   const { cart, method, contact, onlineId } = body;
   const deliveryAddress = normalizeDeliveryAddress(body.deliveryAddress);
   const fiscal = await fiscalConfig(db);

@@ -1,7 +1,8 @@
 import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff, writeGateway } from '../server/cloud-store.js';
 import { notifyProfile } from '../server/shop-signals.js';
 import { failure } from '../server/cash-gateway.js';
-import { checkResend, checkStone, resendSettings, stoneSettings } from '../server/integrations.js';
+import { checkResend, resendSettings } from '../server/integrations.js';
+import { configureMercado, mercadoGateway, publicMercadoConfig } from '../server/mercado-pago.js';
 import { campaigns, marketingEmail } from '../server/marketing.js';
 import { marketingCampaignAllowed } from '../src/marketing-preferences.js';
 import { isPartnerCode } from '../src/partner-program.js';
@@ -10,7 +11,6 @@ import { campaignDefaults, campaignForCustomer, campaignSettings, marketingOrigi
 import { limitAction } from '../server/request-limits.js';
 
 const integrations = {
-  stone: { id: 'stone-connect', settings: stoneSettings, check: checkStone },
   resend: { id: 'resend', settings: resendSettings, check: checkResend }
 };
 
@@ -68,6 +68,23 @@ const handleIntegration = jsonHandler(async req => {
   if (req.method === 'POST') await limitAction(db, req, 'integrations', { userId: user.id, limit: 20 });
   const provider = req.query?.provider;
   if (provider === 'marketing') return previewMarketing(db, req);
+  if (provider === mercadoGateway) {
+    if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
+    const [online, point] = await Promise.all(['online', 'point'].map(channel => readGateway(db, 'config', mercadoGateway + '-' + channel)));
+    const current = { online, point };
+    if (req.method === 'GET') return { config: publicMercadoConfig(current) };
+    const channel = req.body?.channel;
+    const next = await configureMercado(req.body ?? {}, current);
+    if (current[channel]?.account && current[channel].account !== next[channel].account) {
+      const { data } = await loadShop(db);
+      if (data.orders.some(order => channel === 'point' ? ['starting', 'pending'].includes(order.pointPayment?.state)
+        : ['new', 'starting', 'pending'].includes(order.onlinePayment?.state))) {
+        throw failure(409, 'Concilie as cobranças em andamento antes de trocar a conta.');
+      }
+    }
+    await writeGateway(db, 'config', mercadoGateway + '-' + channel, next[channel]);
+    return { config: publicMercadoConfig(next) };
+  }
   if (typeof provider !== 'string' || !Object.hasOwn(integrations, provider)) throw failure(404, 'Integração não encontrada.');
   if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
 
@@ -78,7 +95,6 @@ const handleIntegration = jsonHandler(async req => {
   const next = integration.settings(req.body ?? {}, saved);
   const testId = await integration.check(next);
   const record = { ...next, checkedAt: new Date().toISOString(), ...(testId && { testId }) };
-  if (provider === 'stone') await writeGateway(db, 'config', 'stone-checkout-' + record.mode, { mode: record.mode, key: record.key });
   await writeGateway(db, 'config', integration.id, record);
   return { config: visibleSettings(record) };
 });

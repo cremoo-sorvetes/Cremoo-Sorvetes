@@ -1,5 +1,9 @@
 import { cashBalance } from './pos-operations.js';
 import { externalMethods, methods } from './store.js';
+import { pointMethods } from './point-methods.js';
+
+export const cashPaymentMethods = payments => [...new Set([...methods,
+  ...[...Object.keys(pointMethods), ...externalMethods].filter(method => payments.has(method))])];
 
 const businessDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
 export const cashDate = value => businessDate.format(new Date(value));
@@ -16,7 +20,7 @@ export function reconcileCash(data, entries) {
   const { notes, coins } = entries;
   if (![notes, coins].every(value => Number.isSafeInteger(value) && value >= 0)) return null;
   const counted = notes + coins;
-  const rows = [...methods, ...externalMethods.filter(method => payments.has(method))].map(method => {
+  const rows = cashPaymentMethods(payments).map(method => {
     const cash = method === 'Dinheiro';
     return {
       method, sales: sales.get(method) ?? 0, exchanges: exchanges.get(method) ?? 0,

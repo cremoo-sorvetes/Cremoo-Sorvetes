@@ -1,22 +1,8 @@
 import { failure } from './cash-gateway.js';
-import { readGateway } from './cloud-store.js';
-import { onlineMethods, stoneCheckoutUrl, stoneLinkMinutes } from '../src/delivery-payment.js';
+import { onlineMethods } from '../src/delivery-payment.js';
 
 export const stoneLinkId = /^pl_[a-zA-Z0-9]{8,64}$/;
 const methodFor = order => onlineMethods[order.method];
-
-export function stoneSandboxCheckoutEnabled(env = process.env) {
-  return env.VERCEL_ENV !== 'production' && env.CREMOO_STONE_ALLOW_SANDBOX_CHECKOUT === '1';
-}
-
-export async function stoneDeliveryConfig(db) {
-  const stone = await readGateway(db, 'config', 'stone-connect');
-  if (stone?.delivery && (stone.mode === 'production' || (stone.mode === 'sandbox' && stoneSandboxCheckoutEnabled()))) {
-    const config = await readGateway(db, 'config', 'stone-checkout-' + stone.mode);
-    if (config?.key && config.mode === stone.mode) return config;
-  }
-  throw failure(503, 'O pagamento online está indisponível no momento. Sua sacola está salva. Tente novamente mais tarde.');
-}
 
 async function pagarme(config, path, method = 'GET', request) {
   const host = config.mode === 'production' ? 'api.pagar.me' : 'sdx-api.pagar.me';
@@ -47,29 +33,6 @@ function validateLink(link, order, record) {
     || !Array.isArray(methods) || methods.length !== 1 || methods[0] !== methodFor(order)) {
     throw failure(409, 'Os dados do checkout Stone divergiram do pedido.');
   }
-}
-
-export async function createStoneCheckout(config, order, record, recover) {
-  const method = methodFor(order);
-  if (!Object.hasOwn(onlineMethods, order.method)) throw failure(400, 'Selecione Pix ou cartão de crédito.');
-  const found = recover
-    ? (await paymentLink(config, '?' + new URLSearchParams({ name: record.reference }))).data?.filter(item => item.name === record.reference)
-    : [await paymentLink(config, '', 'POST', {
-      type: 'order', name: record.reference, order_code: record.reference, expires_in: stoneLinkMinutes, max_sessions: 1, max_paid_sessions: 1,
-      payment_settings: { accepted_payment_methods: [method],
-        ...(method === 'pix' ? { pix_settings: { expires_in: stoneLinkMinutes * 60 } }
-          : { credit_card_settings: { operation_type: 'auth_and_capture', installments: [{ number: 1, total: order.total }] } }) },
-      cart_settings: { items: [{ name: 'Pedido CREMOO #' + order.id, amount: order.total, default_quantity: 1 }] }
-    })];
-  if (found?.length !== 1) throw failure(409, 'A criação deste checkout está em verificação no Pagar.me.');
-  const link = found[0];
-  validateLink(link, order, record);
-  const url = stoneCheckoutUrl(link.url);
-  if (!url) throw failure(502, 'O checkout Stone ainda está indisponível.');
-  const createdAt = Date.parse(link.created_at);
-  const expiresAt = Date.parse(link.expires_at);
-  const deadline = Number.isFinite(expiresAt) ? expiresAt : createdAt + stoneLinkMinutes * 60_000;
-  return { checkoutId: link.id, url, ...(Number.isFinite(deadline) && { expiresAt: new Date(deadline).toISOString() }) };
 }
 
 export async function stoneCheckoutState(config, order, record, cancel = false) {

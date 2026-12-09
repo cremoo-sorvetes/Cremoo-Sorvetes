@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GatewaySettings } from './cash-gateway';
+import { MercadoSettings } from './mercado-settings';
 import { FiscalSettings } from './fiscal-settings';
 import { IntegrationSettings } from './integration-settings';
 import { MarketingSettings } from './marketing-settings';
@@ -52,9 +52,9 @@ function StoreSettings() {
 
 const content = {
   settings: <StoreSettings />,
-  'settings-gateways': <div className="settings-gateways"><GatewaySettings /><IntegrationSettings provider="stone" /></div>,
+  'settings-gateways': <MercadoSettings />,
   'settings-fiscal': <FiscalSettings />,
-  'settings-marketing': <div className="marketing-admin"><IntegrationSettings provider="resend" /><MarketingSettings /></div>
+  'settings-marketing': <div className="marketing-admin"><IntegrationSettings /><MarketingSettings /></div>
 };
 
 export default function Settings({ page }) {

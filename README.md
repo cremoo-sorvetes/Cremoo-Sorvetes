@@ -57,22 +57,22 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 
 ## Pagamentos e dados
 
-- O delivery cobra exclusivamente pela Stone / Pagar.me. Em **Configurações → Gateways → Stone Connect**, escolha **Produção**, informe o StoneCode e a Secret Key Pagar.me e clique em **Testar conexão e salvar**. A conta precisa ter acesso a links de pagamento por Pix e cartão. No Pagar.me, configure os eventos `order.paid`, `order.payment_failed` e `order.canceled` em `https://SEU-DOMINIO/api/delivery-payment/stone-webhook?token=SEU_TOKEN`. O sistema confirma o resultado consultando a API.
-- Em **Configurações → Gateways → Stone Banking**, selecione o ambiente e informe o `account_id` da Conta Stone e o prazo do boleto. Cadastre na Vercel `CREMOO_STONE_BANKING_SANDBOX_CLIENT_ID` e `CREMOO_STONE_BANKING_SANDBOX_PRIVATE_KEY` para teste, ou `CREMOO_STONE_BANKING_PRODUCTION_CLIENT_ID` e `CREMOO_STONE_BANKING_PRODUCTION_PRIVATE_KEY` para operações reais. A chave é o PEM privado RSA correspondente à chave pública registrada na [Stone OpenBank](https://docs.openbank.stone.com.br/docs/guias/token-de-acesso/).
-- Com Banking configurado, o fechamento emite boletos de depósito pela Stone. Em **Clientes**, o administrador pode confirmar o envio por Pix dos saldos vencidos de entregadores e das comissões de influencers. Consulte o repasse pendente até a Stone confirmar a liquidação. Pix de sandbox fica fora do saldo real.
-- Valide o checkout em uma implantação e banco de testes separados com `CREMOO_STONE_ALLOW_SANDBOX_CHECKOUT=1`. Confira Pix, crédito, webhook e estoque antes de ativar o checkout no site real. Valide também a emissão, registro e exportação de boleto e a sequência de criação, confirmação e liquidação do Pix de repasse.
+- Em **Configurações → Gateways**, vincule o Mercado Pago. Use o Access Token de produção e a assinatura secreta do webhook da aplicação correspondente a cada canal. As credenciais são armazenadas no servidor.
+- No Checkout Pro com API de Orders, configure o evento de Orders na URL `/api/delivery-payment/mercado-webhook`. O checkout abre o Mercado Pago para Pix ou cartão de crédito.
+- Para a Point Smart 2, vincule o terminal à loja e ao caixa, configure o modo PDV e reinicie a maquininha. Informe o ID completo do terminal no painel CREMOO e use `/api/delivery-payment/point-webhook` para as notificações de Orders da aplicação Point. O PDV registra o pagamento após consultar o resultado no Mercado Pago.
+- O fechamento calcula as cédulas disponíveis. Gere o boleto de depósito na conta Mercado Pago. Para repasses, transfira pela conta Mercado Pago e registre o comprovante em **Clientes**. Boletos já emitidos continuam no histórico.
 - Em **Configurações → Marketing → Resend**, informe um remetente de domínio verificado e uma chave com permissão de envio. A validação envia uma mensagem de teste para o simulador da Resend.
 - O catálogo e os registros começam vazios. Cadastre os produtos, acompanhamentos e estoque reais no painel da loja. Registros antigos do navegador não são importados automaticamente.
-- Débito e crédito em maquininha integrada no PDV ainda dependem da operadora e do modelo do terminal. Pagamentos externos continuam disponíveis no PDV.
+- Dinheiro e registros de pagamentos externos continuam disponíveis no PDV.
 
 ## Emissão fiscal em Goiás
 
 No PDV, com o emissor próprio, aguarde a autorização da NFC-e e use **Imprimir notinha e comanda**. O PDF coloca o DANFE primeiro e a comanda de preparo depois. Com a Focus NFe, abra a notinha oficial e, em seguida, **Ver comanda de copa**. Os formatos de bobina são 58 mm e 80 mm. Cadastre as etapas em **Cardápio → Produtos → Instruções de preparo**. Cada pedido guarda as etapas vigentes no momento da compra. Em **Pedidos**, filtre por PDV ou Delivery e abra o pedido para consultar a nota e o envio.
 
-A [migração de e-mails fiscais](supabase/migrations/202612040004_fiscal_delivery_email.sql) cria a fila de envio das próximas NFC-e autorizadas do delivery. Configure a Resend em **Marketing** e os CNPJs fiscais de Pix e crédito fornecidos pela Stone em **Configurações → Fiscal**. O e-mail transacional vai para o endereço confirmado da conta, com PDF do emissor próprio ou link do DANFE oficial da Focus.
+A [migração de e-mails fiscais](supabase/migrations/202612040004_fiscal_delivery_email.sql) cria a fila de envio das próximas NFC-e autorizadas do delivery. Configure a Resend em **Marketing** e os CNPJs fiscais de Pix e cartão fornecidos pelo Mercado Pago em **Configurações → Fiscal**. O e-mail transacional vai para o endereço confirmado da conta, com PDF do emissor próprio ou link do DANFE oficial da Focus.
 
 O [emissor próprio opcional](fiscal-service/README.md) oferece ambientes separados de homologação e produção. A emissão real depende da implantação do serviço fiscal, da validação em homologação e da ativação no painel. A configuração da Focus NFe continua disponível no mesmo submenu fiscal.
 
 Em um Supabase existente, aplique a [migração da fila fiscal](supabase/migrations/202612030002_fiscal_payment_outbox.sql) no SQL Editor antes de ativar a emissão. Em **Configurações → Emissão fiscal · SEFAZ GO**, abra **Como configurar e testar**. Registre o certificado e o CSC por ambiente na Focus NFe.
 
-O sistema usa NFC-e modelo 65 para balcão e delivery local quando aplicável. Valide os códigos fiscais e cada canal em homologação. A emissão de produção consulta o pagamento da Stone e usa o identificador retornado para a forma correspondente. Consulte rejeições em **Emissões recentes**. A rotina diária consulta emissões com falha temporária.
+O sistema usa NFC-e modelo 65 para balcão e delivery local quando aplicável. Valide os códigos fiscais e cada canal em homologação. A emissão de produção usa o código de autorização fiscal disponibilizado pelo Mercado Pago. Consulte pendências e rejeições em **Emissões recentes**. A rotina diária consulta emissões com falha temporária.

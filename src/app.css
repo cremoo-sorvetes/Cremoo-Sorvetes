@@ -157,6 +157,7 @@ td:first-child { min-width: 124px; }
 .settings-mobile-nav { display: none; }
 .settings-gateways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; align-items: start; max-width: 1150px; }
 .settings-gateways > .settings { max-width: none; margin-top: 0; }
+.settings-gateways > :is(h2,p) { grid-column: 1 / -1; margin: 0; }
 .marketing-admin { display: grid; gap: 20px; max-width: 920px; }
 .marketing-admin > .settings { max-width: none; margin-top: 0; }
 .marketing-settings { display: grid; gap: 16px; }
@@ -168,6 +169,7 @@ td:first-child { min-width: 124px; }
 .settings-card-heading { flex-wrap: wrap; }
 .provider-logo { display: flex; align-items: center; min-height: 42px; padding-block: 5px; }
 .provider-logo img { display: block; height: 26px; width: auto; }
+.provider-logo-mercado-pago img { height: 38px; }
 .provider-logo-stone img { height: 25px; }
 .provider-logo-asaas { background: #142a67; border-radius: 8px; padding-inline: 12px; }
 .provider-logo-asaas img { width: 102px; height: auto; }

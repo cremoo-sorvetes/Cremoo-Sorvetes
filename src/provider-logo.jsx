@@ -1,9 +1,7 @@
 import React from 'react';
 
 const logos = {
-  asaas: ['asaas.svg', 'Asaas'],
-  stone: ['stone.png', 'Stone Connect'],
-  'stone-banking': ['stone.png', 'Stone'],
+  'mercado-pago': ['mercado-pago.svg', 'Mercado Pago'],
   resend: ['resend.svg', 'Resend'],
   focus: ['focus-nfe.svg', 'Focus NFe']
 };

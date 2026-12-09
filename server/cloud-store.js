@@ -10,6 +10,7 @@ import { marketingPreferences } from '../src/marketing-preferences.js';
 import { protectRequest } from './request-limits.js';
 import { paidAddonProducts } from '../src/paid-addons.js';
 import { notifyShopConfig, publishShopSignals, shopWriteSignals } from './shop-signals.js';
+import { pointInProgress } from '../src/point-methods.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons'];
@@ -120,6 +121,9 @@ export function customerShop(state, user, code) {
 
 export function updateAdminState(current, patch) {
   const fields = Object.fromEntries(adminFields.filter(key => Object.hasOwn(patch, key)).map(key => [key, patch[key]]));
+  if (Object.hasOwn(fields, 'shift') && !fields.shift && current.orders.some(pointInProgress)) {
+    throw failure(409, 'Concilie a cobrança da Point antes de fechar o caixa.');
+  }
   if (fields.settings) fields.settings = { ...fields.settings, deliveryOpen: current.settings.deliveryOpen !== false };
   if (Object.hasOwn(fields, 'products') && (!Array.isArray(fields.products) || fields.products.some(product =>
     !product || product.preparation != null && (typeof product.preparation !== 'string' || product.preparation.length > 600)))) {

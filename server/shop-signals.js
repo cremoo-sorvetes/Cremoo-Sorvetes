@@ -88,7 +88,7 @@ export function notifyShopConfig(db, id) {
   if (['focus-nfce', 'native-nfce', 'fiscal-provider'].includes(id)) {
     return publishShopSignals(db, [catalog(), staff('shop', 'fiscal-settings')]);
   }
-  if (id.startsWith('stone') || id === 'asaas') return publishShopSignals(db, [staff('gateways')]);
+  if (id.startsWith('mercado-pago-')) return publishShopSignals(db, [staff('gateways')]);
   if (id.startsWith('marketing-') || id === 'resend') return publishShopSignals(db, [staff('marketing')]);
   if (id.startsWith('device-')) return publishShopSignals(db, [staff('directory')]);
 }

@@ -20,7 +20,7 @@ const fiscalRequest = (body, order, provider) => {
 };
 const defaults = {
   cnpj: '', city: '', municipality: '', nature: 'VENDA AO CONSUMIDOR', mode: 'homologation',
-  regime: '', pdv: true, delivery: false, transport: '', transportMode: '0', posPix: '17', stonePixAcquirer: '', stoneCardAcquirer: '',
+  regime: '', pdv: true, delivery: false, transport: '', transportMode: '0', posPix: '17', mercadoPixAcquirer: '', mercadoCardAcquirer: '',
   enabled: false, nonIntegrated: false, rules: {}, models: []
 };
 const options = entries => entries.map(([value, label]) => ({ value, label }));
@@ -199,7 +199,7 @@ export function FiscalSettings() {
         <li>Credencie o estabelecimento na SEFAZ de Goiás. Na Focus NFe, cadastre o CNPJ, a Inscrição Estadual, o certificado digital A1, sua senha e o CSC com seu identificador para cada ambiente.</li>
         <li>Selecione Homologação e copie a chave desse ambiente da Focus NFe para o campo Token. Informe CNPJ, município, código IBGE, regime e natureza da operação conforme o cadastro fiscal.</li>
         <li>Cadastre um modelo fiscal com os dados que se repetem. Em Dados fiscais dos produtos, selecione os itens com a mesma tributação e aplique o modelo. Complete o NCM e os demais dados que variarem em cada item, conforme a contabilidade, e salve. Para o delivery, confirme o uso de NFC-e e informe os dados de transporte.</li>
-        <li>Ative em Homologação, faça uma venda de teste no canal habilitado e confira a autorização e o DANFE no histórico abaixo. Para testar o delivery, use a Stone em sandbox em uma instalação de testes.</li>
+        <li>Ative em Homologação, faça uma venda de teste no canal habilitado e confira a autorização e o DANFE no histórico abaixo. Para testar o delivery, valide o gateway em uma instalação de testes.</li>
         <li>Após a validação, troque para Produção, informe o token de produção e habilite os canais desejados. A emissão automática vale para novas vendas confirmadas a partir da ativação.</li>
       </ol>
       <p><a href="https://goias.gov.br/economia/consultas-e-servicos-2/" target="_blank" rel="noreferrer">Credenciamento e CSC em Goiás</a> · <a href="https://doc.focusnfe.com.br/docs/nfce-requisitos-de-credenciamento" target="_blank" rel="noreferrer">Configuração da Focus NFe</a></p>
@@ -259,13 +259,15 @@ export function FiscalSettings() {
           </label>
           <OptionPicker label="Modalidade de frete" value={config.transportMode} onChange={value => set('transportMode', value)}
             options={options([['0', 'Por conta do remetente'], ['2', 'Por conta de terceiros']])} />
-          <label>CNPJ da credenciadora Stone · Pix<input value={config.stonePixAcquirer ?? ''} onChange={event => set('stonePixAcquirer', event.target.value)} maxLength={18}
-            required={config.enabled && mode === 'production'} />
-            <small>Use o CNPJ fiscal informado pela Stone para o Pix.</small>
+        </div>}
+        {(config.pdv || config.delivery) && <div className="form-grid settings-field-grid">
+          <label>CNPJ da credenciadora Mercado Pago · Pix<input value={config.mercadoPixAcquirer ?? ''} onChange={event => set('mercadoPixAcquirer', event.target.value)} maxLength={18}
+            required={config.enabled && config.delivery && mode === 'production'} />
+            <small>Use o CNPJ fiscal informado pelo Mercado Pago para o Pix.</small>
           </label>
-          <label>CNPJ da credenciadora Stone · Crédito<input value={config.stoneCardAcquirer ?? ''} onChange={event => set('stoneCardAcquirer', event.target.value)} maxLength={18}
-            required={config.enabled && mode === 'production'} />
-            <small>Use o CNPJ fiscal informado pela Stone para o cartão.</small>
+          <label>CNPJ da credenciadora Mercado Pago · Cartão<input value={config.mercadoCardAcquirer ?? ''} onChange={event => set('mercadoCardAcquirer', event.target.value)} maxLength={18}
+            required={config.enabled && config.delivery && mode === 'production'} />
+            <small>Use o CNPJ fiscal informado pelo Mercado Pago para o cartão.</small>
           </label>
         </div>}
         {config.pdv && <OptionPicker label="Pix no balcão" value={config.posPix} onChange={value => set('posPix', value)}

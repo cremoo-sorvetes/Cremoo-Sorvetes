@@ -7,6 +7,8 @@ import { loadShop, readGateway } from './cloud-store.js';
 import { submitNativeNfce } from './native-fiscal.js';
 import { fiscalReceiptEmail } from './fiscal-mail.js';
 import { stoneFiscalAuthorization } from './stone-checkout.js';
+import { mercadoConfig, mercadoGateway, mercadoPayment, mercadoReference, mpRequest } from './mercado-pago.js';
+import { onlineMethods } from '../src/delivery-payment.js';
 import { notifyFiscalDocument } from './shop-signals.js';
 
 export const fiscalProviderKey = provider => provider === 'native' ? 'native-nfce' : 'focus-nfce';
@@ -80,8 +82,10 @@ export function validateFiscalSettings(input, previous, products, provider = 'fo
   const asaasAcquirer = fiscalCnpj(input.asaasAcquirer);
   const stonePixAcquirer = fiscalCnpj(input.stonePixAcquirer);
   const stoneCardAcquirer = fiscalCnpj(input.stoneCardAcquirer);
-  if (input.stonePixAcquirer && !stonePixAcquirer || input.stoneCardAcquirer && !stoneCardAcquirer) {
-    throw fiscalIssue('Confira os CNPJs fiscais das credenciadoras informadas pela Stone.');
+  const mercadoPixAcquirer = fiscalCnpj(input.mercadoPixAcquirer);
+  const mercadoCardAcquirer = fiscalCnpj(input.mercadoCardAcquirer);
+  if (input.mercadoPixAcquirer && !mercadoPixAcquirer || input.mercadoCardAcquirer && !mercadoCardAcquirer) {
+    throw fiscalIssue('Confira os CNPJs fiscais das credenciadoras informadas pelo Mercado Pago.');
   }
   if ((input.transport || (delivery && enabled)) && !transport) throw fiscalIssue('Informe o CPF ou CNPJ válido do responsável pelo transporte.');
   if (input.asaasAcquirer && !asaasAcquirer) throw fiscalIssue('Confira o CNPJ da instituição que processa o Pix do delivery.');
@@ -96,8 +100,8 @@ export function validateFiscalSettings(input, previous, products, provider = 'fo
     if (provider === 'focus' && !key) throw fiscalIssue('Informe o token da Focus NFe.');
     if (provider === 'native' && !['1', '4'].includes(regime)) throw fiscalIssue('O emissor próprio aceita os perfis implementados do Simples Nacional e MEI.');
     if (!(pdv || delivery)) throw fiscalIssue('Selecione pelo menos um canal.');
-    if (delivery && input.mode === 'production' && (!stonePixAcquirer || !stoneCardAcquirer)) {
-      throw fiscalIssue('Informe os CNPJs fiscais da Stone para Pix e cartão de crédito do delivery.');
+    if (delivery && input.mode === 'production' && (!mercadoPixAcquirer || !mercadoCardAcquirer)) {
+      throw fiscalIssue('Informe os CNPJs fiscais do Mercado Pago para Pix e cartão de crédito do delivery.');
     }
     if (pdv && !['17', '20'].includes(input.posPix)) throw fiscalIssue('Selecione o tipo de Pix para uso no balcão.');
     for (const product of products) {
@@ -111,7 +115,8 @@ export function validateFiscalSettings(input, previous, products, provider = 'fo
   }
   return {
     cnpj, city, municipality, nature, key, mode: input.mode, regime, enabled, pdv, delivery, transport, asaasAcquirer,
-    stonePixAcquirer, stoneCardAcquirer,
+    stonePixAcquirer: stonePixAcquirer || previous?.stonePixAcquirer, stoneCardAcquirer: stoneCardAcquirer || previous?.stoneCardAcquirer,
+    mercadoPixAcquirer, mercadoCardAcquirer,
     transportMode: input.transportMode === '2' ? '2' : '0',
     posPix: input.posPix === '20' ? '20' : '17',
     nonIntegrated: input.nonIntegrated === true,
@@ -142,7 +147,7 @@ function paymentLines(order, config, paymentAuthorization) {
   const orderMethod = {
     'Dinheiro': '01', 'Cartão': order.channel === 'Delivery' ? '03' : '', 'Cartão de crédito': '03',
     'Cartão de débito': '04', 'Crédito Externo': '03', 'Débito Externo': '04',
-    'PIX Externo': config.posPix, 'Pix': order.channel === 'Delivery' ? '17' : config.posPix
+    'PIX Externo': config.posPix, 'Pix': order.channel === 'Delivery' || order.pointPayment ? '17' : config.posPix
   };
   const lines = orderPayments(order);
   if (lines.reduce((sum, payment) => sum + payment.amount, 0) !== order.total) throw fiscalIssue('O total dos pagamentos diverge do pedido.');
@@ -257,6 +262,25 @@ async function asaasFiscalPayment(db, order, config) {
 }
 
 async function fiscalPaymentAuthorization(db, order, config) {
+  if (order.onlinePayment?.provider === mercadoGateway || order.pointPayment) {
+    if (config.mode !== 'production') return;
+    const point = order.pointPayment;
+    const pix = order.method === 'Pix';
+    const acquirer = pix ? config.mercadoPixAcquirer : config.mercadoCardAcquirer;
+    if (!acquirer) throw fiscalIssue('Informe o CNPJ fiscal da credenciadora Mercado Pago para esta forma de pagamento.');
+    const record = point ?? await readGateway(db, 'delivery', order.onlinePayment.id);
+    let authorization = record?.authorization;
+    const id = point?.remoteId ?? record?.checkoutId;
+    if (!authorization && id) {
+      const gateway = await mercadoConfig(db, point ? 'point' : 'online');
+      if (record.account !== gateway.account) throw fiscalIssue('A conta atual diverge da conta que recebeu este pagamento.');
+      const remote = await mpRequest(gateway.token, '/v1/orders/' + encodeURIComponent(id));
+      authorization = mercadoPayment(remote, { id, reference: point ? mercadoReference('point', point.id) : record.reference,
+        total: point?.amount ?? order.total, type: point ? 'point' : 'online', method: point?.methodType ?? onlineMethods[order.method] }).authorization;
+    }
+    if (!authorization) throw failure(503, 'O código de autorização fiscal ainda não está disponível no Mercado Pago.');
+    return { cnpj_credenciadora: acquirer, numero_autorizacao: authorization };
+  }
   if (order.onlinePayment?.provider !== 'stone') return asaasFiscalPayment(db, order, config);
   if (config.mode !== 'production' || order.channel !== 'Delivery') return;
   const acquirer = order.method === 'Pix' ? config.stonePixAcquirer : config.stoneCardAcquirer;

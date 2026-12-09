@@ -3,7 +3,7 @@ import { ArrowRight, Clock, LockKey } from '@phosphor-icons/react';
 import { awaitingDeliveryPayment, money } from './store';
 import { useShop } from './ui';
 import { cloudRequest } from './cloud-client';
-import { deliveryPaymentLink, openStoneCheckout } from './delivery-payment.js';
+import { deliveryPaymentLink, openDeliveryCheckout } from './delivery-payment.js';
 
 const deadlineTime = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 const finalStates = ['paid', 'cancelled', 'expired', 'failed'];
@@ -60,6 +60,7 @@ export function DeliveryPaymentActions({ order }) {
   const current = result && result.id === payment.id && !finalStates.includes(payment.state) ? result : payment;
   const link = !linkExpired && deliveryPaymentLink(current);
   const expiresAt = Date.parse(current.expiresAt);
+  const gateway = current.provider === 'stone' ? 'checkout anterior' : 'Mercado Pago';
 
   useEffect(() => {
     setLinkExpired(false);
@@ -77,16 +78,16 @@ export function DeliveryPaymentActions({ order }) {
     try {
       const next = await requestDeliveryPayment(action, order);
       setResult(next);
-      if (action === 'start' && openStoneCheckout(next)) return;
+      if (action === 'start' && openDeliveryCheckout(next)) return;
       await reload();
-      if (next.state === 'starting') setMessage('A Stone está preparando o link. Toque em Pagar novamente em instantes.');
-      else if (next.state === 'pending') setMessage('O pagamento ainda aguarda confirmação da Stone.');
+      if (next.state === 'starting') setMessage('O link está sendo preparado. Toque em Pagar novamente em instantes.');
+      else if (next.state === 'pending') setMessage('O pagamento ainda aguarda confirmação.');
     } catch (failure) { setError(failure.message); }
     finally { lock.current = false; setBusy(''); }
   }
 
   if (!awaitingDeliveryPayment(order) || finalStates.includes(current.state)) {
-    const label = { paid: 'Pagamento confirmado', cancelled: 'Pagamento cancelado', expired: 'O prazo do pagamento terminou. Refaça o pedido para comprar novamente.', failed: 'A Stone não concluiu a cobrança. Refaça o pedido para tentar novamente.' }[current.state];
+    const label = { paid: 'Pagamento confirmado', cancelled: 'Pagamento cancelado', expired: 'O prazo do pagamento terminou. Refaça o pedido para comprar novamente.', failed: 'A cobrança não foi concluída. Refaça o pedido para tentar novamente.' }[current.state];
     return <p className="muted">{label}{current.mode === 'sandbox' && ' · Ambiente de testes'}</p>;
   }
   const canStart = ['new', 'starting'].includes(current.state);
@@ -97,11 +98,11 @@ export function DeliveryPaymentActions({ order }) {
       : 'A loja começa o preparo assim que o pagamento for aprovado.'}</p>
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="muted" role="status">{message}</p>}
-    {link ? <a className="button primary full" href={link}>Pagar {money(order.total)} na Stone <ArrowRight size={19} aria-hidden="true" /></a>
+    {link ? <a className="button primary full" href={link}>Pagar {money(order.total)} no {gateway} <ArrowRight size={19} aria-hidden="true" /></a>
       : <button type="button" className="button primary full" disabled={Boolean(busy)} onClick={() => run(canStart ? 'start' : 'status')}>
-        {busy === 'start' ? 'Abrindo a Stone…' : busy === 'status' ? 'Consultando…' : canStart ? `Pagar ${money(order.total)} na Stone` : 'Verificar pagamento'}
+        {busy === 'start' ? 'Abrindo o checkout…' : busy === 'status' ? 'Consultando…' : canStart ? `Pagar ${money(order.total)} no ${gateway}` : 'Verificar pagamento'}
       </button>}
-    <small><LockKey size={15} aria-hidden="true" /> {order.method} · Pagamento seguro Stone / Pagar.me</small>
+    <small><LockKey size={15} aria-hidden="true" /> {order.method} · {gateway}</small>
     <details className="payment-order-options"><summary>Opções de pagamento</summary>
       {link && <button type="button" className="button outline" disabled={Boolean(busy)} onClick={() => run('status')}>Já paguei, verificar</button>}
       <button type="button" className="button outline" disabled={Boolean(busy)} onClick={() => run('cancel')}>Cancelar pagamento</button>

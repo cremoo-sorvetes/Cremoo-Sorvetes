@@ -2,6 +2,7 @@ import { onlineMethods } from './delivery-payment.js';
 import { hasCost } from './inventory-cost.js';
 import { applyStockUses, lastStockUses, stockCost, stockPlan } from './recipe-stock.js';
 import { orderReferral } from './partner-program.js';
+import { pointInProgress, pointMethods } from './point-methods.js';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons.js';
 
 export const categories = ['Sorvetes', 'Açaí', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
@@ -39,7 +40,8 @@ export const initialData = {
 export const isDelivery = order => order.channel === 'Delivery';
 export const isPendingDelivery = order => isDelivery(order) && order.status === 'Recebido';
 export const awaitingDeliveryPayment = order => isDelivery(order) && Boolean(order.onlinePayment) && order.status === 'Aguardando pagamento';
-export const visibleToStore = order => !order.onlinePayment || order.onlinePayment.state === 'paid';
+export const visibleToStore = order => (!order.onlinePayment || order.onlinePayment.state === 'paid')
+  && (!order.pointPayment || order.pointPayment.state === 'paid');
 
 export const cartKeyFor = (id, sizeId = '', addonIds = []) => sizeId || addonIds.length
   ? JSON.stringify([id, sizeId, [...addonIds].sort()]) : id;
@@ -94,17 +96,20 @@ export function posCartLines(data, cart = data.posCart) {
   return cartLines(posProducts(data), cart, data.addons);
 }
 
-export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode, visitId }) {
+export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode, visitId, pointPayment }) {
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };
   const plan = stockPlan(data, items);
   if (!items.length || !plan || items.some(item => !item.active)) return { error: 'Algum produto ou insumo está indisponível. Revise os itens e as quantidades.' };
   const pos = channel === 'PDV';
   if (pos && !data.shift) return { error: 'Abra o caixa para registrar vendas.' };
+  if (pos && !pointPayment && data.orders.some(pointInProgress)) return { error: 'Concilie a cobrança da Point antes de registrar outra venda.' };
   const total = subtotal(items) - discount + fee;
   const online = channel === 'Delivery' && Boolean(onlineId);
   if (online && (!Object.hasOwn(onlineMethods, method) || !Number.isSafeInteger(total) || total <= 0)) return { error: 'Confira a forma de pagamento e o total do pedido.' };
   const referral = online && orderReferral(data, referralCode, customerId, total - fee);
-  if (pos && !methods.includes(method) && !externalMethods.includes(method)) return { error: 'Selecione uma forma de pagamento válida.' };
+  if (pos && !(pointPayment ? Object.hasOwn(pointMethods, method) : methods.includes(method) || externalMethods.includes(method))) {
+    return { error: 'Selecione uma forma de pagamento válida.' };
+  }
   if (payments != null && (!pos || method === 'Dinheiro' || !Array.isArray(payments) || payments.length !== 2
     || payments.some(payment => !Number.isSafeInteger(payment?.amount) || payment.amount <= 0)
     || !payments.some(payment => payment.method === 'Dinheiro') || !payments.some(payment => payment.method === method)
@@ -123,9 +128,10 @@ export function registerOrder(data, { channel, items, method, payments, discount
     ...(referral && { referral }),
     ...(customer && { customerName: customer.name, customerCode: customer.code }),
     shiftId: pos ? data.shift.id : null,
-    status: pos ? 'Concluído' : online ? 'Aguardando pagamento' : 'Recebido',
+    status: online || pointPayment ? 'Aguardando pagamento' : pos ? 'Concluído' : 'Recebido',
     total,
     ...(online && { onlinePayment: { id: onlineId, state: 'new' } }),
+    ...(pointPayment && { pointPayment }),
     ...(online && visitId && { visitId }),
     ...(payments && { payments: payments.map(({ method, amount }) => ({ method, amount })) }),
     items: items.map(({ id, key, name, qty, price, sizeId, addonIds, choices, preparation }, index) => {

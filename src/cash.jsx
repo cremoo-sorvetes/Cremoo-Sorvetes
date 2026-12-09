@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { cashDate, cashMonth, parseCash, reconcileCash, summarizeCashMonth } from './cash-closing.js';
-import { DepositBoleto, useDepositBoleto } from './cash-gateway';
+import { cashDate, cashMonth, cashPaymentMethods, parseCash, reconcileCash, summarizeCashMonth } from './cash-closing.js';
+import { DepositBoleto } from './cash-gateway';
+import { pointInProgress } from './point-methods.js';
 import { cashBalance } from './pos-operations.js';
-import { date, externalMethods, methods, money } from './store';
+import { date, money } from './store';
 import { Dialog, Empty, useShop } from './ui';
 
 const countedFields = [['notes', 'Cédulas contadas'], ['coins', 'Moedas contadas']];
@@ -68,7 +69,7 @@ function CloseShift({ close, complete }) {
         <button className="button primary">Revisar fechamento</button>
       </> : <>
         <Comparison rows={review.rows} />
-        <div className="row between total"><b>Boleto de depósito</b><strong>{money(review.deposit)}</strong></div>
+        <div className="row between total"><b>Cédulas para depósito</b><strong>{money(review.deposit)}</strong></div>
         <p className="muted">O valor usa as cédulas contadas menos o fundo de abertura. Separe as cédulas do depósito após confirmar.</p>
         <label>Observação (opcional)
           <textarea maxLength={400} value={note} onChange={event => setNote(event.target.value)} />
@@ -174,30 +175,30 @@ export function Cash() {
   const { data } = useShop();
   const [closing, setClosing] = useState(false);
   const [newlyClosed, setNewlyClosed] = useState(null);
-  const deposits = useDepositBoleto();
   const shift = data.shift;
+  const pendingPoint = data.orders.some(pointInProgress);
   const { expected, withdrawn, payments, operations } = cashBalance(data);
   const receipt = data.shifts.find(item => item.id === newlyClosed);
 
   function complete(record) {
     setClosing(false);
     setNewlyClosed(record.id);
-    if (record.deposit) deposits.issue(record);
   }
 
   return <><h1>Caixa</h1><div className="split cash-layout">
     <section className="panel"><h2>{shift ? 'Caixa aberto' : 'Abrir caixa'}</h2>
       {shift ? <><p className="muted">{shift.operator} · Aberto em {date(shift.created)}</p>
         <div className="row between"><span>Fundo de caixa</span><b>{money(shift.opening)}</b></div>
-        {[...methods, ...externalMethods.filter(method => payments.has(method))].map(method => <div key={method} className="row between total"><span>{method} · vendas e trocas</span><b>{money(payments.get(method) ?? 0)}</b></div>)}
+        {cashPaymentMethods(payments).map(method => <div key={method} className="row between total"><span>{method} · vendas e trocas</span><b>{money(payments.get(method) ?? 0)}</b></div>)}
         {withdrawn > 0 && <div className="row between total"><span>Sangrias</span><b>{money(-withdrawn)}</b></div>}
         <div className="row between total"><span>Dinheiro esperado</span><strong>{money(expected)}</strong></div>
-        <button className="button primary" onClick={() => setClosing(true)}>Fechar caixa</button>
+        {pendingPoint && <p className="notice">Concilie a cobrança da Point no PDV antes de fechar o caixa.</p>}
+        <button className="button primary" disabled={pendingPoint} onClick={() => setClosing(true)}>Fechar caixa</button>
       </> : <CashOpeningForm />}
     </section>
     {shift ? <section className="panel"><h2>Operações do caixa aberto</h2><CashOperations operations={operations} /></section>
       : receipt && <section className="panel"><h2>Caixa fechado</h2><p>{date(receipt.closed)} · {receipt.operator}</p>
-        <DepositBoleto shift={receipt} deposits={deposits} /></section>}
+        <DepositBoleto shift={receipt} /></section>}
   </div>
     <CashMonth />
     <section className="panel cash-month"><h2>Histórico de fechamentos</h2>
@@ -209,7 +210,7 @@ export function Cash() {
           <div><span>Cédulas</span><b>{money(item.notes)}</b></div><div><span>Moedas</span><b>{money(item.coins)}</b></div>
         </div><Comparison rows={item.rows} /></> : <p>Dinheiro esperado {money(item.expected)} · Contado {money(item.counted)}</p>}
         {item.note && <p>{item.note}</p>}
-        {item.id !== receipt?.id && <DepositBoleto shift={item} deposits={deposits} />}
+        {item.id !== receipt?.id && <DepositBoleto shift={item} />}
         <CashOperations operations={data.cashOperations.filter(operation => operation.shiftId === item.id)} />
       </details>)}
     </section>
