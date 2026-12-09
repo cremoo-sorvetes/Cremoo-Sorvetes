@@ -357,6 +357,15 @@ export function ShopProvider({ children, staff, directory }) {
     if (Object.hasOwn(fields, 'deliveryAddress')) setData(previous => ({ ...previous, deliveryAddress: null }));
     await Promise.all([reload({ afterCurrent: true }), cloudRequest('/api/shop', { action: 'profile-changed' }).catch(() => {})]);
   }
+  async function saveMarketingPreferences(marketing) {
+    const { marketing: saved } = await cloudRequest('/api/shop', { action: 'marketing-preferences', marketing });
+    if (activeUser.current !== userId || !userId) throw new Error('Sua sessão mudou. Entre novamente.');
+    // Ignore profile snapshots requested before the write was confirmed.
+    epoch.current++;
+    apply({ ...current.current, customers: current.current.customers.map(person =>
+      person.id === userId ? { ...person, marketing: saved } : person) });
+    return saved;
+  }
   async function saveAddress(value) {
     const deliveryAddress = normalizeDeliveryAddress(value);
     if (!deliveryAddress) throw new Error('Confira a rua, o número, o bairro, a cidade, a UF e o CEP informado.');
@@ -370,7 +379,7 @@ export function ShopProvider({ children, staff, directory }) {
 
   return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, deliveryAddress, saveAddress, cartFeedback,
     admin, signedIn: Boolean(session), authReady: !starting, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
-    deliveryOpen, error, reload, flushCloud, updateProfile, signOut, resetSession, subscribeShopChanges }}>
+    deliveryOpen, error, reload, flushCloud, updateProfile, saveMarketingPreferences, signOut, resetSession, subscribeShopChanges }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>
   </Context.Provider>;

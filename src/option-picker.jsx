@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CaretDown, Check } from '@phosphor-icons/react';
 
-export function OptionPicker({ label, value, onChange, options, extraOptions = [], extraLabel, hideLabel = false, className = '' }) {
+export function OptionPicker({ label, value, onChange, options, extraOptions = [], extraLabel, hideLabel = false, className = '', disabled = false }) {
   const [open, setOpen] = useState(false);
   const pickerId = useId();
   const root = useRef(null);
@@ -46,7 +46,7 @@ export function OptionPicker({ label, value, onChange, options, extraOptions = [
 
   function renderOption(option) {
     const active = option.value === value;
-    return <button key={option.value} type="button" ref={active ? selected : undefined} aria-pressed={active} onClick={() => {
+    return <button key={option.value} type="button" disabled={disabled} ref={active ? selected : undefined} aria-pressed={active} onClick={() => {
       onChange(option.value);
       dismiss();
     }}>
@@ -58,7 +58,7 @@ export function OptionPicker({ label, value, onChange, options, extraOptions = [
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
   }} onKeyDown={onKeyDown}>
     <span className={hideLabel ? 'sr-only' : undefined} id={pickerId + '-label'}>{label}</span>
-    <button className="option-picker-trigger" type="button" ref={trigger} aria-expanded={open}
+    <button className="option-picker-trigger" type="button" disabled={disabled} ref={trigger} aria-expanded={open}
       aria-controls={pickerId} aria-labelledby={pickerId + '-label ' + pickerId + '-value'}
       onClick={() => setOpen(previous => !previous)}>
       <span id={pickerId + '-value'}>{current?.label ?? value}</span><CaretDown size={18} aria-hidden="true" />

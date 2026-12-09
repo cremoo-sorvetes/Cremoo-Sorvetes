@@ -716,7 +716,7 @@ export function Account({ signup, recovery = false, staff }) {
 }
 
 export function Profile() {
-  const { data, signOut, tell, customer, deliveryAddress, updateProfile } = useShop();
+  const { data, signOut, tell, customer, deliveryAddress, updateProfile, saveMarketingPreferences } = useShop();
   const [avatarVersion, setAvatarVersion] = useState(0);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [editedAddress, setEditedAddress] = useState(null);
@@ -765,7 +765,7 @@ export function Profile() {
       <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar perfil'}</button>
     </form>
     <Suspense><ProfilePartners key={customer.id} initialAccount={data.myPartner} customerId={customer.id} /></Suspense>
-    <MarketingPreferences key={'marketing-' + customer.id} customer={customer} save={updateProfile} />
+    <MarketingPreferences key={'marketing-' + customer.id} customer={customer} save={saveMarketingPreferences} />
     <button className="button outline" onClick={async () => {
       try { await signOut(); }
       catch (failure) { return tell(failure.message); }

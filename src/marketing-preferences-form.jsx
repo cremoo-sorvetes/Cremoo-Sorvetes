@@ -1,41 +1,43 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { marketingFields, marketingPreferences } from './marketing-preferences.js';
 import { OptionPicker } from './option-picker';
 
 export function MarketingPreferences({ customer, save }) {
-  const [draft, setDraft] = useState(() => marketingPreferences(customer.marketing));
+  const [edits, setEdits] = useState(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
+  const saving = useRef(false);
+  const draft = edits ?? marketingPreferences(customer.marketing);
   const change = (field, value) => {
     setResult(null);
-    setDraft(previous => ({ ...previous, [field]: value }));
+    setEdits(previous => ({ ...(previous ?? marketingPreferences(customer.marketing)), [field]: value }));
   };
   return <details className="panel settings marketing-preferences">
     <summary>Preferências de e-mail</summary>
     <form onSubmit={async event => {
       event.preventDefault();
-      if (busy) return;
+      if (saving.current) return;
+      saving.current = true;
       setBusy(true);
       setResult(null);
       try {
-        const next = marketingPreferences(draft);
-        await save({ marketing: next });
-        setDraft(next);
-        setResult({ message: next.subscribed ? 'Preferências salvas.' : 'Você saiu da lista de marketing.' });
-      } catch { setResult({ error: true, message: 'Não foi possível salvar suas preferências.' }); }
-      finally { setBusy(false); }
+        const saved = await save(marketingPreferences(draft));
+        setEdits(null);
+        setResult({ message: saved.subscribed ? 'Preferências salvas.' : 'Você saiu da lista de marketing.' });
+      } catch (failure) { setResult({ error: true, message: failure.message || 'Não foi possível salvar suas preferências.' }); }
+      finally { saving.current = false; setBusy(false); }
     }}>
-      <label className="check"><input type="checkbox" checked={draft.subscribed} onChange={event => change('subscribed', event.target.checked)} />
+      <label className="check"><input type="checkbox" disabled={busy} checked={draft.subscribed} onChange={event => change('subscribed', event.target.checked)} />
         Receber novidades da CREMOO por e-mail</label>
       {draft.subscribed && <>
-        <label className="check"><input type="checkbox" checked={Boolean(draft.adult)} onChange={event => change('adult', event.target.checked)} />
+        <label className="check"><input type="checkbox" disabled={busy} checked={Boolean(draft.adult)} onChange={event => change('adult', event.target.checked)} />
           Tenho 18 anos ou mais e quero receber sugestões personalizadas</label>
       </>}
       {draft.subscribed && draft.adult && <>
         <p className="muted">Podemos usar seus pedidos e as respostas abaixo para personalizar as mensagens. Os três campos são opcionais.</p>
         <div className="form-grid">
           {Object.entries(marketingFields).map(([key, { label, choices }]) => <OptionPicker key={key} label={label}
-            value={draft[key] ?? ''} onChange={value => change(key, value)}
+            disabled={busy} value={draft[key] ?? ''} onChange={value => change(key, value)}
             options={[{ value: '', label: 'Prefiro não informar' }, ...Object.entries(choices).map(([value, label]) => ({ value, label }))]} />)}
         </div>
       </>}

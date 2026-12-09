@@ -10,6 +10,7 @@ import { limitAction } from '../server/request-limits.js';
 import { deliveryVisitId } from '../server/delivery-activity.js';
 import { stoneDeliveryConfig } from '../server/stone-checkout.js';
 import { notifyProfile, shopRealtime } from '../server/shop-signals.js';
+import { marketingPreferences } from '../src/marketing-preferences.js';
 
 async function customers(db, shop) {
   const profiles = [];
@@ -97,6 +98,15 @@ export default jsonHandler(async req => {
     await limitAction(db, req, 'profile-changed', { userId: user.id, limit: 12 });
     await notifyProfile(db, user.id);
     return { updated: true };
+  }
+  if (body.action === 'marketing-preferences') {
+    if (typeof body.marketing?.subscribed !== 'boolean') throw failure(400, 'Confira suas preferências de e-mail.');
+    await limitAction(db, req, 'marketing-preferences', { userId: user.id, limit: 20 });
+    const marketing = marketingPreferences(body.marketing);
+    const { data, error } = await db.auth.admin.updateUserById(user.id, { user_metadata: { marketing } });
+    if (error || !data?.user) throw failure(503, 'Não foi possível salvar suas preferências.');
+    await notifyProfile(db, user.id);
+    return { marketing: marketingPreferences(data.user.user_metadata?.marketing) };
   }
   if (body.action === 'coupon') {
     await limitAction(db, req, 'coupon', { userId: user.id, limit: 12, ipLimit: 60 });
