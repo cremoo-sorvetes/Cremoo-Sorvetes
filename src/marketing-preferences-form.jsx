@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
 import { marketingFields, marketingPreferences } from './marketing-preferences.js';
-import { OptionPicker } from './option-picker';
 
 export function MarketingPreferences({ customer, save }) {
   const [edits, setEdits] = useState(null);
@@ -36,9 +36,16 @@ export function MarketingPreferences({ customer, save }) {
       {draft.subscribed && draft.adult && <>
         <p className="muted">Podemos usar seus pedidos e as respostas abaixo para personalizar as mensagens. Os três campos são opcionais.</p>
         <div className="form-grid">
-          {Object.entries(marketingFields).map(([key, { label, choices }]) => <OptionPicker key={key} label={label}
-            disabled={busy} value={draft[key] ?? ''} onChange={value => change(key, value)}
-            options={[{ value: '', label: 'Prefiro não informar' }, ...Object.entries(choices).map(([value, label]) => ({ value, label }))]} />)}
+          {Object.entries(marketingFields).map(([key, { label, choices }]) => <label key={key}>
+            {label}
+            <span className="marketing-preference-select">
+              <select name={key} value={draft[key] ?? ''} disabled={busy} onChange={event => change(key, event.currentTarget.value)}>
+                <option value="">Prefiro não informar</option>
+                {Object.entries(choices).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+              </select>
+              <CaretDown size={18} aria-hidden="true" />
+            </span>
+          </label>)}
         </div>
       </>}
       {result && <p className={result.error ? 'error' : 'muted'} role={result.error ? 'alert' : 'status'}>{result.message}</p>}

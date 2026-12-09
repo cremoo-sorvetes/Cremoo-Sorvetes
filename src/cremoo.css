@@ -251,6 +251,14 @@
 .profile-panel .marketing-preferences .check, .signup-marketing { align-items: start; font-size: .92rem; }
 .profile-panel .marketing-preferences .check input, .signup-marketing input { flex: 0 0 auto; margin: 2px 0 0; }
 .profile-panel .marketing-preferences form p { margin: 0; }
+.marketing-preference-select { position: relative; display: block; min-width: 0; }
+.marketing-preference-select select {
+  appearance: none; min-height: 48px; min-width: 0; width: 100%; padding-inline: 12px 38px;
+  border-color: var(--border); border-radius: 10px; background: var(--surface);
+}
+.marketing-preference-select > svg {
+  position: absolute; inset-inline-end: 12px; inset-block-start: 50%; transform: translateY(-50%); pointer-events: none;
+}
 .history-content .order-list { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .history-card, .history-empty { box-shadow: var(--soft-shadow); border: 0; border-radius: 20px; }
 .history-empty { display: grid; justify-items: start; gap: 10px; }
