@@ -12,16 +12,21 @@ export function OptionPicker({ label, value, onChange, options, extraOptions = [
 
   useEffect(() => {
     if (!open) return;
-    (selected.current ?? panel.current.querySelector('button'))?.focus();
+    (selected.current ?? panel.current.querySelector('button'))?.focus({ preventScroll: true });
+    // A tap can blur a button before click without moving focus to another element.
     function outside(event) {
       if (!root.current?.contains(event.target)) setOpen(false);
     }
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
   }, [open]);
 
   function dismiss() {
-    trigger.current?.focus();
+    trigger.current?.focus({ preventScroll: true });
     setOpen(false);
   }
 
@@ -54,9 +59,7 @@ export function OptionPicker({ label, value, onChange, options, extraOptions = [
     </button>;
   }
 
-  return <div ref={root} className={`option-picker ${className}`} onBlur={event => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-  }} onKeyDown={onKeyDown}>
+  return <div ref={root} className={`option-picker ${className}`} onKeyDown={onKeyDown}>
     <span className={hideLabel ? 'sr-only' : undefined} id={pickerId + '-label'}>{label}</span>
     <button className="option-picker-trigger" type="button" disabled={disabled} ref={trigger} aria-expanded={open}
       aria-controls={pickerId} aria-labelledby={pickerId + '-label ' + pickerId + '-value'}
