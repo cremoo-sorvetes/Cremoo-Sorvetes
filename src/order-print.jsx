@@ -36,6 +36,13 @@ function PreparationSlip({ order, settings, width }) {
   </div>;
 }
 
+function PaperWidth({ width, onChange }) {
+  return <div className="row" role="group" aria-label="Largura da bobina">
+    {[58, 80].map(size => <button type="button" className="button outline" key={size}
+      aria-pressed={width === size} onClick={() => onChange(size)}>{size} mm</button>)}
+  </div>;
+}
+
 export function PreparationPrint({ order, close }) {
   const { data } = useShop();
   const [width, setWidth] = useState(80);
@@ -43,17 +50,16 @@ export function PreparationPrint({ order, close }) {
   const slip = <PreparationSlip order={order} settings={data.settings} width={width} />;
   return createPortal(
     <Dialog title={`Comanda de copa · Pedido #${order.id}`} close={close} className="thermal-slip-dialog">
-      <div className="row between thermal-slip-controls">
-        <div className="row" role="group" aria-label="Largura da bobina">{[58, 80].map(size => <button type="button"
-          className="button outline" key={size} aria-pressed={width === size} onClick={() => setWidth(size)}>{size} mm</button>)}</div>
+      <div className="row actions thermal-slip-controls">
+        <PaperWidth width={width} onChange={setWidth} />
+        <ThermalPdfButton order={order} width={width} label="Imprimir comanda" />
       </div>
-      <ThermalPdfButton order={order} width={width} label="Imprimir comanda" />
       <p className="muted">No PDF, use a largura da bobina e escala de 100% (tamanho real).</p>
       <div className="thermal-slip-preview">{slip}</div>
     </Dialog>, document.body);
 }
 
-function ThermalPdfButton({ order, orderId = order.id, width, fiscal = false, label }) {
+function ThermalPdfButton({ order, orderId = order.id, width, fiscal = false, reprint = false, label }) {
   const { data } = useShop();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -72,18 +78,22 @@ function ThermalPdfButton({ order, orderId = order.id, width, fiscal = false, la
     setError('');
     try {
       const [fiscalDocument, { thermalPdf }, logo] = await Promise.all([
-        fiscal ? cloudRequest('/api/fiscal?' + new URLSearchParams({ order: orderId, file: `pdf${width}` })) : null,
+        fiscal || reprint ? cloudRequest('/api/fiscal?' + new URLSearchParams({
+          order: orderId, file: `pdf${width}`, ...(reprint && { reprint: '1' })
+        })) : null,
         import('./order-print-pdf.js'),
         order && data.settings.name === 'CREMOO' ? fetch('/art/cremoo-logo-web-creme.png')
           .then(response => response.ok ? response.arrayBuffer() : null).catch(() => null) : null
       ]);
-      const pdf = await thermalPdf(fiscalDocument?.file, order, data.settings, width, logo);
+      const demo = reprint && fiscalDocument?.demo === true;
+      if ((fiscal || reprint) && !demo && !fiscalDocument?.file) throw new Error('O PDF fiscal não está disponível para este pedido.');
+      const pdf = await thermalPdf(fiscalDocument?.file, reprint && !demo ? undefined : order, data.settings, width, logo, { demo });
       const url = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
       if (preview && !preview.closed) preview.location.replace(url);
       else {
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = `cremoo-${fiscal ? 'danfe' : 'comanda'}-${orderId}-${width}mm.pdf`;
+        anchor.download = `cremoo-${demo ? 'demonstrativo' : fiscal || reprint ? 'danfe' : 'comanda'}-${orderId}-${width}mm.pdf`;
         anchor.click();
       }
       setTimeout(() => URL.revokeObjectURL(url), 120_000);
@@ -100,12 +110,23 @@ function ThermalPdfButton({ order, orderId = order.id, width, fiscal = false, la
   </>;
 }
 
+export function ReceiptReprint({ order, close }) {
+  const [width, setWidth] = useState(80);
+  return createPortal(<Dialog title={`Reimprimir notinha · Pedido #${order.id}`} close={close} className="thermal-slip-dialog">
+    <p>O PDV usa a nota autorizada quando disponível. Com a emissão em produção desativada, o comprovante será demonstrativo e sem valor fiscal.</p>
+    <div className="row actions thermal-slip-controls">
+      <PaperWidth width={width} onChange={setWidth} />
+      <ThermalPdfButton order={order} width={width} reprint label="Abrir PDF para impressão" />
+    </div>
+    <p className="muted">Na impressora, use a largura da bobina e escala de 100% (tamanho real).</p>
+  </Dialog>, document.body);
+}
+
 export function CombinedFiscalPrint({ orderId, order }) {
   const [width, setWidth] = useState(80);
   return <div className="thermal-slip-batch">
     <div className="row actions thermal-slip-controls" role="group" aria-label="Impressão da venda">
-      {[58, 80].map(size => <button type="button" className="button outline" key={size} aria-pressed={width === size}
-        onClick={() => setWidth(size)}>{size} mm</button>)}
+      <PaperWidth width={width} onChange={setWidth} />
       <ThermalPdfButton orderId={orderId} width={width} fiscal label="Imprimir notinha" />
       {order && <ThermalPdfButton order={order} orderId={orderId} width={width} fiscal label="Imprimir notinha e comanda" />}
     </div>

@@ -21,6 +21,7 @@ import { OptionPicker } from './option-picker';
 
 const DeliveryLive = lazy(() => import('./delivery-live').then(module => ({ default: module.DeliveryLive })));
 const PreparationPrint = lazy(() => import('./order-print').then(module => ({ default: module.PreparationPrint })));
+const ReceiptReprint = lazy(() => import('./order-print').then(module => ({ default: module.ReceiptReprint })));
 
 function PreparationPrintButton({ order }) {
   const [preview, setPreview] = useState(false);
@@ -226,8 +227,10 @@ export function Orders({ initialChannel = '' }) {
   const { data } = useShop();
   const [channel, setChannel] = useState(initialChannel);
   const [selected, setSelected] = useState(null);
+  const [printing, setPrinting] = useState(null);
   const orders = data.orders.filter(order => visibleToStore(order) && (!channel || order.channel === channel));
   const order = data.orders.find(item => item.id === selected);
+  const orderToPrint = data.orders.find(item => item.id === printing);
   const deliveryLocation = normalizeLocation(order?.deliveryAddress?.location);
   const orderCustomer = order?.customerId ? data.customers.find(person => person.id === order.customerId) : null;
   const influencer = order?.referral && data.customers.find(person => person.id === order.referral.userId);
@@ -236,7 +239,14 @@ export function Orders({ initialChannel = '' }) {
   return <><div className="section-heading"><h1>Pedidos e vendas</h1><OptionPicker className="orders-channel-picker" label="Canal do pedido" value={channel} onChange={setChannel}
     options={[{ value: '', label: 'Todos os pedidos' }, { value: 'PDV', label: 'Pedidos PDV' }, { value: 'Delivery', label: 'Pedidos do delivery' }]} /></div>
     {!orders.length && <Empty>Nenhum pedido registrado neste canal.</Empty>}
-    {!!orders.length && <div className="table-wrap"><table><thead><tr>{['Pedido', 'Data', 'Canal', 'Status', 'Total', 'Ações'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{orders.map(item => <tr key={item.id}><td>#{item.id}</td><td>{date(item.created)}</td><td>{item.channel}</td><td><span className="badge">{item.status}</span></td><td>{money(item.total)}</td><td><button className="button outline" onClick={() => setSelected(item.id)}>Ver pedido #{item.id}</button></td></tr>)}</tbody></table></div>}
+    {!!orders.length && <div className="table-wrap"><table><thead><tr>{['Pedido', 'Data', 'Canal', 'Status', 'Total', 'Ações'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{orders.map(item => <tr key={item.id}><td>#{item.id}</td><td>{date(item.created)}</td><td>{item.channel}</td><td><span className="badge">{item.status}</span></td><td>{money(item.total)}</td><td>
+      <div className="row actions order-print-actions">
+        <button className="button outline" type="button" onClick={() => setSelected(item.id)}>Ver pedido #{item.id}</button>
+        <button className="button outline" type="button" aria-label={`Reimprimir notinha do pedido #${item.id}`} onClick={() => setPrinting(item.id)}>
+          <Printer size={18} aria-hidden="true" /> Reimprimir notinha
+        </button>
+      </div>
+    </td></tr>)}</tbody></table></div>}
     {order && <Dialog title={`${order.channel === 'PDV' ? 'Cupom' : 'Pedido'} #${order.id}`} close={() => setSelected(null)}>
       {order.channel === 'PDV' && order.customerId && <div className="pos-order-customer">
         <strong>Cliente: {order.customerName ?? orderCustomer?.name ?? 'Cadastro indisponível'}</strong>
@@ -250,11 +260,17 @@ export function Orders({ initialChannel = '' }) {
         target="_blank" rel="noopener noreferrer">Ver localização no mapa</a></p>}
       {orderPayments(order).map(({ method, amount }) => <p key={method}>{method} · {money(amount)}</p>)}
       <FiscalInvoice order={order} staff />
-      {order.status !== 'Cancelado' && <PreparationPrintButton key={order.id} order={order} />}
+      <div className="row actions order-print-actions">
+        <button className="button outline" type="button" onClick={() => setPrinting(order.id)}>
+          <Printer size={18} aria-hidden="true" /> Reimprimir notinha
+        </button>
+        {order.status !== 'Cancelado' && <PreparationPrintButton key={order.id} order={order} />}
+      </div>
       {order.referral && <p>Influencer <b>{influencer?.name ?? 'Cadastro indisponível'}</b> · {money(order.referral.amount)}</p>}
       {exchanges.length > 0 && <><h3>Trocas deste cupom</h3><CashOperations operations={exchanges} /></>}
       {order.channel === 'Delivery' && <DeliveryAssignment key={order.id} order={order} />}
     </Dialog>}
+    {orderToPrint && <Suspense><ReceiptReprint order={orderToPrint} close={() => setPrinting(null)} /></Suspense>}
   </>;
 }
 

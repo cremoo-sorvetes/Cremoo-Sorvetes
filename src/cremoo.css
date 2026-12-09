@@ -725,3 +725,5 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
   textarea { cursor: text; }
   :is(input, select, textarea):disabled, .avatar-upload .button:has(input:disabled) { cursor: not-allowed; }
 }
+.order-print-actions { flex-wrap: wrap; }
+.order-print-actions > .button { white-space: nowrap; }

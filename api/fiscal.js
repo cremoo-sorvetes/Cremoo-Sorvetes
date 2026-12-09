@@ -45,6 +45,23 @@ export default jsonHandler(async req => {
     if (!isStaff(user) && (data?.status !== 'authorized' || data.environment !== 'production')) return { invoice: null };
     const file = req.query.file;
     if (file) {
+      if (req.query.reprint === '1') {
+        requireStaff(user);
+        if (!['pdf58', 'pdf80'].includes(file)) throw failure(400, 'Selecione a largura da bobina.');
+        if (data?.status !== 'authorized' || data.environment !== 'production') {
+          const [{ data: shop }, config] = await Promise.all([loadShop(db), fiscalConfig(db)]);
+          const order = shop.orders.find(item => String(item.id) === orderId);
+          if (!order) throw failure(404, 'Pedido indisponível.');
+          if (order.status === 'Cancelado' || (order.channel === 'PDV' ? order.status !== 'Concluído' : order.onlinePayment?.state !== 'paid')) {
+            throw failure(409, 'A reimpressão está disponível para pedidos pagos e não cancelados.');
+          }
+          if ((config?.enabled && config.mode === 'production' && (order.channel === 'PDV' ? config.pdv : config.delivery))
+            || data?.environment === 'production') {
+            throw failure(409, 'A nota fiscal deste pedido ainda não está disponível para reimpressão. Confira o status fiscal do pedido.');
+          }
+          return { demo: true };
+        }
+      }
       const accessible = data?.status === 'authorized' || (isStaff(user) && file === 'xml' && data?.status === 'closed' && data.document?.protocol);
       if (!['xml', 'pdf58', 'pdf80'].includes(file) || !accessible) {
         throw failure(404, 'Arquivo fiscal indisponível.');

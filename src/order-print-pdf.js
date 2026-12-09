@@ -1,10 +1,10 @@
 import { PDFDocument, PrintScaling, StandardFonts, rgb } from 'pdf-lib';
-import { money, quantity } from './store.js';
+import { money, orderPayments, quantity, subtotal } from './store.js';
 
 const millimeter = 72 / 25.4;
 const receiptDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 
-export async function thermalPdf(fiscalFile, order, settings, width, logo) {
+export async function thermalPdf(fiscalFile, order, settings, width, logo, { demo = false } = {}) {
   const document = await PDFDocument.create();
   const preferences = document.catalog.getOrCreateViewerPreferences();
   preferences.setPrintScaling(PrintScaling.None);
@@ -13,11 +13,11 @@ export async function thermalPdf(fiscalFile, order, settings, width, logo) {
     const fiscal = await PDFDocument.load(fiscalFile, { updateMetadata: false });
     for (const page of await document.copyPages(fiscal, fiscal.getPageIndices())) document.addPage(page);
   }
-  if (order) await appendPreparation(document, order, settings, width, logo);
+  if (order) await appendSlip(document, order, settings, width, logo, demo);
   return document.save();
 }
 
-async function appendPreparation(combined, order, settings, width, logo) {
+async function appendSlip(combined, order, settings, width, logo, demo) {
   const regular = await combined.embedFont(StandardFonts.Courier);
   const bold = await combined.embedFont(StandardFonts.CourierBold);
   const paper = width * millimeter;
@@ -25,8 +25,9 @@ async function appendPreparation(combined, order, settings, width, logo) {
   const inner = paper - 2 * margin;
   const lines = [];
   const divider = () => lines.push({ height: 7, divider: true });
-  function text(value, { font = regular, size = 9, center = false, right = false, indent = 0 } = {}) {
-    const max = Math.max(1, Math.floor((inner - indent) / font.widthOfTextAtSize('M', size)));
+  function text(value, { font = regular, size = 9, center = false, right = false, indent = 0, amount = '' } = {}) {
+    const reserved = amount ? font.widthOfTextAtSize(amount, size) + 6 : 0;
+    const max = Math.max(1, Math.floor((inner - indent - reserved) / font.widthOfTextAtSize('M', size)));
     for (const paragraph of String(value).split(/\r?\n/)) {
       const characters = paragraph.replace(/[\u2018\u2019]/g, "'").replace(/[^\u0020-\u007e\u00a0-\u00ff]/g, '?').trim();
       let rest = characters;
@@ -36,7 +37,7 @@ async function appendPreparation(combined, order, settings, width, logo) {
         lines.push({ value: rest.slice(0, end), font, size, center, right, indent, height: size + 3 });
         rest = rest.slice(end).trimStart();
       }
-      if (rest) lines.push({ value: rest, font, size, center, right, indent, height: size + 3 });
+      if (rest) lines.push({ value: rest, font, size, center, right, indent, amount, height: size + 3 });
     }
   }
 
@@ -47,7 +48,8 @@ async function appendPreparation(combined, order, settings, width, logo) {
     lines.push({ image, width: logoWidth, logoHeight, height: logoHeight + 4 });
   } else text(settings.name, { font: bold, center: true, size: 14 });
   if (settings.unit) text(settings.unit, { center: true });
-  text('COMANDA DE COPA', { font: bold, center: true, size: 11 });
+  text(demo ? 'COMPROVANTE DEMONSTRATIVO' : 'COMANDA DE COPA', { font: bold, center: true, size: demo ? 9 : 11 });
+  if (demo) text('SEM VALOR FISCAL', { font: bold, center: true, size: 11 });
   divider();
   text(`Pedido #${order.id}`, { font: bold, size: 13 });
   text(`Origem ${order.channel === 'PDV' ? 'Balcão' : order.channel}`);
@@ -56,16 +58,25 @@ async function appendPreparation(combined, order, settings, width, logo) {
     divider();
     text(`${item.qty} × ${item.name}`, { font: bold, size: 10 });
     for (const choice of item.choices ?? []) text(`+ ${choice}`, { indent: 5 });
-    if (item.preparation) {
+    if (!demo && item.preparation) {
       text('Preparo', { font: bold, indent: 5 });
       text(item.preparation, { indent: 5 });
     }
     text(money(item.qty * item.price), { right: true });
   }
   divider();
-  text(`Quantidade de itens: ${quantity(order.items)}`);
-  text(`Total do pedido: ${money(order.total)}`, { font: bold });
-  text('Via de preparo · Sem valor fiscal', { center: true, size: 8 });
+  text('Quantidade de itens', { amount: String(quantity(order.items)) });
+  if (demo && (order.discount || order.fee)) {
+    text('Subtotal', { amount: money(subtotal(order.items)) });
+    if (order.discount) text('Desconto', { amount: money(-order.discount) });
+    if (order.fee) text('Entrega', { amount: money(order.fee) });
+  }
+  text('Total do pedido', { amount: money(order.total), font: bold });
+  if (demo) {
+    divider();
+    for (const { method, amount } of orderPayments(order)) text(method, { amount: money(amount) });
+    text('Comprovante sem valor fiscal', { center: true, size: 8 });
+  } else text('Via de preparo · Sem valor fiscal', { center: true, size: 8 });
 
   const maxPageHeight = 2800;
   let pageLines = [];
@@ -82,6 +93,8 @@ async function appendPreparation(combined, order, settings, width, logo) {
         const textWidth = line.font.widthOfTextAtSize(line.value, line.size);
         const x = line.center ? (paper - textWidth) / 2 : line.right ? paper - margin - textWidth : margin + line.indent;
         page.drawText(line.value, { x, y: y - line.size, font: line.font, size: line.size });
+        if (line.amount) page.drawText(line.amount, { x: paper - margin - line.font.widthOfTextAtSize(line.amount, line.size),
+          y: y - line.size, font: line.font, size: line.size });
       }
       y -= line.height;
     }
