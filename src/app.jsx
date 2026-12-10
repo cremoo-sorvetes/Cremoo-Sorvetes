@@ -1,8 +1,7 @@
-import React, { lazy, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
+import React, { lazy, startTransition, Suspense, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { ShopProvider, go, href, useShop } from './ui';
-import { LoadingScreen } from './loading-screen';
 import { DeliveryCurtain } from './delivery-curtain';
 import { settingsSections } from './settings-sections';
 import { observeDelivery, trackDelivery } from './delivery-activity';
@@ -71,27 +70,18 @@ function App() {
   return <ShopProvider staff={isAdmin} directory={directory}><ShopScreen page={page} isAdmin={isAdmin} /></ShopProvider>;
 }
 
-function StorefrontLoading() {
-  return <main id="content" className="shop-loading">
-    <p className="shop-loading-feedback" role="status">Carregando a loja…</p>
-  </main>;
+function DeliveryOpened() {
+  useEffect(() => trackDelivery('opened'), []);
+  return null;
 }
 
 function ShopScreen({ page, isAdmin }) {
   const { data, deliveryOpen, admin: authorized, signedIn, authReady, starting, error, reload, signOut, tell, resetSession } = useShop();
-  const [deliveryPlaybackDone, setDeliveryPlaybackDone] = useState(false);
-  const [deliveryOpened, setDeliveryOpened] = useState(false);
-  const [deliveryIntroDismissed, setDeliveryIntroDismissed] = useState(false);
-  const [desktop] = useState(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches);
-  const [desktopOpeningDone, setDesktopOpeningDone] = useState(false);
   const isDelivery = Object.hasOwn(customer, page);
   const shopClosed = deliveryOpen === false;
   const hasAvailability = deliveryOpen !== null;
   const shopping = ['delivery', 'search', 'cart', 'checkout'].includes(page);
   const accountPage = ['login', 'signup', 'recover'].includes(page) || (isAdmin && !authorized);
-  const finishDeliveryPlayback = useCallback(() => setDeliveryPlaybackDone(true), []);
-  const dismissDeliveryIntro = useCallback(() => setDeliveryIntroDismissed(true), []);
-  const finishDesktopOpening = useCallback(() => setDesktopOpeningDone(true), []);
 
   useEffect(() => {
     document.title = isAdmin ? brandName + ' · Painel da loja' : brandName + ' Sorvetes · Delivery';
@@ -101,21 +91,8 @@ function ShopScreen({ page, isAdmin }) {
     if (isDelivery) void loadCustomer().catch(() => {});
   }, [isDelivery]);
   useEffect(() => {
-    if (isDelivery && deliveryPlaybackDone && !deliveryOpened && (!starting || accountPage)) {
-      startTransition(() => setDeliveryOpened(true));
-    }
-  }, [isDelivery, deliveryPlaybackDone, deliveryOpened, starting, accountPage]);
-  useLayoutEffect(() => {
-    if (!isDelivery || !shopClosed) return;
-    setDeliveryIntroDismissed(true);
-    setDeliveryOpened(true);
-  }, [isDelivery, shopClosed]);
-  useEffect(() => {
     if (isDelivery && authReady && !authorized) return observeDelivery();
   }, [isDelivery, authReady, authorized]);
-  useEffect(() => {
-    if (isDelivery && deliveryOpened && deliveryOpen && authReady && !authorized) trackDelivery('opened');
-  }, [isDelivery, deliveryOpened, deliveryOpen, authReady, authorized]);
   useEffect(() => {
     if (!isAdmin) return;
     if (authorized) void loadAdmin().catch(() => {});
@@ -125,15 +102,13 @@ function ShopScreen({ page, isAdmin }) {
     if (resetSession && page !== 'recover') go('recover');
   }, [resetSession, page]);
 
-  if (isAdmin && desktop && !desktopOpeningDone) {
-    return <LoadingScreen key="desktop-opening" settings={data.settings} onComplete={finishDesktopOpening} />;
-  }
   const Shell = isAdmin && authorized ? AdminShell : CustomerShell;
   const content = isAdmin ? admin[page] : Object.hasOwn(customer, page) ? customer[page] : (
     <section className="panel"><h1>Página não encontrada</h1><a href={href('delivery')}>Voltar ao cardápio</a></section>
   );
-  const fallback = isAdmin ? <LoadingScreen settings={data.settings} staticOnly /> : <StorefrontLoading />;
-  const screen = starting && !accountPage ? fallback : <>
+  const ready = (!isAdmin || authReady) && (accountPage || !starting);
+  const screen = ready && <>
+    {isDelivery && deliveryOpen && authReady && !starting && !error && !authorized && <DeliveryOpened />}
     <Suspense>{signedIn && data.orders.some(order => ['pending', 'starting'].includes(order.onlinePayment?.state)) && <DeliveryPaymentSync />}
       {isAdmin && authorized && <DeliveryChime />}</Suspense>
     <Shell page={page} key={page}>
@@ -155,11 +130,8 @@ function ShopScreen({ page, isAdmin }) {
     </Shell>
   </>;
   return <>
-    <Suspense fallback={fallback}>
-      {isDelivery && !hasAvailability && !error && fallback}
-      {isDelivery && deliveryOpen && !deliveryIntroDismissed && <LoadingScreen settings={data.settings} interactive
-        onComplete={finishDeliveryPlayback} exiting={deliveryOpened} onExitComplete={dismissDeliveryIntro} />}
-      {(!isDelivery || shopClosed || (hasAvailability && deliveryOpened) || (!hasAvailability && error)) && screen}
+    <Suspense>
+      {(!isDelivery || accountPage || hasAvailability || error) && screen}
     </Suspense>
     {shopping && hasAvailability && <DeliveryCurtain closed={shopClosed} settings={data.settings} />}
   </>;

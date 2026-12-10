@@ -4,7 +4,6 @@
   --brand: #6a2cb3;
   --brand-deep: #501e87;
   --header-bg: #3b0d5b;
-  --berry: #e567c6;
   --header-border: #521f74;
   --on-dark: #f6e6e0;
   --cream: #f9eef4;
@@ -19,27 +18,6 @@
 .brand img { width: 142px; height: auto; display: block; }
 .button.primary { border-color: #861f96; box-shadow: 0 2px 3px #721a8020; }
 .product-photo { object-fit: cover; object-position: center; }
-
-.shop-loading {
-  display: grid; align-content: center; justify-items: center;
-  min-height: 100dvh; padding: 12px 12px max(12px, env(safe-area-inset-bottom));
-  background: #3b0d5b; text-align: center;
-}
-.shop-loading-frame {
-  position: relative; display: grid; place-items: center; overflow: hidden;
-  width: min(100%, 960px, 133dvh); aspect-ratio: 16 / 9;
-}
-.shop-loading-frame .brand img { width: min(260px, 60vw); }
-.shop-loading-video {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
-  pointer-events: none;
-}
-.shop-loading-placeholder { position: absolute; inset: 0; display: grid; place-items: center; background: #3b0d5b; pointer-events: none; }
-.shop-loading-feedback { margin: 0; color: var(--on-dark); font-weight: 800; }
-.shop-loading-action { display: grid; place-items: center; min-height: 54px; width: min(100%, 300px); }
-.shop-loading-action > .button { min-height: 50px; border-radius: 999px; padding-inline: 22px; font-size: 1.05rem; background: var(--berry); border-color: transparent; color: var(--header-bg); }
-.shop-loading-action > .button:hover { background: var(--on-dark); color: var(--header-bg); }
-.shop-loading-action > .button:focus-visible { outline-color: var(--on-dark); }
 
 .delivery-curtain {
   position: fixed;
