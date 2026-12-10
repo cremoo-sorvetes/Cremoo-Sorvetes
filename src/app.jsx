@@ -27,7 +27,7 @@ const Reports = route(loadAdmin, 'Reports');
 const Inventory = route(loadInventory, 'Inventory');
 const customer = {
   delivery: <Catalog />, search: <Catalog searching />,
-  history: React.createElement(route(loadCustomer, 'History')), profile: React.createElement(route(loadCustomer, 'Profile')),
+  history: React.createElement(route(loadCustomer, 'History')), profile: React.createElement(route(() => import('./profile'), 'Profile')),
   signup: <Account signup />, login: <Account />, recover: <Account recovery />, cart: <Cart />, checkout: <Cart paying />
 };
 const Settings = lazy(() => import('./settings'));

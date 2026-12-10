@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { CaretDown } from '@phosphor-icons/react';
+import { CaretDown, EnvelopeSimple } from '@phosphor-icons/react';
 import { marketingFields, marketingPreferences } from './marketing-preferences.js';
 
 export function MarketingPreferences({ customer, save }) {
@@ -13,7 +13,8 @@ export function MarketingPreferences({ customer, save }) {
     setEdits(previous => ({ ...(previous ?? marketingPreferences(customer.marketing)), [field]: value }));
   };
   return <details className="panel settings marketing-preferences">
-    <summary>Preferências de e-mail</summary>
+    <summary><EnvelopeSimple size={22} aria-hidden="true" />
+      <strong>Preferências de e-mail</strong><CaretDown size={18} aria-hidden="true" /></summary>
     <form onSubmit={async event => {
       event.preventDefault();
       if (saving.current) return;

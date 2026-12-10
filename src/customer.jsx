@@ -8,12 +8,11 @@ import { ProductSelection } from './product-options';
 import { openDeliveryCheckout, checkoutMinutes } from './delivery-payment.js';
 import { DeliveryPaymentActions, requestDeliveryPayment } from './delivery-payment.jsx';
 import { cloudRequest, supabase } from './cloud-client';
-import { AvatarPicker, AvatarUpload, CustomerAvatar } from './customer-avatar';
+import { CustomerAvatar } from './customer-avatar';
 import { addressDraft, deliveryAddressText, normalizeDeliveryAddress } from './delivery-address.js';
 import { DeliveryAddressFields } from './delivery-address-fields';
 import { CollectionIcon } from './collection-icon';
 import { isPartnerCode } from './partner-program.js';
-import { MarketingPreferences } from './marketing-preferences-form';
 import { fiscalCpf } from './fiscal-fields';
 import { Turnstile, turnstileSiteKey } from './turnstile.jsx';
 import { trackDelivery } from './delivery-activity';
@@ -22,7 +21,6 @@ import { paidAddonCollection, paidAddonProducts } from './paid-addons';
 import { CartAddons, PaidAddonCards } from './paid-addon-shelf';
 import './delivery-checkout.css';
 
-const ProfilePartners = lazy(() => import('./partners-ui').then(module => ({ default: module.ProfilePartners })));
 const FiscalInvoice = lazy(() => import('./fiscal-settings').then(module => ({ default: module.FiscalInvoice })));
 
 function referralCode() {
@@ -750,66 +748,5 @@ export function Account({ signup, recovery = false, staff }) {
     <AccountForm signup={signup} onSuccess={() => { if (!staff) go('profile'); }} />
     {!staff && <p>{signup ? 'Já tem uma conta? ' : 'Ainda não tem conta? '}<a href={href(signup ? 'login' : 'signup')}>{signup ? 'Entrar' : 'Criar uma conta'}</a></p>}
     <a className="account-back" href={href('delivery')}>Voltar ao cardápio</a>
-  </section>;
-}
-
-export function Profile() {
-  const { data, signOut, tell, customer, deliveryAddress, updateProfile, saveMarketingPreferences } = useShop();
-  const [avatarVersion, setAvatarVersion] = useState(0);
-  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
-  const [editedAddress, setEditedAddress] = useState(null);
-  const [saving, setSaving] = useState(false);
-  if (!customer) return <section className="panel narrow"><h1>Meu perfil</h1><p>Acesse sua conta para consultar seus pedidos e editar seus dados.</p><div className="row"><a className="button primary" href={href('login')}>Entrar</a><a className="button outline" href={href('signup')}>Criar conta</a></div></section>;
-  return <section className="panel narrow profile-panel"><h1>Meu perfil</h1>
-    <div className="customer-profile-header">
-      <CustomerAvatar customer={customer} version={avatarVersion} />
-      <div className="profile-identity">
-        <p className="muted">{customer.email}</p>
-        {customer.code && <span className="badge customer-code">Meu ID <strong>{customer.code}</strong></span>}
-      </div>
-      <div className="profile-avatar-actions">
-        <AvatarUpload customer={customer} onSaved={async () => {
-          await updateProfile({ avatar: 'photo' });
-          setAvatarVersion(version => version + 1);
-        }} />
-        <button className="button outline" type="button" onClick={() => setAvatarPickerOpen(true)}>Escolher avatar</button>
-      </div>
-    </div>
-    <form onSubmit={async event => {
-      event.preventDefault();
-      if (saving) return;
-      const form = new FormData(event.currentTarget);
-      const name = form.get('name').trim();
-      const phone = form.get('phone').trim();
-      if (!name || phone.replace(/\D/g, '').length < 10) return tell('Informe seu nome e um telefone com DDD.');
-      const fields = { name, phone };
-      if (editedAddress) {
-        const address = normalizeDeliveryAddress(editedAddress);
-        const started = Object.values(editedAddress).some(value => typeof value === 'string' ? value.trim() : value);
-        if (started && !address) return tell('Confira a rua, o número, o bairro, a cidade, a UF e o CEP informado.');
-        fields.address = address ? deliveryAddressText(address) : '';
-        fields.deliveryAddress = address;
-      }
-      setSaving(true);
-      try { await updateProfile(fields); setEditedAddress(null); }
-      catch (failure) { return tell(failure.message); }
-      finally { setSaving(false); }
-      tell('Perfil atualizado.');
-    }}>
-      <label>Nome completo<input name="name" defaultValue={customer.name} autoComplete="name" required /></label>
-      <label>Telefone com DDD<input name="phone" type="tel" defaultValue={customer.phone} autoComplete="tel" required /></label>
-      <DeliveryAddressFields value={editedAddress ?? addressDraft(deliveryAddress)}
-        onChange={update => setEditedAddress(previous => update(previous ?? addressDraft(deliveryAddress)))} />
-      <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar perfil'}</button>
-    </form>
-    <Suspense><ProfilePartners key={customer.id} initialAccount={data.myPartner} customerId={customer.id} /></Suspense>
-    <MarketingPreferences key={'marketing-' + customer.id} customer={customer} save={saveMarketingPreferences} />
-    <button className="button outline" onClick={async () => {
-      try { await signOut(); }
-      catch (failure) { return tell(failure.message); }
-      go('delivery');
-    }}>Sair da conta</button>
-    {avatarPickerOpen && <AvatarPicker customer={customer} close={() => setAvatarPickerOpen(false)}
-      onChoose={avatar => updateProfile({ avatar })} />}
   </section>;
 }
