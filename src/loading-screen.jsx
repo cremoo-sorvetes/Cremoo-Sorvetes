@@ -129,7 +129,7 @@ export function LoadingScreen({ settings, onComplete, interactive = false, stati
     className={exiting ? 'shop-loading shop-loading-exit' : 'shop-loading'}>
     <div className="shop-loading-frame">
       {!staticOnly && !failed && <video className="shop-loading-video"
-        ref={videoRef} src="/art/mooberry/intro.mp4" width="1920" height="1080"
+        ref={videoRef} src="/art/mooberry/intro.mp4?v=2" width="1280" height="720"
         autoPlay={!interactive} muted={!interactive} playsInline preload={interactive && !started ? 'metadata' : 'auto'}
         disablePictureInPicture disableRemotePlayback aria-hidden="true"
         onPlaying={() => setHasFrame(true)} />}
