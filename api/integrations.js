@@ -117,11 +117,11 @@ export default async function integrationHandler(req, res) {
         await notifyProfile(db, id);
       }
     }
-    const message = req.method === 'POST' ? '<p>Você saiu da lista de marketing da CREMOO.</p>'
-      : '<p>Confirme abaixo para sair da lista de marketing da CREMOO.</p><form method="post"><button>Confirmar descadastro</button></form>';
+    const message = req.method === 'POST' ? '<p>Você saiu da lista de marketing da MooBerry.</p>'
+      : '<p>Confirme abaixo para sair da lista de marketing da MooBerry.</p><form method="post"><button>Confirmar descadastro</button></form>';
     return res.status(200).setHeader('Content-Type', 'text/html; charset=utf-8').send(
       '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-      '<title>Preferências CREMOO</title><body style="background:#fff4df;color:#41251d;font:18px system-ui;padding:24px">' +
+      '<title>Preferências MooBerry</title><body style="background:#f8e6f5;color:#3e2348;font:18px system-ui;padding:24px">' +
       '<main style="margin:40px auto;max-width:460px"><h1>Descadastro de e-mail</h1>' + message + '</main></body></html>');
   } catch (error) {
     if (error.retryAfter) res.setHeader('Retry-After', String(error.retryAfter));

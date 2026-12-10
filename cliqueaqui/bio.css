@@ -1,12 +1,12 @@
 :root {
   color-scheme: light;
-  --bio-cream: #fbefdf;
-  --bio-surface: #fffaf3;
-  --bio-ink: #341b17;
-  --bio-red: #b71134;
-  --bio-deep: #86142d;
-  --bio-border: #ead7ca;
-  font-family: Nunito, system-ui, sans-serif;
+  --bio-cream: #f6e4f3;
+  --bio-surface: #fcf6fb;
+  --bio-ink: #331d3b;
+  --bio-red: #3b0d5b;
+  --bio-deep: #721a80;
+  --bio-border: #e4d0e1;
+  font-family: Montserrat, system-ui, sans-serif;
   color: var(--bio-ink);
   background: var(--bio-cream);
 }
@@ -48,10 +48,10 @@ body { margin: 0; }
 .bio-logo { display: block; width: clamp(116px, 34vw, 174px); height: auto; }
 .bio-hero h1 {
   margin: 13px 0 0;
-  font: 800 clamp(2.65rem, 10.6vw, 4.7rem)/.88 Outfit, system-ui, sans-serif;
+  font: 800 clamp(2.65rem, 10.6vw, 4.7rem)/.88 "Baloo 2", system-ui, sans-serif;
   letter-spacing: -.06em;
 }
-.bio-hero h1 span { color: #ffd5c6; }
+.bio-hero h1 span { color: #e567c6; }
 .bio-nav {
   min-width: 0;
   padding: 10px 2px 2px;
@@ -65,14 +65,14 @@ body { margin: 0; }
   overflow: hidden;
   align-items: center;
   padding: 16px calc(max(118px, 33%) + 9px) 16px 17px;
-  color: #fff4e7;
+  color: #faecf8;
   background: var(--bio-red);
   border: 1px solid var(--bio-deep);
   border-radius: 19px;
-  box-shadow: 0 5px 12px #8b17392b;
+  box-shadow: 0 5px 12px #761d852b;
 }
 .bio-delivery-copy { position: relative; z-index: 1; display: grid; gap: 4px; }
-.bio-delivery-label { font: 800 clamp(1.2rem, 5.7vw, 1.6rem)/1.02 Outfit, system-ui, sans-serif; letter-spacing: -.025em; }
+.bio-delivery-label { font: 800 clamp(1.2rem, 5.7vw, 1.6rem)/1.02 "Baloo 2", system-ui, sans-serif; letter-spacing: -.025em; }
 .bio-delivery-detail { font-size: .85rem; line-height: 1.25; }
 .bio-delivery img {
   position: absolute;
@@ -92,12 +92,12 @@ body { margin: 0; }
   height: 34px;
   border-radius: 50%;
   color: var(--bio-deep);
-  background: #fff4e7;
+  background: #faecf8;
 }
 .bio-delivery-arrow svg, .bio-out { width: 20px; height: 20px; }
 .bio-social-heading { display: flex; align-items: center; gap: 11px; margin-block: 23px 10px; }
 .bio-social-heading::after { content: ''; height: 1px; flex: 1; background: var(--bio-border); }
-.bio-social-heading h2 { margin: 0; font: 700 1rem/1.2 Outfit, system-ui, sans-serif; }
+.bio-social-heading h2 { margin: 0; font: 700 1rem/1.2 "Baloo 2", system-ui, sans-serif; }
 .bio-links { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
 .bio-social {
   display: grid;
@@ -109,7 +109,7 @@ body { margin: 0; }
   border: 1px solid var(--bio-border);
   border-radius: 14px;
   background: var(--bio-surface);
-  font: 700 1.05rem/1.2 Outfit, system-ui, sans-serif;
+  font: 700 1.05rem/1.2 "Baloo 2", system-ui, sans-serif;
 }
 .bio-icon {
   display: grid;
@@ -121,18 +121,18 @@ body { margin: 0; }
   background: var(--icon-bg);
 }
 .bio-icon svg { width: 22px; height: 22px; }
-.bio-icon-youtube { --icon-fg: #a91535; --icon-bg: #f8dfd9; }
-.bio-icon-instagram { --icon-fg: #7c214c; --icon-bg: #f4e0e9; }
-.bio-icon-tiktok { --icon-fg: #4b2a23; --icon-bg: #f1e3d1; }
-.bio-out { color: #7e5048; }
+.bio-icon-youtube { --icon-fg: #8c209e; --icon-bg: #f2dfef; }
+.bio-icon-instagram { --icon-fg: #6c2677; --icon-bg: #f0e4ec; }
+.bio-icon-tiktok { --icon-fg: #472a51; --icon-bg: #ebd7e8; }
+.bio-out { color: #6f4b7b; }
 
 @media (min-width: 720px) {
   body {
     display: grid;
     min-height: 100svh;
     align-items: center;
-    background: radial-gradient(ellipse at 75% 17%, #fff9ee, transparent 62%),
-      radial-gradient(ellipse at 5% 93%, #f6dbd1, transparent 52%), var(--bio-cream);
+    background: radial-gradient(ellipse at 75% 17%, #fbf2fa, transparent 62%),
+      radial-gradient(ellipse at 5% 93%, #efd8ec, transparent 52%), var(--bio-cream);
   }
   .bio {
     grid-template-columns: minmax(0, 1.09fr) minmax(0, .91fr);
@@ -168,7 +168,7 @@ body { margin: 0; }
   .bio a { transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease; }
   .bio a:hover { transform: translateY(-2px); }
   .bio-delivery:hover { background: var(--bio-deep); }
-  .bio-social:hover { border-color: #d4a89f; background: #fff2e7; }
+  .bio-social:hover { border-color: #caa9c5; background: #faecf8; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bio a { transition: none; }

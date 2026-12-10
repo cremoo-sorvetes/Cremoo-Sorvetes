@@ -65,7 +65,7 @@
 .delivery-checkout-totals { margin: 0; display: grid; gap: 5px; }
 .delivery-checkout-totals dd { font-weight: 800; margin: 0; white-space: nowrap; }
 .delivery-checkout-totals .delivery-checkout-total { align-items: baseline; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--border); font-weight: 900; }
-.delivery-checkout-total dd { color: var(--brand-deep); font: 800 clamp(1.4rem, 2.8vw, 2rem)/1.12 Outfit, sans-serif; }
+.delivery-checkout-total dd { color: var(--brand-deep); font: 800 clamp(1.4rem, 2.8vw, 2rem)/1.12 "Baloo 2", sans-serif; }
 .delivery-checkout-timing { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 10px; background: var(--cream); color: var(--ink); font-size: .9rem; }
 .delivery-checkout-timing svg { margin-top: 2px; color: var(--brand-deep); }
 .delivery-checkout-cta { display: grid; gap: 7px; }
@@ -86,7 +86,7 @@
   .delivery-checkout { max-width: 560px; }
   .delivery-checkout-grid { grid-template-columns: minmax(0, 1fr); }
   .delivery-checkout-cta { display: none; }
-  .delivery-checkout-mobile-cta { position: fixed; inset: auto 0 0; z-index: 5; display: grid; justify-items: stretch; gap: 6px; padding: 9px max(16px, calc((100vw - 560px) / 2)) max(9px, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 15px #49241710; }
+  .delivery-checkout-mobile-cta { position: fixed; inset: auto 0 0; z-index: 5; display: grid; justify-items: stretch; gap: 6px; padding: 9px max(16px, calc((100vw - 560px) / 2)) max(9px, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 15px #421d5010; }
   .customer-checkout:has(.delivery-checkout-cta) .customer-nav { display: none; }
   .customer-checkout:has(.delivery-checkout-cta) .shop-main { padding-bottom: calc(105px + env(safe-area-inset-bottom)); }
   .delivery-checkout-details input { scroll-margin-bottom: 145px; }

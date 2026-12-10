@@ -71,7 +71,7 @@ function ThermalPdfButton({ order, orderId = order.id, width, fiscal = false, re
     const preview = window.open('', '_blank');
     if (preview) {
       preview.opener = null;
-      preview.document.title = 'Preparando impressão CREMOO';
+      preview.document.title = 'Preparando impressão MooBerry';
       preview.document.body.textContent = 'Preparando o PDF para a bobina…';
     }
     setBusy(true);
@@ -82,7 +82,7 @@ function ThermalPdfButton({ order, orderId = order.id, width, fiscal = false, re
           order: orderId, file: `pdf${width}`, ...(reprint && { reprint: '1' })
         })) : null,
         import('./order-print-pdf.js'),
-        order && data.settings.name === 'CREMOO' ? fetch('/art/cremoo-logo-web-creme.png')
+        order && data.settings.name === 'MooBerry' ? fetch('/art/mooberry/logo.png')
           .then(response => response.ok ? response.arrayBuffer() : null).catch(() => null) : null
       ]);
       const demo = reprint && fiscalDocument?.demo === true;
@@ -93,7 +93,7 @@ function ThermalPdfButton({ order, orderId = order.id, width, fiscal = false, re
       else {
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = `cremoo-${demo ? 'demonstrativo' : fiscal || reprint ? 'danfe' : 'comanda'}-${orderId}-${width}mm.pdf`;
+        anchor.download = `mooberry-${demo ? 'demonstrativo' : fiscal || reprint ? 'danfe' : 'comanda'}-${orderId}-${width}mm.pdf`;
         anchor.click();
       }
       setTimeout(() => URL.revokeObjectURL(url), 120_000);

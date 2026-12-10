@@ -1,6 +1,6 @@
-# Cremoo Sorvetes
+# MooBerry Sorvetes
 
-Delivery, PDV, caixa, estoque e relatórios da Cremoo. A aplicação usa Vercel Functions e Supabase. Para desenvolvimento local com as funções, execute `npm ci` e `vercel dev` com as variáveis de um projeto Supabase configuradas.
+Delivery, PDV, caixa, estoque e relatórios da MooBerry. A aplicação usa Vercel Functions e Supabase. Para desenvolvimento local com as funções, execute `npm ci` e `vercel dev` com as variáveis de um projeto Supabase configuradas.
 
 ## Supabase
 
@@ -40,10 +40,10 @@ As variáveis com prefixo `VITE_` são públicas. Mantenha as demais somente nas
 - O login usa os [limites nativos do Supabase Auth](https://supabase.com/docs/guides/auth/rate-limits). Para acrescentar a verificação contra bots, configure o [Cloudflare Turnstile no Supabase](https://supabase.com/docs/guides/auth/auth-captcha) e defina a chave pública `VITE_TURNSTILE_SITE_KEY` na Vercel. A chave secreta do Turnstile fica no Supabase. Valide cadastro, login, recuperação e reenvio na implantação de testes antes de ativar no projeto real.
 - A política de conteúdo permite Supabase, Turnstile, Google Fonts e o serviço de CEP por geolocalização usados no projeto. Se o domínio da API do Supabase for alterado para um domínio próprio, atualize a política em `vercel.json` na mesma implantação.
 
-## E-mails da CREMOO
+## E-mails da MooBerry
 
 - No Supabase, em **Authentication → Emails**, configure o [SMTP da Resend](https://supabase.com/docs/guides/auth/auth-smtp) com um domínio verificado e mantenha a confirmação de cadastro habilitada. Configure a **Site URL** com o endereço público da loja para carregar a marca nos e-mails.
-- Em **Email Templates**, copie [signup.html](supabase/templates/signup.html) para **Confirm signup**, com o assunto `Seu código de cadastro CREMOO`. Copie [recovery.html](supabase/templates/recovery.html) para **Reset password**, com o assunto `Seu código de recuperação CREMOO`. Preserve `{{ .Token }}`, que o Supabase substitui pelo código de uso único.
+- Em **Email Templates**, copie [signup.html](supabase/templates/signup.html) para **Confirm signup**, com o assunto `Seu código de cadastro MooBerry`. Copie [recovery.html](supabase/templates/recovery.html) para **Reset password**, com o assunto `Seu código de recuperação MooBerry`. Preserve `{{ .Token }}`, que o Supabase substitui pelo código de uso único.
 - Em **Configurações → Marketing**, visualize e baixe os dez modelos. Para uma prévia personalizada, selecione um cliente com e-mail confirmado e adesão em **Meu perfil → Preferências de e-mail**. Configure `CREMOO_PUBLIC_URL` na Vercel se a loja usar um domínio próprio. Esse domínio aparece nos links e nas imagens do e-mail.
 - A segmentação usa pedidos concluídos no PDV ou pagos no delivery, tempo desde a última compra, intervalo entre dias de compra e produtos que se repetem. Faixa etária, gênero e relacionamento são opcionais e vêm do perfil informado pelo cliente.
 - Em **Configurações → Marketing → Campanhas automáticas**, escolha o modelo, o assunto, a mensagem e o cupom de cada comportamento. Assunto e mensagem aceitam `{nome}`, `{favorito}`, `{dias}` e `{pedidos}`. O painel permite revisar a campanha de um cliente antes de habilitar o envio.
@@ -59,7 +59,7 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 
 - Em **Configurações → Gateways**, vincule o Mercado Pago. Use o Access Token de produção e a assinatura secreta do webhook da aplicação correspondente a cada canal. As credenciais são armazenadas no servidor.
 - No Checkout Pro com API de Orders, configure o evento de Orders na URL `/api/delivery-payment/mercado-webhook`. O checkout abre o Mercado Pago para Pix ou cartão de crédito.
-- Para a Point Smart 2, vincule o terminal à loja e ao caixa, configure o modo PDV e reinicie a maquininha. Informe o ID completo do terminal no painel CREMOO e use `/api/delivery-payment/point-webhook` para as notificações de Orders da aplicação Point. O PDV registra o pagamento após consultar o resultado no Mercado Pago.
+- Para a Point Smart 2, vincule o terminal à loja e ao caixa, configure o modo PDV e reinicie a maquininha. Informe o ID completo do terminal no painel MooBerry e use `/api/delivery-payment/point-webhook` para as notificações de Orders da aplicação Point. O PDV registra o pagamento após consultar o resultado no Mercado Pago.
 - O fechamento calcula as cédulas disponíveis. Gere o boleto de depósito na conta Mercado Pago. Para repasses, transfira pela conta Mercado Pago e registre o comprovante em **Clientes**. Boletos já emitidos continuam no histórico.
 - Em **Configurações → Marketing → Resend**, informe um remetente de domínio verificado e uma chave com permissão de envio. A validação envia uma mensagem de teste para o simulador da Resend.
 - O catálogo e os registros começam vazios. Cadastre os produtos, acompanhamentos e estoque reais no painel da loja. Registros antigos do navegador não são importados automaticamente.

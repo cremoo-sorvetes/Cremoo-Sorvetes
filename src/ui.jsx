@@ -10,6 +10,7 @@ import { cupVolume } from './cup-sizes.js';
 import { CollectionIcon } from './collection-icon';
 import { paidAddonCollection } from './paid-addons';
 import { validCatalogSignal } from './shop-realtime';
+import { brandLogo, brandName, brandText } from './brand.js';
 
 const Context = createContext(null);
 export const useShop = () => useContext(Context);
@@ -393,12 +394,12 @@ export function ProductPhoto({ photo, fallback }) {
   return <img className="product-photo" src={photo} alt="" loading="lazy" decoding="async" />;
 }
 
-export function Brand({ settings, linked = true, onRed = false }) {
-  const asset = onRed
-    ? { src: '/art/cremoo-logo-web-vermelho.png', width: 560, height: 187 }
-    : { src: '/art/cremoo-logo-web-creme.png', width: 560, height: 187 };
-  const logo = settings.name === 'CREMOO' ? <img {...asset} alt="CREMOO" /> : settings.name;
-  return linked ? <a className="brand" href={href('delivery')} aria-label={`${settings.name} · Loja online`}>{logo}</a>
+export function Brand({ settings, linked = true }) {
+  const name = brandText(settings.name);
+  const logo = name === brandName
+    ? <img src={brandLogo} width="640" height="212" alt="MooBerry Sorvetes" />
+    : name;
+  return linked ? <a className="brand" href={href('delivery')} aria-label={`${name} · Loja online`}>{logo}</a>
     : <span className="brand">{logo}</span>;
 }
 

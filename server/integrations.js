@@ -32,7 +32,7 @@ export async function checkResend(settings, fetcher = fetch) {
     headers: { accept: 'application/json', authorization: 'Bearer ' + settings.key,
       'content-type': 'application/json', 'idempotency-key': 'cremoo-sender-check/' + hash },
     body: JSON.stringify({ from: settings.name + ' <' + settings.sender + '>', to: ['delivered@resend.dev'],
-      subject: 'Cremoo · teste de integração', text: 'Teste de configuração do remetente no painel da Cremoo.' })
+      subject: 'MooBerry · teste de integração', text: 'Teste de configuração do remetente no painel da MooBerry.' })
   }, 'Resend', fetcher);
   if ([401, 403].includes(status)) throw failure(422, 'A Resend recusou a chave ou o remetente. Confira a permissão de envio e o domínio verificado.');
   if ([400, 422].includes(status)) throw failure(422, 'A Resend recusou o remetente. Confira o endereço e a configuração do domínio.');

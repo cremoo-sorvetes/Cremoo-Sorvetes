@@ -51,7 +51,7 @@ export function IntegrationSettings() {
     <p className="muted">Configure o remetente de e-mail dos canais de marketing da loja.</p>
     {ready && <form onSubmit={save}>
       <div className="form-grid settings-field-grid">
-        <label>Nome do remetente<input name="name" value={draft.name ?? config?.name ?? 'Cremoo'} onChange={input} maxLength={80} required /></label>
+        <label>Nome do remetente<input name="name" value={draft.name ?? config?.name ?? 'MooBerry'} onChange={input} maxLength={80} required /></label>
         <label>E-mail remetente<input name="sender" type="email" value={draft.sender ?? config?.sender ?? ''} onChange={input} maxLength={254} required />
           <small>Use um endereço de um domínio verificado na Resend.</small></label>
       </div>

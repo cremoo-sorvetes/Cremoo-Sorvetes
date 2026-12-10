@@ -1,10 +1,6 @@
 import React from 'react';
 
 const artwork = {
-  Todos: <>
-    <path d="M16 10c-3.3-4.4-9.8-4.9-12 1.3-2.4 6.6 2 13.6 12 13.6s14.4-7 12-13.6C25.8 5.1 19.3 5.6 16 10Z" fill="currentColor" fillOpacity=".12" />
-    <path d="M4.8 10c3-.8 3.4 1.5 4.6 2.5 1.6 1.5 2.8-1.6 4.5-1.6 2 0 1.8 3.4 3.9 3.4 2 0 2-3.8 4.3-3.8 1.7 0 2.9 1.6 4.7.4M11.4 17.8c2.4 3.6 6.8 3.6 9.2 0M25 4.8l1.3-2.3M28.8 7.1l2.3-.8" />
-  </>,
   Milkshakes: <>
     <path d="m17 11 3.3-8.2 4-1M19.4 4.8l2 1.2" />
     <path d="M7.6 12a8.4 8.4 0 0 1 16.8 0M8 15h16l-2.9 12.4a1.6 1.6 0 0 1-1.5 1.3h-7.2a1.6 1.6 0 0 1-1.5-1.3Z" fill="currentColor" fillOpacity=".12" />
@@ -45,6 +41,7 @@ const artwork = {
 };
 
 export function CollectionIcon({ name }) {
+  if (name === 'Todos') return <img src="/mooberry-64.png" width="32" height="32" alt="" />;
   return <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor"
     strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     {artwork[name]}

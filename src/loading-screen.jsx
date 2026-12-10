@@ -129,7 +129,7 @@ export function LoadingScreen({ settings, onComplete, interactive = false, stati
     className={exiting ? 'shop-loading shop-loading-exit' : 'shop-loading'}>
     <div className="shop-loading-frame">
       {!staticOnly && !failed && <video className="shop-loading-video"
-        ref={videoRef} src="/art/carregamento-cremoo.mp4" width="1920" height="1080"
+        ref={videoRef} src="/art/mooberry/intro.mp4" width="1920" height="1080"
         autoPlay={!interactive} muted={!interactive} playsInline preload={interactive && !started ? 'metadata' : 'auto'}
         disablePictureInPicture disableRemotePlayback aria-hidden="true"
         onPlaying={() => setHasFrame(true)} />}
@@ -142,7 +142,7 @@ export function LoadingScreen({ settings, onComplete, interactive = false, stati
         ? <button className="button primary" type="button" onClick={() => startRef.current?.()}>
           Abra a felicidade <ArrowRight size={20} aria-hidden="true" />
         </button>
-        : <p className="shop-loading-feedback" role="status">Carregando a Cremoo…</p>}
+        : <p className="shop-loading-feedback" role="status">Carregando a MooBerry…</p>}
     </div>
   </main>;
 }

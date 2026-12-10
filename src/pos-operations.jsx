@@ -36,7 +36,7 @@ export function DeliveryControl() {
   return <>
     <button className="button outline" type="button" aria-haspopup="dialog" disabled={deliveryOpen === null}
       onClick={() => { setError(''); setShown(true); }}>
-      <img src="/favicon-32.png?v=2" width="20" height="20" alt="" />
+      <img src="/mooberry-32.png" width="20" height="20" alt="" />
       {deliveryOpen === null ? 'Delivery' : deliveryOpen ? 'Delivery aberto' : 'Delivery fechado'}
     </button>
     {shown && <Dialog title="Recebimento de delivery" close={() => setShown(false)}>

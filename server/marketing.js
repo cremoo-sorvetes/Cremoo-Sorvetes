@@ -8,9 +8,9 @@ export const campaigns = {
   favorite: { label: 'Favorito', title: 'Seu favorito está no cardápio', intro: 'Revisite o sabor que você mais pediu ou mude os acompanhamentos para descobrir outra combinação.', button: 'Ver meu favorito' },
   routine: { label: 'Hora de pedir de novo', title: 'Vai uma pausa cremosa?', intro: 'Se hoje der vontade de sorvete, você pode partir de uma combinação que já conhece.', button: 'Escolher meu sorvete' },
   explore: { label: 'Explorador de sabores', title: 'Qual sabor falta provar?', intro: 'Faça uma combinação diferente e explore os sabores disponíveis no cardápio.', button: 'Descobrir sabores' },
-  loyal: { label: 'Cliente frequente', title: 'Obrigado por voltar à CREMOO', intro: 'Você já fez da CREMOO parte de vários momentos. Sua próxima combinação começa no cardápio.', button: 'Ver o cardápio' },
+  loyal: { label: 'Cliente frequente', title: 'Obrigado por voltar à MooBerry', intro: 'Você já fez da MooBerry parte de vários momentos. Sua próxima combinação começa no cardápio.', button: 'Ver o cardápio' },
   missing: { label: 'Sentimos sua falta', title: 'Faz tempo que não tomamos sorvete juntos', intro: 'Quando bater vontade, confira o que está disponível hoje e monte seu copo do seu jeito.', button: 'Ver o cardápio de hoje' },
-  winback: { label: 'Convite para voltar', title: 'Que tal uma nova combinação?', intro: 'Quer voltar com um clássico ou experimentar algo diferente? Seu próximo pedido pode começar com o sabor que mais combina com o seu dia.', button: 'Voltar à CREMOO' }
+  winback: { label: 'Convite para voltar', title: 'Que tal uma nova combinação?', intro: 'Quer voltar com um clássico ou experimentar algo diferente? Seu próximo pedido pode começar com o sabor que mais combina com o seu dia.', button: 'Voltar à MooBerry' }
 };
 
 export function learnPurchases(allOrders, userId, now = Date.now()) {

@@ -11,6 +11,10 @@
   ],
   "rewrites": [
     { "source": "/cliqueaqui", "destination": "/cliqueaqui.html" },
+    { "source": "/art/:oldLogo(cremoo-logo(?:-web-vermelho|-web-creme|-fundo-vermelho|-fundo-creme|-v2)?|brand).png", "destination": "/art/mooberry/logo.png" },
+    { "source": "/art/cremoo-delivery-social.jpg", "destination": "/art/mooberry/social.jpg" },
+    { "source": "/art/emails/cremoo.jpg", "destination": "/art/emails/mooberry.jpg" },
+    { "source": "/favicon-:size(32|64).png", "destination": "/mooberry-:size.png" },
     { "source": "/robots.txt", "destination": "/api/catalog-seo?view=robots" },
     { "source": "/sitemap.xml", "destination": "/api/catalog-seo?view=sitemap" },
     { "source": "/cardapio", "destination": "/api/catalog-seo?view=catalog" },

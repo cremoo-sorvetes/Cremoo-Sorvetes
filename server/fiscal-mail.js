@@ -48,15 +48,15 @@ export async function fiscalReceiptEmail(db, orderId, { immediate = false, invoi
     if (job.submitted_at && Date.now() - Date.parse(job.submitted_at) >= 23 * 3600_000) {
       throw failure(409, 'Confira na Resend se o envio anterior foi recebido antes de reenviar.');
     }
-    const content = job.payload ?? { from: `${resend.name} <${resend.sender}>`, to: [user.email], subject: `CREMOO · Nota fiscal do pedido #${id}` };
+    const content = job.payload ?? { from: `${resend.name} <${resend.sender}>`, to: [user.email], subject: `MooBerry · Nota fiscal do pedido #${id}` };
     if (job.payload && job.payload.to[0] !== user.email) throw failure(409, 'O e-mail da conta mudou após a primeira tentativa. Confira o envio anterior.');
-    const introduction = `A nota fiscal do seu pedido #${id} na CREMOO foi autorizada.`;
+    const introduction = `A nota fiscal do seu pedido #${id} na MooBerry foi autorizada.`;
     if (!job.payload && invoice.document.provider === 'native') {
       const pdf = await nativeFiscal(`/documents/CREMOONFCE${id}/pdf80`, undefined, { mode: 'production', binary: true, fetcher });
       const file = Buffer.from(await pdf.arrayBuffer());
       if (file.length > 4_000_000 || file.subarray(0, 5).toString() !== '%PDF-') throw failure(503, 'O PDF da nota ainda está indisponível.');
       content.text = `${introduction}\n\nA notinha em PDF está anexada.\n\nChave de acesso: ${invoice.document.key}`;
-      content.attachments = [{ filename: `cremoo-nota-${id}.pdf`, content: file.toString('base64') }];
+      content.attachments = [{ filename: `mooberry-nota-${id}.pdf`, content: file.toString('base64') }];
     } else if (!job.payload) {
       const official = URL.parse(invoice.document.danfe ?? '');
       if (official?.origin !== 'https://api.focusnfe.com.br' || official.username || official.password) {

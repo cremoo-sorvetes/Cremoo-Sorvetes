@@ -69,7 +69,7 @@ function renderCremooDanfe(string $xml, int $paperWidth): string
     $danfe->setPaperWidth($paperWidth);
     $danfe->setMargins(3);
     $danfe->setFont('arial');
-    $logoPath = __DIR__ . '/../assets/cremoo.png';
+    $logoPath = __DIR__ . '/../assets/mooberry.png';
     if (!is_readable($logoPath)) {
         return $danfe->render();
     }

@@ -9,8 +9,8 @@ import { CampaignControls, CouponControls } from './campaign-controls';
 
 const endpoint = '/api/integrations?provider=marketing';
 const authTemplates = [
-  { id: 'signup', label: 'Confirmação de cadastro', subject: 'Seu código de cadastro CREMOO', html: signup },
-  { id: 'recovery', label: 'Recuperação de senha', subject: 'Seu código de recuperação CREMOO', html: recovery }
+  { id: 'signup', label: 'Confirmação de cadastro', subject: 'Seu código de cadastro MooBerry', html: signup },
+  { id: 'recovery', label: 'Recuperação de senha', subject: 'Seu código de recuperação MooBerry', html: recovery }
 ];
 
 export function MarketingSettings() {
@@ -62,7 +62,7 @@ export function MarketingSettings() {
     const link = document.createElement('a');
     const url = URL.createObjectURL(new Blob([current.html], { type: 'text/html;charset=utf-8' }));
     link.href = url;
-    link.download = 'cremoo-' + current.id + '.html';
+    link.download = 'mooberry-' + current.id + '.html';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

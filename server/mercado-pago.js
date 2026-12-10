@@ -87,7 +87,7 @@ export function onlineOrderPayload(order, payer, reference) {
   const pix = order.method === 'Pix';
   return {
     type: 'online', processing_mode: 'manual', external_reference: reference, total_amount: total, payer: { email: payer },
-    items: [{ title: `CREMOO · Pedido #${order.id}`, unit_price: total, quantity: 1 }],
+    items: [{ title: `MooBerry · Pedido #${order.id}`, unit_price: total, quantity: 1 }],
     expiration_time: `PT${checkoutMinutes}M`,
     config: { online: { success_url: returnUrl, failure_url: returnUrl, pending_url: returnUrl, auto_return: 'approved' },
       payment_method: { not_allowed_types: ['ticket', 'atm', 'debit_card', 'prepaid_card', 'account_money', 'wallet',

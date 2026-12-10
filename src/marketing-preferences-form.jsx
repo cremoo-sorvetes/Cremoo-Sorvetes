@@ -28,7 +28,7 @@ export function MarketingPreferences({ customer, save }) {
       finally { saving.current = false; setBusy(false); }
     }}>
       <label className="check"><input type="checkbox" disabled={busy} checked={draft.subscribed} onChange={event => change('subscribed', event.target.checked)} />
-        Receber novidades da CREMOO por e-mail</label>
+        Receber novidades da MooBerry por e-mail</label>
       {draft.subscribed && <>
         <label className="check"><input type="checkbox" disabled={busy} checked={Boolean(draft.adult)} onChange={event => change('adult', event.target.checked)} />
           Tenho 18 anos ou mais e quero receber sugestões personalizadas</label>

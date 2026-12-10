@@ -3,6 +3,7 @@ import { hasCost } from './inventory-cost.js';
 import { applyStockUses, lastStockUses, stockCost, stockPlan } from './recipe-stock.js';
 import { orderReferral } from './partner-program.js';
 import { pointInProgress, pointMethods } from './point-methods.js';
+import { brandName } from './brand.js';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons.js';
 
 export const categories = ['Sorvetes', 'Açaí', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
@@ -33,7 +34,7 @@ export const initialData = {
   session: null, deliveryAddress: null, posCustomerId: null,
   hiddenPosCollections: [],
   partners: {}, courierPayouts: [],
-  settings: { name: 'CREMOO', unit: '', operator: '', fee: 0, deliveryOpen: true },
+  settings: { name: brandName, unit: '', operator: '', fee: 0, deliveryOpen: true },
   shift: null
 };
 

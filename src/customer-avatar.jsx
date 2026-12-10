@@ -126,7 +126,7 @@ export function AvatarPicker({ customer, close, onChoose }) {
 
   return <Dialog title="Escolher avatar" close={close}>
     <form onSubmit={save}>
-      <div className="avatar-grid" role="group" aria-label="Avatares Cremoo">
+      <div className="avatar-grid" role="group" aria-label="Avatares MooBerry">
         {options.map(({ id, label }) => <button type="button" key={id} className="avatar-option" aria-pressed={selected === id}
           disabled={busy} onClick={() => setChoice(id)}>
           {id === 'photo' ? <span className="avatar-option-photo"><Camera size={28} aria-hidden="true" /></span>

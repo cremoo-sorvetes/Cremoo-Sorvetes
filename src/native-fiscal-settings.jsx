@@ -27,7 +27,7 @@ export function NativeFiscalArchive({ mode }) {
       if (action === 'logs') setEvents((await callFiscal(mode, { action: 'native-logs' })).events);
       else {
         const { file } = await callFiscal(mode, { action: 'native-export', month });
-        downloadBase64(file, 'cremoo-nfce-' + (mode === 'production' ? 'producao-' : 'homologacao-') + month + '.zip', 'application/zip');
+        downloadBase64(file, 'mooberry-nfce-' + (mode === 'production' ? 'producao-' : 'homologacao-') + month + '.zip', 'application/zip');
       }
     } catch (failure) { setError(failure.message); }
     finally { setBusy(''); }

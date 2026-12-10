@@ -13,12 +13,12 @@
 .delivery-live-kpis > div + div { border-inline-start: 1px solid var(--border); padding-inline-start: 12px; }
 .delivery-live-kpis span, .delivery-live-side h3 { display: flex; align-items: center; gap: 7px; font-weight: 750; }
 .delivery-live-kpis svg, .delivery-live-side h3 svg { color: var(--brand-deep); flex-shrink: 0; }
-.delivery-live-kpis strong { font: 800 clamp(1.65rem, 3vw, 2.65rem)/1 Outfit, sans-serif; }
+.delivery-live-kpis strong { font: 800 clamp(1.65rem, 3vw, 2.65rem)/1 "Baloo 2", sans-serif; }
 .delivery-live small { color: var(--muted); }
 .delivery-live ol { margin: 12px 0 0; padding: 0; list-style: none; }
 .delivery-live-funnel li { display: grid; gap: 3px; margin-top: 11px; }
 .delivery-live-funnel li > div:first-child, .delivery-live-methods article > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.delivery-live-track { height: 7px; border-radius: 99px; background: #eeddd1; overflow: hidden; }
+.delivery-live-track { height: 7px; border-radius: 99px; background: #e9d6e6; overflow: hidden; }
 .delivery-live-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand-deep), var(--brand)); }
 .delivery-live-funnel li:last-child .delivery-live-track i { background: #367653; }
 .delivery-live-side, .delivery-live-methods { display: grid; gap: 10px; }
@@ -32,11 +32,11 @@
 .delivery-live-cities li b { font-size: .85rem; white-space: nowrap; }
 .delivery-traffic { margin-bottom: 18px; }
 .delivery-traffic dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 5px; }
-.delivery-traffic dl > div { display: grid; align-content: space-between; gap: 4px; padding: 8px; border-radius: 9px; background: #f5e9dc; color: #67483c; }
+.delivery-traffic dl > div { display: grid; align-content: space-between; gap: 4px; padding: 8px; border-radius: 9px; background: #f0e1ee; color: #5b3e65; }
 .delivery-traffic dl > [data-traffic="human"] { background: #e8f3e8; color: #235738; }
 .delivery-traffic dl > [data-traffic="bot"] { background: var(--pink); color: var(--brand-deep); }
 .delivery-traffic dt { font-size: .79rem; line-height: 1.2; font-weight: 750; overflow-wrap: anywhere; }
-.delivery-traffic dd { margin: 0; font: 800 1.35rem/1 Outfit, sans-serif; }
+.delivery-traffic dd { margin: 0; font: 800 1.35rem/1 "Baloo 2", sans-serif; }
 .delivery-city-traffic { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; }
 .delivery-live-methods article { border-top: 1px solid var(--border); padding-top: 9px; }
 .delivery-live-methods article strong { color: var(--brand-deep); white-space: nowrap; }

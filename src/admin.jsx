@@ -49,7 +49,7 @@ export function AdminShell({ page, children }) {
   const financial = page === 'finance' || page === 'cash' || page === 'reports';
   return <div className={`admin-shell admin-${page}`}>
     <header className="admin-header row between">
-      <Brand settings={data.settings} onRed />
+      <Brand settings={data.settings} />
       <strong className="admin-title">{pointOfSale ? 'VENDAS • PDV' : financial ? 'Painel Financeiro & Vendas' : 'Sistema de Gestão / PDV'}</strong>
       <div className="row header-controls">
         <span className="operator"><small>{pointOfSale ? 'Atendente' : 'Unidade: ' + data.settings.unit}</small><b>{data.settings.operator}</b></span>
@@ -322,7 +322,7 @@ function periodOrders(orders, period) {
   return orders.filter(order => new Date(order.onlinePayment?.paidAt ?? order.pointPayment?.paidAt ?? order.created) >= now);
 }
 
-const flavorColors = ['#da2045', '#653423', '#f0c288', '#d89f80', '#e18f36'];
+const flavorColors = ['#b82ad0', '#592a6a', '#dd9bd3', '#c890c0', '#b03fd8'];
 
 function RevenueChart({ values, labels }) {
   const max = Math.max(600, Math.ceil(Math.max(...values) / 10000) * 100);
@@ -334,13 +334,13 @@ function RevenueChart({ values, labels }) {
     return `${path} C${middle},${lastY} ${middle},${y} ${x},${y}`;
   }, '');
   return <svg className="revenue-chart" viewBox="0 0 560 288" role="img" aria-label="Faturamento por hora, em reais">
-    <defs><linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stopColor="#e23550" stopOpacity=".61" /><stop offset="1" stopColor="#ff9e83" stopOpacity=".06" /></linearGradient></defs>
+    <defs><linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox"><stop stopColor="#c23fd8" stopOpacity=".61" /><stop offset="1" stopColor="#e39fd9" stopOpacity=".06" /></linearGradient></defs>
     {Array.from({ length: 7 }, (_, index) => {
       const y = 30 + index * 220 / 6;
       return <g key={index}><line x1="48" y1={y} x2="540" y2={y} /><text x="37" y={y + 4} textAnchor="end">{Math.round(max * (6 - index) / 6)}</text></g>;
     })}
     <path d={line + ' L540,250 H48 Z'} fill="url(#revenue-fill)" />
-    <path d={line} fill="none" stroke="#be2140" strokeWidth="3" />
+    <path d={line} fill="none" stroke="#a22ab5" strokeWidth="3" />
     {labels.map(([index, label]) => <text key={label} x={points[index][0]} y="276" textAnchor="middle">{label}</text>)}
   </svg>;
 }
@@ -380,7 +380,7 @@ export function Reports({ dashboard }) {
   ];
   return <><div className="section-heading finance-heading"><h1>{dashboard ? 'Visão financeira' : 'Relatórios de vendas'}</h1>
     <div className="row actions"><label><span className="sr-only">Período</span><select value={period} onChange={event => setPeriod(event.target.value)}><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select></label>
-      {!dashboard && <button className="button outline" onClick={() => exportCsv('vendas-cremoo.csv', [['Pedido', 'Data', 'Canal', 'Status', 'Pagamento', 'Total (R$)'], ...orders.map(order => [order.id, date(order.created), order.channel, order.status, order.payments ? order.payments.map(({ method, amount }) => `${method} ${money(amount)}`).join(' / ') : order.method, (order.total / 100).toFixed(2).replace('.', ',')])])}>Exportar CSV</button>}</div></div>
+      {!dashboard && <button className="button outline" onClick={() => exportCsv('vendas-mooberry.csv', [['Pedido', 'Data', 'Canal', 'Status', 'Pagamento', 'Total (R$)'], ...orders.map(order => [order.id, date(order.created), order.channel, order.status, order.payments ? order.payments.map(({ method, amount }) => `${method} ${money(amount)}`).join(' / ') : order.method, (order.total / 100).toFixed(2).replace('.', ',')])])}>Exportar CSV</button>}</div></div>
     <div className="metrics finance-metrics">{metrics.map(([label, value, Icon]) => <article className="panel" key={label}><Icon size={34} /><span>{label}</span><strong>{value}</strong></article>)}</div>
     {dashboard && <DailySales orders={data.orders} operations={data.cashOperations} />}
     {dashboard && <Suspense fallback={<section className="panel" role="status">Carregando atividade do delivery…</section>}><DeliveryLive /></Suspense>}

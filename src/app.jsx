@@ -6,8 +6,9 @@ import { LoadingScreen } from './loading-screen';
 import { DeliveryCurtain } from './delivery-curtain';
 import { settingsSections } from './settings-sections';
 import { observeDelivery, trackDelivery } from './delivery-activity';
+import { brandName } from './brand.js';
 import './app.css';
-import './cremoo.css';
+import './mooberry.css';
 import './motion.css';
 
 const route = (load, name) => lazy(() => load().then(module => ({ default: module[name] })));
@@ -91,6 +92,10 @@ function ShopScreen({ page, isAdmin }) {
   const finishDeliveryPlayback = useCallback(() => setDeliveryPlaybackDone(true), []);
   const dismissDeliveryIntro = useCallback(() => setDeliveryIntroDismissed(true), []);
   const finishDesktopOpening = useCallback(() => setDesktopOpeningDone(true), []);
+
+  useEffect(() => {
+    document.title = isAdmin ? brandName + ' · Painel da loja' : brandName + ' Sorvetes · Delivery';
+  }, [isAdmin]);
 
   useEffect(() => {
     if (isDelivery) void loadCustomer().catch(() => {});

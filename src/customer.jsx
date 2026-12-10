@@ -104,7 +104,7 @@ export function CustomerShell({ page, children }) {
   return <div className={`customer-shell customer-${page}`}>
     {!auth && <header className="shop-header">
       <div className="wrap row between">
-        <Brand settings={data.settings} onRed />
+        <Brand settings={data.settings} />
         <button className="delivery-address" onClick={() => setAddressOpen(true)}>
           <span>Entregar em</span><strong><span>{addressLabel || 'Escolher endereço'}</span> <CaretDown size={15} /></strong>
         </button>
@@ -172,8 +172,21 @@ export function Catalog({ searching }) {
   ] : [[activeCategory === 'Todos' ? 'Resultados da busca' : activeCategory, regularProducts]];
   return <section className="catalog-section">
     {searching && <h1>Buscar sabores</h1>}
-    <div className="search catalog-search">
-      <MagnifyingGlass size={23} /><input aria-label="Buscar no cardápio" autoFocus={searching} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar no CREMOO..." />
+    {!searching && <div className="catalog-hero">
+      <picture className="catalog-hero-art">
+        <source media="(max-width: 560px)" srcSet="/art/mooberry/hero-mobile.webp" />
+        <img src="/art/mooberry/hero.webp" width="1440" height="810" alt="" fetchPriority="high" />
+      </picture>
+      <div className="catalog-hero-copy">
+        <h1>Mais sabor em <span>cada momento.</span></h1>
+        <a href="#cardapio-moo" onClick={event => {
+          event.preventDefault();
+          document.getElementById('cardapio-moo')?.focus();
+        }}>Ver cardápio <span aria-hidden="true">↓</span></a>
+      </div>
+    </div>}
+    <div className="search catalog-search" id="cardapio-moo" tabIndex={-1}>
+      <MagnifyingGlass size={23} /><input aria-label="Buscar no cardápio" autoFocus={searching} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar na MooBerry…" />
       <button className="icon" aria-label="Ordenar produtos" onClick={() => setSorting(true)}><Sliders size={23} /></button>
     </div>
     {visibleCategories.length > 0 && <div className="category-rail" aria-label="Categorias">{visibleCategories.map(name => (
@@ -688,7 +701,7 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
       <label htmlFor={passwordId}>Senha</label><div className="password-row"><input id={passwordId} name="password" type={visible ? 'text' : 'password'} autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} required /><button type="button" className="icon outline" aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setVisible(!visible)}>{visible ? <EyeSlash size={21} /> : <Eye size={21} />}</button></div>
       {signup && <small>Use pelo menos 8 caracteres.</small>}
       {signup && <label className="check signup-marketing"><input name="marketing" type="checkbox" defaultChecked />
-        Receber novidades da CREMOO por e-mail. Você pode mudar essa opção no perfil.
+        Receber novidades da MooBerry por e-mail. Você pode mudar essa opção no perfil.
       </label>}
       {error && <p role="alert" className="error">{error}</p>}
       {challenge}

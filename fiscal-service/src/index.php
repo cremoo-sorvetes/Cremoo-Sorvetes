@@ -187,7 +187,7 @@ header('X-Content-Type-Options: nosniff');
 try {
     $token = getenv('FISCAL_API_TOKEN');
     if (!$token || strlen($token) < 32 || !hash_equals('Bearer ' . $token, $_SERVER['HTTP_AUTHORIZATION'] ?? '')) {
-        jsonResponse(['error' => 'Acesso restrito ao servidor da CREMOO.'], 401);
+        jsonResponse(['error' => 'Acesso restrito ao servidor da MooBerry.'], 401);
     }
     $mode = fiscalEnvironment();
     if (($_SERVER['HTTP_X_CREMOO_FISCAL_MODE'] ?? 'homologation') !== $mode) {

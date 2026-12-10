@@ -20,7 +20,7 @@ export default async function catalogSeo(req, res) {
     const { data } = await loadShop(cloudDatabase());
     const entries = seoCatalog(data, origin);
     const city = process.env.CREMOO_SEO_CITY?.trim().slice(0, 80);
-    const brand = typeof data.settings?.name === 'string' && data.settings.name.trim() ? data.settings.name.trim() : 'CREMOO';
+    const brand = typeof data.settings?.name === 'string' && data.settings.name.trim() ? data.settings.name.trim() : 'MooBerry';
     if (view === 'catalog' || view === 'sitemap') {
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60');
       return view === 'catalog' ? res.status(200).send(catalogPage(origin, entries, city, brand))

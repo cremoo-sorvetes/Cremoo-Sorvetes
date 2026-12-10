@@ -98,7 +98,7 @@ function UnitInventory({ alerts }) {
       <button className="button primary" disabled={!stockedProducts.length} onClick={() => open('stock')}><Plus size={19} /> Entrada de Estoque</button>
       <a className="button outline" href={href('alerts')}>Alertas de Estoque</a>
     </>}
-    <button className="button outline" onClick={() => exportCsv('estoque-cremoo.csv', [['Produto', 'SKU', 'Categoria', 'Estoque', 'Mínimo', 'Custo médio unitário (R$)'], ...products.map(item => [item.name, item.sku, item.category, item.stock, item.minimum, hasCost(item.unitCost) ? (item.unitCost / 100).toFixed(2).replace('.', ',') : ''])])}>Exportar Relatório</button></div></div>
+    <button className="button outline" onClick={() => exportCsv('estoque-mooberry.csv', [['Produto', 'SKU', 'Categoria', 'Estoque', 'Mínimo', 'Custo médio unitário (R$)'], ...products.map(item => [item.name, item.sku, item.category, item.stock, item.minimum, hasCost(item.unitCost) ? (item.unitCost / 100).toFixed(2).replace('.', ',') : ''])])}>Exportar Relatório</button></div></div>
     {!products.length ? <Empty>Nenhum produto para os filtros selecionados.</Empty> : <div className="table-wrap"><table>
       <thead><tr>{['Produto', 'SKU', 'Categoria', 'Qtd. atual', 'Qtd. mínima', 'Custo médio unitário', 'Status', 'Ações'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{products.slice(start, start + 8).map(item => <tr key={item.id}>

@@ -49,15 +49,15 @@ export function catalogSitemap(origin, entries) {
 }
 
 function page({ title, description, canonical, origin, image, body, data, index = true }) {
-  const imageUrl = image || origin + '/art/cremoo-delivery-social.jpg';
+  const imageUrl = image || origin + '/art/mooberry/social.jpg';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title><meta name="description" content="${escape(description)}">
 ${canonical ? `<link rel="canonical" href="${escape(canonical)}"><meta property="og:url" content="${escape(canonical)}">` : ''}
 ${index ? '' : '<meta name="robots" content="noindex">'}
 <meta property="og:type" content="website"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:image" content="${escape(imageUrl)}">
-<meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/favicon-32.png?v=2"><link rel="stylesheet" href="/catalogo.css">
+<meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/mooberry-32.png"><link rel="stylesheet" href="/catalogo.css">
 ${data ? `<script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>` : ''}</head>
-<body><header><div class="wrap"><a href="/cardapio"><img src="/art/cremoo-logo-web-vermelho.png" width="144" height="48" alt="CREMOO"></a><a class="button secondary" href="${appPath}">Abrir delivery</a></div></header><main class="wrap">${body}</main></body></html>`;
+<body><header><div class="wrap"><a href="/cardapio"><img src="/art/mooberry/logo.png" width="144" height="48" alt="MooBerry"></a><a class="button secondary" href="${appPath}">Abrir delivery</a></div></header><main class="wrap">${body}</main></body></html>`;
 }
 
 export function catalogPage(origin, entries, city, brand) {

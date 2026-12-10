@@ -51,7 +51,7 @@ function makeNfce(array $invoice, array $issuer, int $number, Tools $tools): str
         'natOp' => $invoice['natureza_operacao'], 'mod' => 65, 'serie' => $issuer['series'], 'nNF' => $number,
         'dhEmi' => $now->format(DATE_ATOM), 'tpNF' => 1, 'idDest' => 1, 'cMunFG' => $issuer['municipality'],
         'tpImp' => 4, 'tpEmis' => 1, 'tpAmb' => fiscalTpAmb(), 'finNFe' => 1, 'indFinal' => 1,
-        'indPres' => $localDelivery ? 4 : 1, 'indIntermed' => $localDelivery ? 0 : null, 'procEmi' => 0, 'verProc' => 'Cremoo 1.0',
+        'indPres' => $localDelivery ? 4 : 1, 'indIntermed' => $localDelivery ? 0 : null, 'procEmi' => 0, 'verProc' => 'MooBerry 1.0',
     ]);
     $make->tagemit((object)[
         'CNPJ' => $issuer['cnpj'], 'xNome' => $issuer['name'], 'IE' => $issuer['ie'], 'CRT' => $invoice['regime_tributario_emitente'],

@@ -1,17 +1,17 @@
 export const cupDesigns = {
-  50: { top: 28, half: 9, base: 6, color: '#ffe6d7' },
-  100: { top: 25, half: 10, base: 6, color: '#fbe5bd' },
-  150: { top: 22, half: 10, base: 7, color: '#ffc6c4' },
-  200: { top: 19, half: 11, base: 7, color: '#ffddd3' },
-  230: { top: 18, half: 10.5, base: 7.5, color: '#f7c5ce' },
-  300: { top: 16, half: 11, base: 7, color: '#fbe5bd' },
-  350: { top: 14.5, half: 11.5, base: 7.5, color: '#ffdcbf' },
-  400: { top: 13, half: 12, base: 8, color: '#ffd1cd' },
-  500: { top: 10, half: 13, base: 9, color: '#f9dfa9' },
-  550: { top: 9, half: 14, base: 9.5, color: '#ffc7b5' },
-  700: { top: 6, half: 15, base: 11, color: '#f7b8b5' },
-  770: { top: 5, half: 16, base: 11.5, color: '#f5b3c8' },
-  1000: { top: 4, half: 17, base: 12, color: '#f9d3a4' }
+  50: { top: 28, half: 9, base: 6, color: '#f6e0f3' },
+  100: { top: 25, half: 10, base: 6, color: '#efc9ea' },
+  150: { top: 22, half: 10, base: 7, color: '#f2d1ed' },
+  200: { top: 19, half: 11, base: 7, color: '#f5ddf2' },
+  230: { top: 18, half: 10.5, base: 7.5, color: '#eecee4' },
+  300: { top: 16, half: 11, base: 7, color: '#efc9ea' },
+  350: { top: 14.5, half: 11.5, base: 7.5, color: '#f1cdec' },
+  400: { top: 13, half: 12, base: 8, color: '#f4d8f0' },
+  500: { top: 10, half: 13, base: 9, color: '#eab8e3' },
+  550: { top: 9, half: 14, base: 9.5, color: '#eec6e9' },
+  700: { top: 6, half: 15, base: 11, color: '#ebc1e5' },
+  770: { top: 5, half: 16, base: 11.5, color: '#e9bfdc' },
+  1000: { top: 4, half: 17, base: 12, color: '#e9b4e2' }
 };
 
 export const cupVolumes = Object.keys(cupDesigns).map(Number);

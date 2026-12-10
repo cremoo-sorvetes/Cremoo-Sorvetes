@@ -93,7 +93,7 @@ export function IngredientInventory({ alerts }) {
     <div className="filter-row">
       <label className="search"><MagnifyingGlass size={20} /><input aria-label="Buscar insumo ou SKU"
         placeholder="Buscar insumo ou SKU" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <button className="button outline" disabled={!matches.length} onClick={() => exportCsv('insumos-cremoo.csv', [
+      <button className="button outline" disabled={!matches.length} onClick={() => exportCsv('insumos-mooberry.csv', [
         ['Insumo', 'SKU', 'Unidade', 'Saldo', 'Mínimo', 'Custo por unidade (R$)'],
         ...matches.map(item => [item.name, item.sku, item.unit, item.stock, item.minimum, hasCost(item.unitCost) ? (item.unitCost / 100).toFixed(6) : ''])
       ])}>Exportar relatório</button>
