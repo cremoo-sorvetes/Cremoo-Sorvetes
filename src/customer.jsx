@@ -490,8 +490,54 @@ function DeliveryCheckout() {
   </div>;
 }
 
+function HistoryOrder({ order, catalog, open, onToggle, deliveryOpen, reorder }) {
+  const detailsId = useId();
+  const waiting = awaitingDeliveryPayment(order);
+  const time = date(order.created);
+  const total = money(order.total);
+  const statusStyle = waiting || order.status === 'Cancelado' ? ' warn' : order.status === 'Entregue' ? ' good' : '';
+  return <article className="history-card" data-open={open}>
+    <h2>
+      <button className="history-order-toggle" type="button" aria-expanded={open} aria-controls={detailsId} onClick={onToggle}>
+        <span className="history-order-number">Pedido #{order.id}</span>
+        <strong className="history-order-amount">{total}</strong>
+        <time dateTime={order.created}>{time}</time>
+        <span className={`history-order-status badge${statusStyle}`}>{order.status}</span>
+        <CaretDown className="history-order-caret" size={17} aria-hidden="true" />
+      </button>
+    </h2>
+    <div className="history-order-details" id={detailsId} hidden={!open}>
+      {open && <>
+        {waiting && <DeliveryPaymentActions order={order} />}
+        <ul className="history-order-items">
+          {order.items.map((item, index) => {
+            const product = catalog.find(product => product.id === item.id);
+            const photo = product?.sizes?.find(size => size.id === item.sizeId)?.photo || product?.photo;
+            return <li key={`${item.key ?? item.id}:${index}`}>
+              <ProductPhoto photo={photo} />
+              <span><b>{item.qty}×</b> {item.name}<ItemChoices choices={item.choices} /></span>
+              {Number.isFinite(item.price) && <strong>{money(item.price * item.qty)}</strong>}
+            </li>;
+          })}
+        </ul>
+        {(order.address || order.method || order.fee > 0 || order.discount > 0) && <dl className="history-order-facts">
+          {order.address && <div><dt>Entrega</dt><dd>{order.address}</dd></div>}
+          {order.method && <div><dt>Pagamento</dt><dd>{order.method}{order.onlinePayment ? ' online' : ' na entrega'}</dd></div>}
+          {order.fee > 0 && <div><dt>Taxa de entrega</dt><dd>{money(order.fee)}</dd></div>}
+          {order.discount > 0 && <div><dt>Desconto</dt><dd>−{money(order.discount)}</dd></div>}
+        </dl>}
+        {order.onlinePayment && !waiting && <DeliveryPaymentActions order={order} />}
+        <Suspense><FiscalInvoice order={order} /></Suspense>
+        {!waiting && <button className="button primary history-reorder" type="button" disabled={!deliveryOpen}
+          onClick={() => reorder(order)}>Refazer pedido</button>}
+      </>}
+    </div>
+  </article>;
+}
+
 export function History() {
   const { data, deliveryOpen, customer, setData, tell } = useShop();
+  const [openOrderId, setOpenOrderId] = useState(null);
   const catalog = [...data.products, ...paidAddonProducts(data)];
   const orders = data.orders.filter(order => order.channel === 'Delivery' && order.customerId === data.session)
     .sort((first, second) => Number(awaitingDeliveryPayment(second)) - Number(awaitingDeliveryPayment(first)));
@@ -514,26 +560,18 @@ export function History() {
     go('cart');
   }
   return <div className="history-content">
-    <a className="history-profile" href={href('profile')}><CustomerAvatar customer={customer} />
-      <span>Meu perfil<strong>{customer?.name ?? 'Conta de cliente'}</strong></span><ArrowRight size={21} /></a>
-    <h1>Histórico de Pedidos</h1>
+    <header className="history-heading">
+      <h1>Histórico de pedidos</h1>
+      <a className="history-profile" href={href('profile')}><CustomerAvatar customer={customer} />
+        <span>Meu perfil</span><ArrowRight size={16} aria-hidden="true" /></a>
+    </header>
     {deliveryOpen === false && <p className="notice">O delivery está fechado para novos pedidos.</p>}
     {!orders.length && <div className="history-empty panel"><Receipt size={36} /><h2>Seu primeiro pedido começa no cardápio</h2><a className="button primary" href={href('delivery')}>Ver cardápio</a></div>}
-    <div className="order-list">{orders.map(order => <article className="panel history-card" key={order.id}>
-      <div className="row between"><h2>Pedido #{order.id}</h2><div className="order-meta"><time dateTime={order.created}>{date(order.created)}</time><span className="badge">{order.status}</span></div></div>
-      {awaitingDeliveryPayment(order) && <DeliveryPaymentActions order={order} />}
-      <ul className="plain-list">{order.items.map(item => {
-        const product = catalog.find(product => product.id === item.id);
-        const photo = product?.sizes?.find(size => size.id === item.sizeId)?.photo || product?.photo;
-        return <li className="row" key={item.key ?? item.id}>
-          <ProductPhoto photo={photo} /><span><b>{item.qty}×</b> {item.name}<ItemChoices choices={item.choices} /></span>
-        </li>;
-      })}</ul>
-      <p className="muted">{order.address} · {order.method}{order.onlinePayment ? ' online' : ' na entrega'}</p>
-      {order.onlinePayment && !awaitingDeliveryPayment(order) && <DeliveryPaymentActions order={order} />}
-      <Suspense><FiscalInvoice order={order} /></Suspense>
-      <div className="row between total"><strong>{money(order.total)}</strong>{!awaitingDeliveryPayment(order) && <button className="button primary" disabled={!deliveryOpen} onClick={() => reorder(order)}>Refazer pedido</button>}</div>
-    </article>)}</div>
+    {!!orders.length && <div className="history-order-list">
+      {orders.map(order => <HistoryOrder key={order.id} order={order} catalog={catalog} deliveryOpen={deliveryOpen}
+        open={openOrderId === order.id} onToggle={() => setOpenOrderId(current => current === order.id ? null : order.id)}
+        reorder={reorder} />)}
+    </div>}
   </div>;
 }
 
