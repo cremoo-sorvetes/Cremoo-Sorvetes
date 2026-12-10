@@ -1,5 +1,7 @@
 export const partnerRoles = ['influencer', 'courier'];
-export const deliveryStatuses = ['Recebido', 'Em preparo', 'Saiu para entrega', 'Entregue'];
+export const deliveryReady = 'Pronto para coleta';
+export const deliveryOnRoute = 'Saiu para entrega';
+export const deliveryStatuses = ['Recebido', 'Em preparo', deliveryReady, deliveryOnRoute, 'Entregue'];
 export const isPartnerCode = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 
 const brazilDate = new Intl.DateTimeFormat('en-CA', {

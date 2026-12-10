@@ -70,6 +70,8 @@ export function shopWriteSignals(before, after) {
       if (order.channel === 'Delivery' && snapshotChanged(old, order)) {
         if (order.customerId) affected.add(order.customerId);
         if (old?.customerId) affected.add(old.customerId);
+        if (order.courier?.userId) affected.add(order.courier.userId);
+        if (old?.courier?.userId) affected.add(old.courier.userId);
       }
     }
     for (const order of previous.values()) if (order.channel === 'Delivery' && order.customerId) affected.add(order.customerId);

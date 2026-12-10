@@ -4,7 +4,7 @@ import { money, orderPayments, quantity, subtotal } from './store.js';
 const millimeter = 72 / 25.4;
 const receiptDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 
-export async function thermalPdf(fiscalFile, order, settings, width, logo, { demo = false } = {}) {
+export async function thermalPdf(fiscalFile, order, settings, width, logo, { demo = false, handoff } = {}) {
   const document = await PDFDocument.create();
   const preferences = document.catalog.getOrCreateViewerPreferences();
   preferences.setPrintScaling(PrintScaling.None);
@@ -13,11 +13,11 @@ export async function thermalPdf(fiscalFile, order, settings, width, logo, { dem
     const fiscal = await PDFDocument.load(fiscalFile, { updateMetadata: false });
     for (const page of await document.copyPages(fiscal, fiscal.getPageIndices())) document.addPage(page);
   }
-  if (order) await appendSlip(document, order, settings, width, logo, demo);
+  if (order) await appendSlip(document, order, settings, width, logo, demo, handoff);
   return document.save();
 }
 
-async function appendSlip(combined, order, settings, width, logo, demo) {
+async function appendSlip(combined, order, settings, width, logo, demo, handoff) {
   const regular = await combined.embedFont(StandardFonts.Courier);
   const bold = await combined.embedFont(StandardFonts.CourierBold);
   const paper = width * millimeter;
@@ -48,12 +48,21 @@ async function appendSlip(combined, order, settings, width, logo, demo) {
     lines.push({ image, width: logoWidth, logoHeight, height: logoHeight + 4 });
   } else text(settings.name, { font: bold, center: true, size: 14 });
   if (settings.unit) text(settings.unit, { center: true });
-  text(demo ? 'COMPROVANTE DEMONSTRATIVO' : 'COMANDA DE COPA', { font: bold, center: true, size: demo ? 9 : 11 });
+  text(demo ? 'COMPROVANTE DEMONSTRATIVO' : handoff ? 'VIA DE COLETA' : 'COMANDA DE COPA', { font: bold, center: true, size: demo ? 9 : 11 });
   if (demo) text('SEM VALOR FISCAL', { font: bold, center: true, size: 11 });
   divider();
   text(`Pedido #${order.id}`, { font: bold, size: 13 });
   text(`Origem ${order.channel === 'PDV' ? 'Balcão' : order.channel}`);
   text(receiptDate.format(new Date(order.created)));
+  if (handoff) {
+    if (handoff.name) text('Cliente: ' + handoff.name);
+    if (handoff.address) text('Entrega: ' + handoff.address);
+    if (handoff.code) {
+      divider();
+      text('Código de coleta', { font: bold, center: true });
+      text(handoff.code, { font: bold, center: true, size: 18 });
+    }
+  }
   for (const item of order.items) {
     divider();
     text(`${item.qty} × ${item.name}`, { font: bold, size: 10 });
@@ -76,7 +85,7 @@ async function appendSlip(combined, order, settings, width, logo, demo) {
     divider();
     for (const { method, amount } of orderPayments(order)) text(method, { amount: money(amount) });
     text('Comprovante sem valor fiscal', { center: true, size: 8 });
-  } else text('Via de preparo · Sem valor fiscal', { center: true, size: 8 });
+  } else text(handoff ? 'Via operacional · Sem valor fiscal' : 'Via de preparo · Sem valor fiscal', { center: true, size: 8 });
 
   const maxPageHeight = 2800;
   let pageLines = [];

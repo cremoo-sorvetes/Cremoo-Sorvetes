@@ -15,7 +15,7 @@ import { pointInProgress } from './point-methods.js';
 import { cloudRequest } from './cloud-client';
 import { ProductProfit } from './product-profit';
 import { normalizeLocation } from './delivery-address.js';
-import { deliveryStatuses } from './partner-program.js';
+import { deliveryOnRoute, deliveryReady, deliveryStatuses } from './partner-program.js';
 import { partnerRequest } from './partners-ui';
 import { FiscalInvoice } from './fiscal-settings';
 import { settingsSections } from './settings-sections';
@@ -28,7 +28,8 @@ const ReceiptReprint = lazy(() => import('./order-print').then(module => ({ defa
 function PreparationPrintButton({ order }) {
   const [preview, setPreview] = useState(false);
   return <>
-    <button className="button outline" type="button" onClick={() => setPreview(true)}><Printer size={18} aria-hidden="true" /> Ver comanda de copa</button>
+    <button className="button outline" type="button" onClick={() => setPreview(true)}><Printer size={18} aria-hidden="true" />
+      {order.channel === 'Delivery' ? 'Via de coleta' : 'Ver comanda de copa'}</button>
     {preview && <Suspense><PreparationPrint order={order} close={() => setPreview(false)} /></Suspense>}
   </>;
 }
@@ -225,6 +226,9 @@ function DeliveryAssignment({ order }) {
   const assigned = data.customers.find(customer => customer.id === order.courier?.userId);
   const nextStatus = deliveryStatuses[deliveryStatuses.indexOf(order.status) + 1];
   const canChange = deliveryStatuses.includes(order.status) && order.status !== 'Entregue';
+  const onRoute = order.status === deliveryOnRoute;
+  const assignedActive = order.courier && data.partners[order.courier.userId]?.courier?.active;
+  const needsCode = order.courier && [deliveryReady, deliveryOnRoute].includes(order.status);
 
   async function update(body, message) {
     if (saving) return;
@@ -241,24 +245,26 @@ function DeliveryAssignment({ order }) {
   return <section className="partner-block">
     {order.courier && <p>Entregador <b>{assigned?.name ?? 'Cadastro indisponível'}</b> · {money(order.courier.amount)}</p>}
     {canChange && <>
-      {!!(couriers.length || order.courier) && <form onSubmit={event => {
+      {(!onRoute || order.courier && !assignedActive) && !!(couriers.length || order.courier) && <form onSubmit={event => {
         event.preventDefault();
         const customerId = new FormData(event.currentTarget).get('courier') || null;
         void update({ action: 'assign', customerId }, customerId ? 'Entregador vinculado.' : 'Vínculo removido.');
       }}>
         <label>Entregador<select name="courier" key={order.courier?.userId ?? 'none'} defaultValue={order.courier?.userId ?? ''}>
-          <option value="">Sem entregador vinculado</option>
+          <option value="" disabled={onRoute}>Sem entregador vinculado</option>
           {order.courier && !couriers.some(item => item.id === order.courier.userId)
             && <option value={order.courier.userId} disabled>{assigned?.name ?? 'Entregador atual'} (inativo)</option>}
-          {couriers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {couriers.filter(item => item.id !== order.customerId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
         <button className="button outline" disabled={saving}>Salvar entregador</button>
       </form>}
       <div className="row actions"><span>Status atual <b>{order.status}</b></span>
-        <button className="button primary" type="button" disabled={saving}
+        {!needsCode && <button className="button primary" type="button" disabled={saving}
           onClick={() => update({ action: 'advance', fromStatus: order.status }, 'Status do pedido atualizado.')}>
           Marcar como {nextStatus.toLowerCase()}
-        </button></div>
+        </button>}</div>
+      {needsCode && <p className="muted">{onRoute ? 'O entregador precisa do código do cliente para concluir.' :
+        'O entregador precisa do código da via de coleta para retirar o pedido.'}</p>}
     </>}
     {error && <p className="error" role="alert">{error}</p>}
   </section>;

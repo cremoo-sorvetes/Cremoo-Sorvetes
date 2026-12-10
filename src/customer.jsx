@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Bag, CaretDown, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
+import { ArrowRight, Bag, CaretDown, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Moped, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
 import { awaitingDeliveryPayment, cartKeyFor, date, deliveryCartLines, hasProductOptions, money, quantity, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
 import { Basket, BasketItemDetails, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop, useShopResource } from './ui';
@@ -36,7 +36,7 @@ function clearCouponLink() {
 }
 
 const customerLinks = [
-  ['delivery', 'Cardápio', House], ['search', 'Buscar', MagnifyingGlass],
+  ['delivery', 'Cardápio', House],
   ['history', 'Pedidos', Receipt], ['profile', 'Perfil', User]
 ];
 
@@ -93,6 +93,9 @@ export function CustomerShell({ page, children }) {
   const drawer = useRef(null);
   const initialFeedbackVersion = useRef(cartFeedback?.version ?? 0);
   const auth = ['login', 'signup', 'recover'].includes(page);
+  const links = data.myPartner?.courier?.active
+    ? [customerLinks[0], ['function', 'Função', Moped], ...customerLinks.slice(1)]
+    : customerLinks;
   const items = deliveryCartLines(data);
   const count = quantity(items);
   const addressLabel = typeof deliveryAddress === 'string' ? deliveryAddress
@@ -107,7 +110,7 @@ export function CustomerShell({ page, children }) {
           <span>Entregar em</span><strong><span>{addressLabel || 'Escolher endereço'}</span> <CaretDown size={15} /></strong>
         </button>
         <nav className="customer-nav" aria-label="Loja">
-          {customerLinks.map(([key, label, Icon]) => <a key={key} href={href(key)} aria-current={page === key ? 'page' : undefined}><Icon size={21} />{label}</a>)}
+          {links.map(([key, label, Icon]) => <a key={key} href={href(key)} aria-current={page === key ? 'page' : undefined}><Icon size={21} />{label}</a>)}
         </nav>
         <button type="button" className="button outline bag" aria-label={`Sacola ${count}`} aria-haspopup="dialog" aria-expanded={cartOpen} aria-controls="cart-drawer" disabled={deliveryOpen === false} onClick={() => {
           if (drawer.current.open) return;
@@ -525,6 +528,10 @@ function HistoryOrder({ order, catalog, open, onToggle, deliveryOpen, reorder })
           {order.discount > 0 && <div><dt>Desconto</dt><dd>−{money(order.discount)}</dd></div>}
         </dl>}
         {order.onlinePayment && !waiting && <DeliveryPaymentActions order={order} />}
+        {order.deliveryCode && <div className="notice delivery-confirmation-code">
+          <b>Código de entrega</b> <strong>{order.deliveryCode}</strong>
+          <small>Informe este código ao entregador quando receber o pedido.</small>
+        </div>}
         <Suspense><FiscalInvoice order={order} /></Suspense>
         {!waiting && <button className="button primary history-reorder" type="button" disabled={!deliveryOpen}
           onClick={() => reorder(order)}>Refazer pedido</button>}

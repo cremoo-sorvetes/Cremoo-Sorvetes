@@ -1,11 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
+import { isDeepStrictEqual } from 'node:util';
 import { initialData, posCollections } from '../src/store.js';
 import { findProfileAvatar } from '../src/profile-avatars.js';
 import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-address.js';
 import { failure } from './cash-gateway.js';
 import { availableAddonStock, availableStock, ingredientUnits } from '../src/recipe-stock.js';
 import { packageUnits, productStockMode } from '../src/inventory-cost.js';
-import { partnerAccount } from '../src/partner-program.js';
+import { deliveryOnRoute, partnerAccount } from '../src/partner-program.js';
+import { courierCode, paidDelivery } from './courier.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 import { protectRequest } from './request-limits.js';
 import { paidAddonProducts } from '../src/paid-addons.js';
@@ -112,7 +114,12 @@ export function customerShop(state, user, code) {
     paidAddons: paidAddonProducts(state).filter(item => publicAddonIds.has(item.standaloneAddonId))
       .map(({ photo, recipe, stock, ...item }) => item),
     orders: user ? state.orders.filter(order => order.channel === 'Delivery' && order.customerId === user.id)
-      .map(({ items, referral, courier, fiscalCpf, visitId, ...order }) => ({ ...order, items: items.map(({ unitCost, stockUses, preparation, ...item }) => item) })) : [],
+      .map(({ items, referral, courier, fiscalCpf, visitId, ...order }) => ({
+        ...order,
+        ...(courier && courier.userId !== user.id && order.status === deliveryOnRoute && paidDelivery(order)
+          && { deliveryCode: courierCode(order, 'delivery') }),
+        items: items.map(({ unitCost, stockUses, preparation, ...item }) => item)
+      })) : [],
     customers: profile ? [profile] : [],
     myPartner: user ? partnerAccount(state, user.id) : null,
     settings: { name: settings.name, unit: settings.unit, fee: settings.fee, deliveryOpen: settings.deliveryOpen !== false }
@@ -121,6 +128,10 @@ export function customerShop(state, user, code) {
 
 export function updateAdminState(current, patch) {
   const fields = Object.fromEntries(adminFields.filter(key => Object.hasOwn(patch, key)).map(key => [key, patch[key]]));
+  if (Object.hasOwn(fields, 'orders') && (!Array.isArray(fields.orders)
+    || !isDeepStrictEqual(fields.orders.filter(order => order?.channel === 'Delivery'), current.orders.filter(order => order.channel === 'Delivery')))) {
+    throw failure(409, 'Atualize o delivery pelas operações do pedido.');
+  }
   if (Object.hasOwn(fields, 'shift') && !fields.shift && current.orders.some(pointInProgress)) {
     throw failure(409, 'Concilie a cobrança da Point antes de fechar o caixa.');
   }

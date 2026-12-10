@@ -1,12 +1,10 @@
 import { createHmac } from 'node:crypto';
 import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff } from '../server/cloud-store.js';
 import { failure } from '../server/cash-gateway.js';
-import { deliveryStatuses, isPartnerCode, parsePix, partnerAccount, partnerRoles } from '../src/partner-program.js';
+import { deliveryOnRoute, deliveryReady, deliveryStatuses, isPartnerCode, parsePix, partnerAccount, partnerRoles } from '../src/partner-program.js';
+import { confirmCourierHandoff, courierCode, courierSnapshot, paidDelivery } from '../server/courier.js';
 import { stoneBank, stoneOperationKey } from '../server/stone-banking.js';
 import { limitAction } from '../server/request-limits.js';
-
-const paidDelivery = order => order.channel === 'Delivery' &&
-  (order.onlinePayment ? order.onlinePayment.state === 'paid' : deliveryStatuses.includes(order.status));
 
 function partnerTopic(userId) {
   return 'cremoo-partner-' + createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY)
@@ -53,13 +51,21 @@ export function updatePartners(state, userId, body, now = new Date()) {
     if (index < 0 || index === deliveryStatuses.length - 1) throw failure(409, 'O pedido não está disponível para esta operação.');
     let updated;
     if (action === 'assign') {
+      if (order.status === deliveryOnRoute && order.courier?.userId !== customerId
+        && (!order.courier || !customerId || state.partners[order.courier.userId]?.courier?.active)) {
+        throw failure(409, 'A entrega já saiu com um entregador.');
+      }
       if (customerId !== null && !state.partners[customerId]?.courier?.active) throw failure(400, 'Selecione um entregador ativo.');
+      if (customerId && customerId === order.customerId) throw failure(400, 'Escolha um entregador diferente do cliente do pedido.');
+      if ((order.courier?.userId ?? null) === customerId) return {};
       updated = { ...order, courier: customerId ? { userId: customerId, amount: order.fee ?? 0 } : null };
     } else {
       if (body.fromStatus !== order.status) throw failure(409, 'O status do pedido já foi atualizado.');
+      if (order.courier && [deliveryReady, deliveryOnRoute].includes(order.status)) {
+        throw failure(409, 'A coleta e a entrega devem ser confirmadas pelo entregador com os códigos.');
+      }
       const status = deliveryStatuses[index + 1];
-      updated = { ...order, status,
-        ...(status === 'Entregue' && order.courier && { courier: { ...order.courier, deliveredAt: now.toISOString() } }) };
+      updated = { ...order, status };
     }
     return { data: { ...state, orders: state.orders.map(item => item === order ? updated : item) } };
   }
@@ -139,10 +145,26 @@ export default jsonHandler(async req => {
   const db = cloudDatabase();
   const user = await identity(db, req);
   if (req.method === 'GET') {
+    if (req.query.pickup !== undefined) requireStaff(user);
     const { data, revision } = await loadShop(db);
+    if (req.query.courier === '1') return { ...courierSnapshot(data, user.id), revision };
+    if (req.query.pickup !== undefined) {
+      const id = req.query.pickup;
+      if (typeof id !== 'string' || !/^\d+$/.test(id)) throw failure(400, 'Pedido inválido.');
+      const order = data.orders.find(item => String(item.id) === id && paidDelivery(item));
+      if (!order) throw failure(404, 'Pedido de delivery indisponível.');
+      return { name: order.contact?.name ?? order.customerName ?? '', address: order.address,
+        ...(order.status !== 'Entregue' && order.status !== deliveryOnRoute && { code: courierCode(order, 'pickup') }) };
+    }
     return { revision, account: partnerAccount(data, user.id), topic: partnerTopic(user.id) };
   }
   const body = req.body ?? {};
+  if (['courier-pickup', 'courier-deliver'].includes(body.action)) {
+    await limitAction(db, req, 'courier-handoff', { userId: user.id, limit: 8, ipLimit: 24 });
+    await changeShop(db, current => confirmCourierHandoff(current, user.id, body));
+    const { data, revision } = await loadShop(db);
+    return { ...courierSnapshot(data, user.id), revision };
+  }
   if (body.action !== 'pix') requireStaff(user);
   const payout = ['stone-payout', 'payout'].includes(body.action);
   await limitAction(db, req, payout ? 'partner-payout' : 'partner-change', { userId: user.id, limit: payout ? 12 : 45 });

@@ -277,6 +277,9 @@
 .history-order-facts :is(dt, dd) { margin: 0; }
 .history-order-facts dt { font-weight: 800; }
 .history-order-details > .muted { margin-block: 8px; font-size: .8rem; }
+.delivery-confirmation-code { margin-block: 8px; background: var(--pink); color: var(--brand-deep); }
+.delivery-confirmation-code strong { margin-inline-start: .3em; font-variant-numeric: tabular-nums; letter-spacing: .12em; }
+.delivery-confirmation-code small { margin-top: 4px; }
 .history-order-details .fiscal-invoice { margin-block: 10px 4px; font-size: .85rem; }
 .history-order-details .fiscal-invoice p { margin-block: 2px 6px; }
 .history-order-details .fiscal-invoice .button { padding-inline: 10px; font-size: .82rem; }
@@ -620,7 +623,7 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
   .shop-header .bag { padding: 7px; min-width: 43px; border: 0; background: none; position: relative; }
   .bag span { display: none; }
   .bag b { position: absolute; top: 0; right: 0; width: 18px; height: 18px; font-size: .73rem; }
-  .customer-nav { position: fixed; z-index: 3; inset: auto 0 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 0; min-height: 65px; padding: 4px 7px max(5px, env(safe-area-inset-bottom)); background: #fffafd; border-top: 1px solid var(--border); box-shadow: 0 -4px 15px #421d5010; }
+  .customer-nav { position: fixed; z-index: 3; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 0; min-height: 65px; padding: 4px 7px max(5px, env(safe-area-inset-bottom)); background: #fffafd; border-top: 1px solid var(--border); box-shadow: 0 -4px 15px #421d5010; }
   .customer-nav a { justify-content: center; border-radius: 13px; }
   .customer-nav a { flex-direction: column; gap: 3px; }
   .customer-nav a svg { width: 30px; height: 30px; padding: 4px; }

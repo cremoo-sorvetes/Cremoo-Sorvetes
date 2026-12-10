@@ -78,3 +78,11 @@ Em **Configurações → Fiscal**, selecione o emissor e abra **Como configurar 
 Em um **Supabase novo**, aplique primeiro a estrutura base do projeto. Em um banco existente, aplique apenas as migrações fiscais ainda pendentes, na ordem [fila fiscal](supabase/migrations/202612030002_fiscal_payment_outbox.sql) e [e-mails fiscais](supabase/migrations/202612040004_fiscal_delivery_email.sql). A ampliação do tutorial não altera o banco.
 
 O sistema usa NFC-e modelo 65 para balcão e delivery local quando aplicável. Valide os códigos fiscais e cada canal em homologação. A emissão de produção usa o código de autorização fiscal disponibilizado pelo Mercado Pago. Consulte pendências e rejeições em **Emissões recentes**. A rotina diária consulta emissões com falha temporária.
+
+## Coleta e entrega
+
+1. Em **Pedidos do delivery**, vincule um entregador ativo e avance o pedido pago até **Pronto para coleta**. Use **Via de coleta** para imprimir o nome, o endereço e o código de retirada. A opção de reimpressão da notinha inclui essa via operacional quando aplicável e mantém o DANFE oficial em sua própria página.
+2. Na aba **Função**, o entregador confirma a retirada com o código da via. Os links de Waze e Maps usam as coordenadas salvas no pedido quando a precisão estimada é de até 50 m. Nos demais casos, os aplicativos recebem o endereço disponível.
+3. O cliente encontra o segundo código em **Pedidos**, no pedido que saiu para entrega. A confirmação no destino registra o horário e lança o valor da entrega no saldo existente do entregador.
+
+Os códigos são gerados no servidor. A variável opcional `CREMOO_COURIER_CODE_SECRET` permite usar um segredo dedicado. Mantenha esse valor estável enquanto houver pedidos com códigos impressos ou em uso. Na ausência da variável, o servidor deriva os códigos da chave de serviço do Supabase.
