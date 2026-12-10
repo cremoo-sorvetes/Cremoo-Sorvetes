@@ -172,20 +172,7 @@ export function Catalog({ searching }) {
   ] : [[activeCategory === 'Todos' ? 'Resultados da busca' : activeCategory, regularProducts]];
   return <section className="catalog-section">
     {searching && <h1>Buscar sabores</h1>}
-    {!searching && <div className="catalog-hero">
-      <picture className="catalog-hero-art">
-        <source media="(max-width: 560px)" srcSet="/art/mooberry/hero-mobile.webp" />
-        <img src="/art/mooberry/hero.webp" width="1440" height="810" alt="" fetchPriority="high" />
-      </picture>
-      <div className="catalog-hero-copy">
-        <h1>Mais sabor em <span>cada momento.</span></h1>
-        <a href="#cardapio-moo" onClick={event => {
-          event.preventDefault();
-          document.getElementById('cardapio-moo')?.focus();
-        }}>Ver cardápio <span aria-hidden="true">↓</span></a>
-      </div>
-    </div>}
-    <div className="search catalog-search" id="cardapio-moo" tabIndex={-1}>
+    <div className="search catalog-search">
       <MagnifyingGlass size={23} /><input aria-label="Buscar no cardápio" autoFocus={searching} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar na MooBerry…" />
       <button className="icon" aria-label="Ordenar produtos" onClick={() => setSorting(true)}><Sliders size={23} /></button>
     </div>
