@@ -703,12 +703,12 @@ dialog.dialog-wide { width: min(800px, calc(100% - 24px)); }
 }
 
 @media (any-pointer: fine) and (forced-colors: none) {
-  :root { --cremoo-cursor: url('/art/cursor-sorvete.png?v=2') 1 1; }
-  body, dialog::backdrop { cursor: var(--cremoo-cursor), auto; }
+  :root { --mooberry-cursor: url('/art/cursor-mooberry.png') 1 1; }
+  body, dialog::backdrop { cursor: var(--mooberry-cursor), auto; }
   a[href], button:enabled, select:enabled, summary,
   input:is([type="checkbox"], [type="radio"], [type="submit"]):enabled,
   .avatar-upload .button:has(input:enabled), .pos-split-option, .pos-collection:has(input:enabled), .option-row {
-    cursor: var(--cremoo-cursor), pointer;
+    cursor: var(--mooberry-cursor), pointer;
   }
   input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="tel"], [type="url"], [type="number"]),
   textarea { cursor: text; }
