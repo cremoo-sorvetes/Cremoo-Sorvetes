@@ -30,3 +30,13 @@ O serviço é opcional. A Focus NFe continua disponível em **Configurações �
 Os tipos tributários implementados são CSOSN 102, 103, 300 e 400 e CST de PIS/COFINS 04 a 09. Configure os códigos de cada produto com a contabilidade. Operações que exigem grupos adicionais dependem de implementação e homologação específicas.
 
 Os grupos IBS/CBS, outros perfis tributários, o modelo 55 e a contingência offline ainda não são suportados pelo emissor próprio. O histórico disponibiliza o XML autorizado individual, e o painel exporta até 200 XMLs autorizados por mês em um ZIP, sujeito ao limite de tamanho. Respostas, protocolos e eventos do serviço ficam registrados no SQLite para auditoria e recuperação.
+
+## O que conferir no primeiro teste
+
+1. Abra **Configurações → Fiscal → Como configurar e testar** no painel de homologação. Confirme o CNPJ e o código IBGE e valide o status da SEFAZ. O retorno 107 indica disponibilidade do serviço.
+2. Habilite o PDV em homologação e conclua uma venda de teste em dinheiro com um produto configurado. Em **Emissões recentes**, confira o status **Autorizada** e abra o XML e o DANFE. Compare itens, adicionais, total e forma de pagamento. Revise com a contabilidade os códigos usados no XML. Testar em dinheiro valida a emissão sem chamar o Mercado Pago.
+3. Valide o cancelamento em homologação e a consulta do mesmo pedido. Para uma nota em **Aguardando consulta**, use **Consultar ou tentar novamente** quando disponível. Para **Requer correção**, leia o código do retorno e corrija a causa antes de repetir. Use inutilização somente para uma faixa de numeração não usada, conforme os dados aprovados pela contabilidade.
+4. O gateway do projeto usa credenciais de produção do Mercado Pago. Valide o vínculo fiscal das vendas eletrônicas com uma operação autorizada pela loja e confirme que a Point ou o Checkout Pro retornou a autorização do pagamento para o pedido. Para delivery local, confirme também os dados do transporte e o envio do DANFE pelo e-mail fiscal após uma autorização de produção.
+5. Confira se o worker continua rodando no host. Em homologação e produção, a variável `FISCAL_CREMOO_URL` deve apontar para a origem HTTPS da instalação da MooBerry daquele ambiente, e o `FISCAL_API_TOKEN` deve corresponder ao token configurado na Vercel para essa instância.
+
+[NFC-e em Goiás](https://goias.gov.br/economia/nfc-e-nota-fiscal-do-consumidor-eletronica/) · [Integração de meios de pagamento em Goiás](https://goias.gov.br/economia/wp-content/uploads/sites/45/2026/05/Orientacoes_Integracao-Meios-de-Pgto-1.pdf)

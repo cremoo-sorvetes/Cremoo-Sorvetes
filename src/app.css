@@ -196,6 +196,10 @@ td:first-child { min-width: 124px; }
   .settings-mobile-nav a[aria-current] { background: var(--brand-deep); border-color: var(--brand-deep); color: white; }
 }
 .fiscal-settings, .fiscal-form { display: grid; gap: clamp(16px, 2.4vw, 24px); }
+.fiscal-guide > ol, .fiscal-guide > ul { padding-inline-start: 1.4rem; }
+.fiscal-guide > ol > li + li { margin-top: 1rem; }
+.fiscal-guide li p { margin-block: .35rem .6rem; }
+.fiscal-guide h3 { margin-top: 1.15rem; }
 .fiscal-settings { max-width: 880px; }
 .fiscal-provider-picker { position: relative; }
 .fiscal-provider-picker .option-picker-options { position: absolute; top: calc(100% + 6px); inset-inline: 0; z-index: 3; box-shadow: var(--soft-shadow); }

@@ -73,6 +73,8 @@ A [migração de e-mails fiscais](supabase/migrations/202612040004_fiscal_delive
 
 O [emissor próprio opcional](fiscal-service/README.md) oferece ambientes separados de homologação e produção. A emissão real depende da implantação do serviço fiscal, da validação em homologação e da ativação no painel. A configuração da Focus NFe continua disponível no mesmo submenu fiscal.
 
-Em um Supabase existente, aplique a [migração da fila fiscal](supabase/migrations/202612030002_fiscal_payment_outbox.sql) no SQL Editor antes de ativar a emissão. Em **Configurações → Emissão fiscal · SEFAZ GO**, abra **Como configurar e testar**. Registre o certificado e o CSC por ambiente na Focus NFe.
+Em **Configurações → Fiscal**, selecione o emissor e abra **Como configurar e testar**. O passo a passo acompanha o emissor selecionado e explica quais campos preencher, como validar a autorização em homologação e o que conferir antes de habilitar as notas reais.
+
+Em um **Supabase novo**, aplique primeiro a estrutura base do projeto. Em um banco existente, aplique apenas as migrações fiscais ainda pendentes, na ordem [fila fiscal](supabase/migrations/202612030002_fiscal_payment_outbox.sql) e [e-mails fiscais](supabase/migrations/202612040004_fiscal_delivery_email.sql). A ampliação do tutorial não altera o banco.
 
 O sistema usa NFC-e modelo 65 para balcão e delivery local quando aplicável. Valide os códigos fiscais e cada canal em homologação. A emissão de produção usa o código de autorização fiscal disponibilizado pelo Mercado Pago. Consulte pendências e rejeições em **Emissões recentes**. A rotina diária consulta emissões com falha temporária.

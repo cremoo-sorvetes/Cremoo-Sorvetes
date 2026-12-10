@@ -4,6 +4,7 @@ import { OptionPicker } from './option-picker';
 import { ProviderLogo } from './provider-logo';
 import { useShop, useShopResource } from './ui';
 import { paidAddonProducts } from './paid-addons';
+import { FiscalGuide } from './fiscal-guide';
 
 const FiscalCatalog = lazy(() => import('./fiscal-catalog').then(module => ({ default: module.FiscalCatalog })));
 const loadNativeSettings = () => import('./native-fiscal-settings');
@@ -191,19 +192,7 @@ export function FiscalSettings() {
       <p className="muted">Emissor selecionado para novas vendas: {activeProvider === 'native' ? 'Emissor próprio' : 'Focus NFe'}.</p>
       <p className="muted">Emissão fiscal pela SEFAZ GO. NFC-e modelo 65 para vendas no balcão e entregas no município cadastrado.</p>
     </div>
-    {native ? <p className="notice">{mode === 'production'
-      ? 'Produção emite notas fiscais reais. Para ativar, autorize uma NFC-e pelo emissor próprio em homologação e valide a conexão de produção com a SEFAZ.'
-      : 'Use a homologação em uma loja de testes para validar o certificado, a tributação e os documentos fiscais.'}</p> : <details>
-      <summary>Como configurar e testar</summary>
-      <ol>
-        <li>Credencie o estabelecimento na SEFAZ de Goiás. Na Focus NFe, cadastre o CNPJ, a Inscrição Estadual, o certificado digital A1, sua senha e o CSC com seu identificador para cada ambiente.</li>
-        <li>Selecione Homologação e copie a chave desse ambiente da Focus NFe para o campo Token. Informe CNPJ, município, código IBGE, regime e natureza da operação conforme o cadastro fiscal.</li>
-        <li>Cadastre um modelo fiscal com os dados que se repetem. Em Dados fiscais dos produtos, selecione os itens com a mesma tributação e aplique o modelo. Complete o NCM e os demais dados que variarem em cada item, conforme a contabilidade, e salve. Para o delivery, confirme o uso de NFC-e e informe os dados de transporte.</li>
-        <li>Ative em Homologação, faça uma venda de teste no canal habilitado e confira a autorização e o DANFE no histórico abaixo. Para testar o delivery, valide o gateway em uma instalação de testes.</li>
-        <li>Após a validação, troque para Produção, informe o token de produção e habilite os canais desejados. A emissão automática vale para novas vendas confirmadas a partir da ativação.</li>
-      </ol>
-      <p><a href="https://goias.gov.br/economia/consultas-e-servicos-2/" target="_blank" rel="noreferrer">Credenciamento e CSC em Goiás</a> · <a href="https://doc.focusnfe.com.br/docs/nfce-requisitos-de-credenciamento" target="_blank" rel="noreferrer">Configuração da Focus NFe</a></p>
-    </details>}
+    <FiscalGuide native={native} />
     {!storageReady && <p className="notice">A fila fiscal ainda precisa da migração no Supabase. Você já pode salvar os dados do emitente.</p>}
     {config && <form className="fiscal-form" onSubmit={event => {
       event.preventDefault();
