@@ -1,24 +1,35 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CaretRight, MagnifyingGlass } from '@phosphor-icons/react';
+import { CaretRight, ChartLineUp, CursorClick, MagnifyingGlass, Users, Wallet } from '@phosphor-icons/react';
 import { cloudRequest, supabase } from './cloud-client';
 import { parseCash } from './cash-closing.js';
 import { partnerAccount } from './partner-program.js';
 import { date, money, searchCustomers } from './store';
-import { Dialog, Empty, useShop } from './ui';
+import { Dialog, Empty, useShop, useShopResource } from './ui';
 import { OptionPicker } from './option-picker';
 import { CustomerAvatar } from './customer-avatar';
 import { ClientProfile } from './client-profile';
 import { campaigns } from '../server/marketing.js';
+import './partner-dashboard.css';
 
 export const partnerRequest = body => cloudRequest('/api/partners', body);
 
 const pixTypes = { CPF: 'CPF', CNPJ: 'CNPJ', PHONE: 'Telefone (+55)', EMAIL: 'E-mail', EVP: 'Chave aleatória' };
 const displayDay = day => day.split('-').reverse().join('/');
+const payoutStatus = { requested: 'Agendado', pending: 'Pix em processamento', paid: 'Pago', failed: 'Pix não concluído',
+  review: 'Em conciliação' };
+const periodOptions = [{ value: '1', label: 'Hoje' }, { value: '7', label: 'Últimos 7 dias' }, { value: '30', label: 'Últimos 30 dias' }];
+const payoutLabels = { influencer: 'Comissões', courier: 'Entregas' };
+const payoutDate = value => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short',
+  timeZone: 'America/Sao_Paulo' }).format(new Date(value));
 const clientRoleOptions = [
   { value: '', label: 'Todos os clientes' },
   { value: 'influencer', label: 'Influencers ativos' },
-  { value: 'courier', label: 'Entregadores ativos' }
+  { value: 'courier', label: 'Entregadores ativos' },
+  { value: 'withdrawals', label: 'Saques em aberto' }
 ];
+
+const openWithdrawal = item => item.provider === 'Mercado Pago' && ['requested', 'pending'].includes(item.state);
+const waitingWithdrawal = item => ['requested', 'pending', 'review'].includes(item?.state);
 
 function CopyValue({ label, value }) {
   const { tell } = useShop();
@@ -31,10 +42,41 @@ function CopyValue({ label, value }) {
   </div>;
 }
 
-function InfluencerSummary({ account }) {
+function InfluencerSummary({ account, dashboard = false }) {
   const { influencer, commissions, commissionTotal } = account;
+  const [period, setPeriod] = useState('1');
+  const [stats, setStats] = useState(null);
+  const [error, setError] = useState('');
+  useShopResource('shop', async active => {
+    try {
+      const next = await cloudRequest('/api/partners?insights=1');
+      if (active()) { setStats(next.totals); setError(''); }
+    } catch (failure) { if (active()) setError(failure.message); }
+  }, dashboard, 30_000);
   const url = new URL('/', location.origin);
   if (influencer.code) url.searchParams.set('ref', influencer.code);
+  if (dashboard) {
+    const totals = stats?.[period];
+    return <section className="panel partner-insights" aria-labelledby="partner-insights-title">
+      <header className="partner-insights-head"><h2 id="partner-insights-title">Desempenho</h2>
+        <OptionPicker label="Período do desempenho" value={period} onChange={setPeriod} options={periodOptions} hideLabel />
+      </header>
+      <dl className="partner-metrics" aria-live="polite">
+        <div className="partner-metric-main"><dt><ChartLineUp size={21} aria-hidden="true" /> Faturamento indicado</dt>
+          <dd>{totals ? money(totals.revenue) : '—'}
+            {totals && <small>{money(totals.commission)} em comissões</small>}</dd>
+        </div>
+        <div><dt><Users size={21} aria-hidden="true" /> Clientes que compraram</dt>
+          <dd>{totals ? totals.clients.toLocaleString('pt-BR') : '—'}</dd></div>
+        <div><dt><CursorClick size={21} aria-hidden="true" /> Cliques no link</dt>
+          <dd>{totals?.clicks == null ? '—' : totals.clicks.toLocaleString('pt-BR')}
+            {totals?.clicks === null && <small>Dados indisponíveis</small>}</dd>
+        </div>
+      </dl>
+      {error && <p className="error" role="alert">{error}</p>}
+      {influencer.code && <CopyValue label="Link de divulgação" value={url.href} />}
+    </section>;
+  }
   return <div className="partner-block">
     {influencer.active && influencer.code && <CopyValue label="Link de divulgação" value={url.href} />}
     {influencer.mode && <p className="muted">{influencer.mode === 'fixed' ? money(influencer.value) : `${(influencer.value / 100).toLocaleString('pt-BR')}%`} por venda confirmada</p>}
@@ -67,29 +109,75 @@ function PixForm({ pix, refresh }) {
   const { tell } = useShop();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  return <form className="partner-block" onSubmit={async event => {
+  const [type, setType] = useState(pix?.type ?? 'CPF');
+  return <form className="partner-pix-form" onSubmit={async event => {
     event.preventDefault();
     if (saving) return;
     const fields = new FormData(event.currentTarget);
     setError('');
     setSaving(true);
     try {
-      await partnerRequest({ action: 'pix', type: fields.get('type'), key: fields.get('key') });
-      await refresh();
+      await partnerRequest({ action: 'pix', type, key: fields.get('key') });
+      void refresh();
       tell('Chave Pix salva.');
     } catch (failure) { setError(failure.message); }
     finally { setSaving(false); }
   }}>
-    <label>Tipo de chave Pix<select name="type" defaultValue={pix?.type ?? 'CPF'}>
-      {Object.entries(pixTypes).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-    </select></label>
-    <label>Chave Pix<input name="key" defaultValue={pix?.key ?? ''} maxLength={150} required /></label>
+    <OptionPicker label="Tipo de chave Pix" value={type} onChange={setType} disabled={saving}
+      options={Object.entries(pixTypes).map(([value, label]) => ({ value, label }))} />
+    <label>Chave Pix<input name="key" key={type} defaultValue={type === pix?.type ? pix.key : ''} maxLength={150} required
+      inputMode={type === 'EMAIL' ? 'email' : type === 'PHONE' ? 'tel' : ['CPF', 'CNPJ'].includes(type) ? 'numeric' : 'text'} /></label>
     {error && <p className="error" role="alert">{error}</p>}
     <button className="button primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar chave Pix'}</button>
   </form>;
 }
 
-export function ProfilePartners({ initialAccount, customerId }) {
+function Withdrawals({ account, roles, refresh }) {
+  const { tell } = useShop();
+  const [busy, setBusy] = useState('');
+  const [selected, setSelected] = useState('');
+  const [error, setError] = useState('');
+  const requests = account.withdrawals ?? [];
+  return <section className="panel partner-wallet">
+    <header><Wallet size={24} aria-hidden="true" /><h2>Saques via Pix</h2></header>
+    {roles.map(role => {
+      const current = requests.find(item => item.role === role);
+      const balance = account.cashout?.[role] ?? 0;
+      const inProgress = waitingWithdrawal(current);
+      return <div className="partner-withdrawal" key={role}>
+        <span>{payoutLabels[role]}<strong>{money(balance)}</strong></span>
+        <button className="button primary" type="button" disabled={!account.pix || balance < 100 || inProgress || Boolean(busy)}
+          onClick={() => { setError(''); setSelected(role); }}>Solicitar saque</button>
+        {current && <small role="status">{money(current.amount)} · {payoutStatus[current.state]}
+          {current.state === 'requested' && ` · ${payoutDate(current.scheduledAt)}`}</small>}
+        {!inProgress && balance > 0 && balance < 100 && <small>Saque mínimo de R$ 1,00.</small>}
+      </div>;
+    })}
+    <details className="partner-pix" open={!account.pix || undefined}>
+      <summary>{account.pix ? 'Editar chave Pix' : 'Cadastrar chave Pix'}</summary>
+      <PixForm pix={account.pix} refresh={refresh} />
+    </details>
+    {selected && <Dialog title="Solicitar saque via Pix" close={() => { if (!busy) setSelected(''); }}>
+      <p><strong>{money(account.cashout?.[selected] ?? 0)}</strong> de {payoutLabels[selected].toLowerCase()} via Pix.</p>
+      <p className="muted">Chave {pixTypes[account.pix?.type]} · ••••{account.pix?.key.slice(-4)}</p>
+      <p className="muted">O saque entra na fila de domingo às 6h30 (horário de Brasília). A loja pode liberar antes.</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="button primary" type="button" disabled={Boolean(busy)} onClick={async () => {
+        setBusy(selected);
+        setError('');
+        try {
+          await partnerRequest({ action: 'request-withdrawal', role: selected, amount: account.cashout[selected], pix: account.pix });
+          await refresh();
+          setSelected('');
+          tell('Solicitação de saque registrada.');
+        } catch (failure) { setError(failure.message); void refresh(); }
+        finally { setBusy(''); }
+      }}>{busy ? 'Solicitando…' : 'Confirmar saque'}</button>
+    </Dialog>}
+  </section>;
+}
+
+export function ProfilePartners({ initialAccount, customerId, dashboard = false }) {
   const { subscribeShopChanges } = useShop();
   const [snapshot, setSnapshot] = useState(null);
   const account = snapshot?.customerId === customerId ? snapshot.account : initialAccount;
@@ -128,18 +216,14 @@ export function ProfilePartners({ initialAccount, customerId }) {
     };
   }, [customerId, refresh, topic, subscribeShopChanges]);
 
-  const influencer = account?.influencer?.active;
-  const courier = account?.courier?.active;
-  const pendingPayout = account && account.dueTotal + account.upcomingTotal > 0;
-  if (!influencer && !courier && !pendingPayout) return null;
-  return <div className="profile-partners">
-    {influencer && <section className="partner-block"><h2>Influencer</h2><InfluencerSummary account={account} />
-      {!courier && !pendingPayout && <PixForm pix={account.pix} refresh={refresh} />}
-    </section>}
-    {(courier || pendingPayout) && <section className="partner-block">
-      <h2>{courier ? 'Entregas e repasses' : 'Repasses pendentes'}</h2>
-      <PixForm pix={account.pix} refresh={refresh} /><CourierSummary account={account} />
-    </section>}
+  if (!account) return null;
+  const influencer = account.influencer?.active;
+  const roles = Object.keys(payoutLabels).filter(role => account[role]?.active || account.cashout?.[role] > 0
+    || account.withdrawals?.some(item => item.role === role && waitingWithdrawal(item)));
+  if (!roles.length || !dashboard && (influencer || account.courier?.active)) return null;
+  return <div className="partner-dashboard">
+    {dashboard && influencer && <InfluencerSummary account={account} dashboard />}
+    <Withdrawals account={account} roles={roles} refresh={refresh} />
   </div>;
 }
 
@@ -180,9 +264,11 @@ function PartnerRoleEditor({ customer, role, close }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [payoutId, setPayoutId] = useState(null);
+  const [withdrawalNotice, setWithdrawalNotice] = useState('');
   const influencer = role === 'influencer';
   const due = (influencer ? account?.commissionDue : account?.due) ?? [];
   const dueAmount = due.reduce((sum, item) => sum + item.amount, 0);
+  const withdrawal = account?.withdrawals?.find(item => item.role === role);
 
   async function save(body, message) {
     setSaving(true);
@@ -197,6 +283,25 @@ function PartnerRoleEditor({ customer, role, close }) {
   }
 
   return <Dialog title={`${influencer ? 'Influencer' : 'Entregador'} · ${customer.name}`} close={close}>
+    {withdrawal && <section className="partner-block admin-withdrawal">
+      <h3>Saque via Mercado Pago</h3>
+      <strong>{money(withdrawal.amount)} · {payoutStatus[withdrawal.state]}</strong>
+      {withdrawal.state === 'requested' && <small>Liberação automática em {payoutDate(withdrawal.scheduledAt)}</small>}
+      {withdrawal.state === 'review' && <CopyValue label="Referência do saque no Mercado Pago" value={withdrawal.id} />}
+      {['requested', 'pending'].includes(withdrawal.state) && <button className="button primary" type="button" disabled={saving}
+        onClick={async () => {
+          setSaving(true);
+          setError('');
+          setWithdrawalNotice('');
+          try {
+            const result = await partnerRequest({ action: 'approve-withdrawal', customerId: customer.id, payoutId: withdrawal.id });
+            setWithdrawalNotice(result.state === 'review' ? 'Confira este saque no painel do Mercado Pago antes de realizar outro pagamento.'
+              : payoutStatus[result.state]);
+          } catch (failure) { setError(failure.message); }
+          finally { await reload().catch(() => {}); setSaving(false); }
+        }}>{withdrawal.state === 'requested' ? 'Liberar Pix agora' : 'Consultar Pix'}</button>}
+      {withdrawalNotice && <p role="status">{withdrawalNotice}</p>}
+    </section>}
     <form onSubmit={event => {
       event.preventDefault();
       if (!saving) void save({ action: 'configure', role, active, mode, value: parseCash(value) }, 'Cargo atualizado.');
@@ -222,7 +327,8 @@ function PartnerRoleEditor({ customer, role, close }) {
         : <p className="notice">O entregador ainda precisa cadastrar sua chave Pix no perfil.</p>}
       <CourierSummary account={account} />
     </div>}
-    {profile && dueAmount > 0 && account.pix && !account.pendingPayouts.some(item => item.role === role) && <form onSubmit={async event => {
+    {profile && dueAmount > 0 && account.pix && !waitingWithdrawal(withdrawal)
+      && !account.pendingPayouts.some(item => item.role === role) && <form onSubmit={async event => {
         event.preventDefault();
         if (saving) return;
         const id = payoutId ?? crypto.randomUUID();
@@ -250,7 +356,9 @@ export function Clients() {
   const [segment, setSegment] = useState('');
   const [editing, setEditing] = useState(null);
   const [profileId, setProfileId] = useState(null);
-  const customers = searchCustomers(data.customers, query).filter(item => (!filter || data.partners[item.id]?.[filter]?.active)
+  const pending = (data.courierPayouts ?? []).filter(openWithdrawal);
+  const customers = searchCustomers(data.customers, query).filter(item => (!filter
+    || (filter === 'withdrawals' ? pending.some(request => request.userId === item.id) : data.partners[item.id]?.[filter]?.active))
     && (!segment || item.segment === segment));
   const customer = data.customers.find(item => item.id === editing?.id);
   const profile = data.customers.find(item => item.id === profileId);
@@ -277,7 +385,9 @@ export function Clients() {
         <td><div className="row actions">{Object.entries({ influencer: 'Influencer', courier: 'Entregador' }).map(([role, label]) => <button
           type="button" key={role} className={data.partners[item.id]?.[role]?.active ? 'button primary' : 'button outline'}
           aria-label={`${label} de ${item.name}`}
-          onClick={() => setEditing({ id: item.id, role })}>{label}</button>)}</div></td>
+          onClick={() => setEditing({ id: item.id, role })}>{label}
+          {pending.some(request => request.userId === item.id && request.role === role) && <span className="badge">Saque</span>}
+        </button>)}</div></td>
       </tr>)}</tbody>
     </table></div>}
     {profile && <ClientProfile key={profile.id} customer={profile} close={() => setProfileId(null)} />}

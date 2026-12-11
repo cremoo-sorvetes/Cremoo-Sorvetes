@@ -60,10 +60,19 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 - Em **Configurações → Gateways**, vincule o Mercado Pago. Use o Access Token de produção e a assinatura secreta do webhook da aplicação correspondente a cada canal. As credenciais são armazenadas no servidor.
 - No Checkout Pro com API de Orders, configure o evento de Orders na URL `/api/delivery-payment/mercado-webhook`. O checkout abre o Mercado Pago para Pix ou cartão de crédito.
 - Para a Point Smart 2, vincule o terminal à loja e ao caixa, configure o modo PDV e reinicie a maquininha. Informe o ID completo do terminal no painel MooBerry e use `/api/delivery-payment/point-webhook` para as notificações de Orders da aplicação Point. O PDV registra o pagamento após consultar o resultado no Mercado Pago.
-- O fechamento calcula as cédulas disponíveis. Gere o boleto de depósito na conta Mercado Pago. Para repasses, transfira pela conta Mercado Pago e registre o comprovante em **Clientes**. Boletos já emitidos continuam no histórico.
+- O fechamento calcula as cédulas disponíveis. Gere o boleto de depósito na conta Mercado Pago. Boletos já emitidos continuam no histórico.
 - Em **Configurações → Marketing → Resend**, informe um remetente de domínio verificado e uma chave com permissão de envio. A validação envia uma mensagem de teste para o simulador da Resend.
 - O catálogo e os registros começam vazios. Cadastre os produtos, acompanhamentos e estoque reais no painel da loja. Registros antigos do navegador não são importados automaticamente.
 - Dinheiro e registros de pagamentos externos continuam disponíveis no PDV.
+
+## Comissões e saques via Pix
+
+1. Execute a [migração de cliques e saques](supabase/migrations/202612100001_partner_withdrawals.sql) no SQL Editor do Supabase.
+2. No Vault do Supabase, crie `partner_withdrawals_url` com a origem HTTPS da loja e `partner_withdrawals_secret` com o mesmo valor do `CRON_SECRET` da produção na Vercel. A rotina consulta a fila a cada cinco minutos e libera os pedidos agendados a partir das 6h30 de domingo, no horário de Brasília.
+3. Habilite [Payouts em produção no Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/payouts/go-to-production). Registre a chave pública Ed25519 com o Mercado Pago e configure o Access Token da aplicação Payouts em `MERCADO_PAGO_PAYOUTS_ACCESS_TOKEN` e a chave privada PEM em `MERCADO_PAGO_PAYOUTS_PRIVATE_KEY`. Configure essas variáveis somente no ambiente Production da Vercel.
+4. Em **Clientes → Saques em aberto**, abra o cargo do parceiro para adiantar o Pix ou consultar o status. A solicitação reserva o saldo e usa a chave registrada naquele momento. O saldo só entra como pago após a confirmação do provedor. Se uma operação ficar em conciliação, consulte a referência do saque no Mercado Pago antes de fazer qualquer outro repasse.
+
+Em **Função**, os indicadores usam pedidos atribuídos e pagos no delivery. Clientes são distintos no período, e a contagem de cliques começa após a instalação da migração e do app atualizado.
 
 ## Emissão fiscal em Goiás
 

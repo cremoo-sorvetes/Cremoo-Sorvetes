@@ -1,10 +1,40 @@
 import { createHmac } from 'node:crypto';
 import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff } from '../server/cloud-store.js';
 import { failure } from '../server/cash-gateway.js';
-import { deliveryOnRoute, deliveryReady, deliveryStatuses, isPartnerCode, parsePix, partnerAccount, partnerRoles } from '../src/partner-program.js';
+import { brazilDay, deliveryOnRoute, deliveryReady, deliveryStatuses, influencerMetrics, isPartnerCode, parsePix, partnerAccount, partnerRoles } from '../src/partner-program.js';
 import { confirmCourierHandoff, courierCode, courierSnapshot, paidDelivery } from '../server/courier.js';
 import { stoneBank, stoneOperationKey } from '../server/stone-banking.js';
 import { limitAction } from '../server/request-limits.js';
+import { detectDeliveryTraffic } from '../server/delivery-activity.js';
+import { processWithdrawal, runWithdrawals, verifyWithdrawalCron, withdrawalRequest } from '../server/partner-withdrawals.js';
+
+async function recordReferral(db, req) {
+  const { code, visitId } = req.body;
+  if (!isPartnerCode(code) || !isPartnerCode(visitId) || detectDeliveryTraffic(req.headers['user-agent']) === 'bot') return { ok: true };
+  await limitAction(db, req, 'referral-click', { ipLimit: 40 });
+  const { data } = await loadShop(db);
+  if (!Object.values(data.partners).some(({ influencer }) => influencer?.active && influencer.code === code.toLowerCase())) return { ok: true };
+  const { error } = await db.from('cremoo_referral_clicks').upsert({ code, visit_id: visitId }, { ignoreDuplicates: true });
+  if (error) throw failure(503, 'Não foi possível registrar o acesso.');
+  return { ok: true };
+}
+
+async function influencerStats(db, state, userId) {
+  const profile = state.partners[userId]?.influencer;
+  if (!profile?.active) throw failure(403, 'A função de influencer está desativada.');
+  const today = brazilDay();
+  const ranges = [1, 7, 30].map(length => {
+    const day = new Date(today + 'T00:00:00Z');
+    day.setUTCDate(day.getUTCDate() - length + 1);
+    return [length, day.toISOString().slice(0, 10), today];
+  });
+  const { data, error } = await db.rpc('cremoo_referral_click_days', { referral_code: profile.code, from_day: ranges[2][1] });
+  const totals = influencerMetrics(state, userId, ranges);
+  for (const [key, start, end] of ranges) {
+    totals[key].clicks = error ? null : data.reduce((sum, item) => item.day >= start && item.day <= end ? sum + Number(item.clicks) : sum, 0);
+  }
+  return { totals };
+}
 
 function partnerTopic(userId) {
   return 'cremoo-partner-' + createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY)
@@ -143,10 +173,16 @@ async function payPartner(db, body) {
 export default jsonHandler(async req => {
   if (!['GET', 'POST'].includes(req.method)) throw failure(405, 'Método não permitido.');
   const db = cloudDatabase();
+  if (req.method === 'GET' && req.query.withdrawals === 'cron') {
+    verifyWithdrawalCron(req);
+    return runWithdrawals(db);
+  }
+  if (req.method === 'POST' && req.body?.action === 'referral-click') return recordReferral(db, req);
   const user = await identity(db, req);
   if (req.method === 'GET') {
     if (req.query.pickup !== undefined) requireStaff(user);
     const { data, revision } = await loadShop(db);
+    if (req.query.insights === '1') return influencerStats(db, data, user.id);
     if (req.query.courier === '1') return { ...courierSnapshot(data, user.id), revision };
     if (req.query.pickup !== undefined) {
       const id = req.query.pickup;
@@ -159,6 +195,12 @@ export default jsonHandler(async req => {
     return { revision, account: partnerAccount(data, user.id), topic: partnerTopic(user.id) };
   }
   const body = req.body ?? {};
+  if (body.action === 'request-withdrawal') {
+    await limitAction(db, req, 'request-withdrawal', { userId: user.id, limit: 6, ipLimit: 20 });
+    const result = await changeShop(db, current => withdrawalRequest(current, user.id, body));
+    if (result.data) await notifyPartner(db, user.id);
+    return { state: result.withdrawal.state };
+  }
   if (['courier-pickup', 'courier-deliver'].includes(body.action)) {
     await limitAction(db, req, 'courier-handoff', { userId: user.id, limit: 8, ipLimit: 24 });
     await changeShop(db, current => confirmCourierHandoff(current, user.id, body));
@@ -166,9 +208,15 @@ export default jsonHandler(async req => {
     return { ...courierSnapshot(data, user.id), revision };
   }
   if (body.action !== 'pix') requireStaff(user);
-  const payout = ['stone-payout', 'payout'].includes(body.action);
+  const payout = ['stone-payout', 'payout', 'approve-withdrawal'].includes(body.action);
   await limitAction(db, req, payout ? 'partner-payout' : 'partner-change', { userId: user.id, limit: payout ? 12 : 45 });
   if (body.action === 'stone-payout') return payPartner(db, body);
+  if (body.action === 'approve-withdrawal') {
+    if (!isPartnerCode(body.customerId)) throw failure(400, 'Cliente inválido.');
+    const state = await processWithdrawal(db, body.payoutId, body.customerId);
+    await notifyPartner(db, body.customerId);
+    return { state };
+  }
   if (body.action === 'configure') {
     if (!isPartnerCode(body.customerId)) throw failure(400, 'Cliente inválido.');
     const { data, error } = await db.auth.admin.getUserById(body.customerId);

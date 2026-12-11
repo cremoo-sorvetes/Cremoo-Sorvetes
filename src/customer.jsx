@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Bag, CaretDown, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Moped, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
+import { ArrowRight, Bag, CaretDown, ChartLineUp, Clock, CreditCard, Eye, EyeSlash, House, LockKey, MagnifyingGlass, MapPin, Moped, Plus, QrCode, Receipt, Sliders, User, X } from '@phosphor-icons/react';
 import { awaitingDeliveryPayment, cartKeyFor, date, deliveryCartLines, hasProductOptions, money, quantity, startingPrice, subtotal } from './store';
 import { availableLineStock, availableStock } from './recipe-stock.js';
 import { Basket, BasketItemDetails, Brand, Dialog, Empty, go, href, ItemChoices, ProductPhoto, useShop, useShopResource } from './ui';
@@ -26,6 +26,24 @@ const FiscalInvoice = lazy(() => import('./fiscal-settings').then(module => ({ d
 function referralCode() {
   const code = new URLSearchParams(location.search).get('ref');
   return isPartnerCode(code) ? code : undefined;
+}
+
+const referralVisits = new Map();
+
+async function recordReferralClick(code) {
+  if (referralVisits.has(code)) return;
+  const storageKey = 'mooberry-referral-' + code;
+  let previous;
+  try { previous = JSON.parse(sessionStorage.getItem(storageKey)); } catch { /* storage is optional */ }
+  if (previous?.at > Date.now() - 30 * 60_000) return;
+  const visitId = crypto.randomUUID();
+  referralVisits.set(code, visitId);
+  try {
+    const response = await fetch('/api/partners', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'referral-click', code, visitId }), keepalive: true });
+    if (!response.ok) { referralVisits.delete(code); return; }
+    try { sessionStorage.setItem(storageKey, JSON.stringify({ at: Date.now() })); } catch { /* storage is optional */ }
+  } catch { referralVisits.delete(code); }
 }
 
 function clearCouponLink() {
@@ -93,9 +111,20 @@ export function CustomerShell({ page, children }) {
   const drawer = useRef(null);
   const initialFeedbackVersion = useRef(cartFeedback?.version ?? 0);
   const auth = ['login', 'signup', 'recover'].includes(page);
-  const links = data.myPartner?.courier?.active
-    ? [customerLinks[0], ['function', 'Função', Moped], ...customerLinks.slice(1)]
+  const courier = data.myPartner?.courier?.active;
+  const links = courier || data.myPartner?.influencer?.active
+    ? [customerLinks[0], ['function', 'Função', courier ? Moped : ChartLineUp], ...customerLinks.slice(1)]
     : customerLinks;
+  useEffect(() => {
+    const code = referralCode()?.toLowerCase();
+    if (!code) return;
+    const record = () => {
+      if (document.visibilityState === 'visible' && !navigator.webdriver) void recordReferralClick(code);
+    };
+    record();
+    document.addEventListener('visibilitychange', record);
+    return () => document.removeEventListener('visibilitychange', record);
+  }, []);
   const items = deliveryCartLines(data);
   const count = quantity(items);
   const addressLabel = typeof deliveryAddress === 'string' ? deliveryAddress

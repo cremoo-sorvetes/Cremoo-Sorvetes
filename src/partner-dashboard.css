@@ -1,0 +1,37 @@
+.partner-dashboard { display: grid; gap: 18px; margin-block: 18px 10px; min-width: 0; }
+.partner-insights, .partner-wallet { display: grid; gap: 18px; min-width: 0; }
+.partner-insights-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.partner-insights-head .option-picker { min-width: min(100%, 178px); }
+.partner-insights h2, .partner-wallet h2 { margin: 0; }
+.partner-metrics { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 10px; margin: 0; }
+.partner-metrics > div { display: grid; align-content: start; gap: 5px; min-width: 0; padding: clamp(10px, 2.2vw, 18px);
+  color: var(--ink); background: var(--cream); border: 1px solid var(--border); border-radius: 14px; }
+.partner-metrics > .partner-metric-main { color: #fff7fb; background: var(--brand); border-color: var(--brand); }
+.partner-metrics dt { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: .87rem; }
+.partner-metrics dt svg { flex: none; }
+.partner-metrics dd, .partner-withdrawal strong { margin: 0; font-size: clamp(1.15rem, 3vw, 1.6rem);
+  font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.partner-metrics dd small { display: block; font-size: .84rem; font-weight: 550; margin-top: 6px; }
+.partner-metric-main small { color: inherit; }
+.partner-wallet > header { display: flex; align-items: center; gap: 8px; }
+.partner-withdrawal { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; }
+.partner-withdrawal strong { display: block; margin-top: 3px; }
+.partner-withdrawal small { grid-column: 1 / -1; }
+.partner-pix { border-top: 1px solid var(--border); padding-top: 12px; }
+.partner-pix summary { font-weight: 750; cursor: pointer; padding-block: 8px; min-height: 44px; }
+.partner-pix-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px; margin-top: 10px; }
+.partner-pix-form label { min-width: 0; }
+.partner-pix-form button { justify-self: start; }
+.partner-pix-form p { grid-column: 1 / -1; margin: 0; }
+.admin-withdrawal { padding: 12px; background: var(--cream); border: 1px solid var(--border); border-radius: 12px; }
+.admin-withdrawal button { justify-self: start; }
+@media (max-width: 640px) {
+  .partner-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .partner-metric-main { grid-column: 1 / -1; }
+  .partner-metrics dt { align-items: flex-start; }
+}
+@media (max-width: 400px) {
+  .partner-pix-form { grid-template-columns: minmax(0, 1fr); }
+  .partner-withdrawal { grid-template-columns: minmax(0, 1fr); }
+  .partner-withdrawal button { justify-self: start; }
+}

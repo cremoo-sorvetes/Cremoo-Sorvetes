@@ -34,7 +34,7 @@ export function courierSnapshot(state, courierId, now = new Date()) {
         }) };
     });
   return { active: true, today: brazilDay(now), orders, deliveries: account.deliveries,
-    balance: account.dueTotal + account.upcomingTotal };
+    balance: account.deliveries.filter(item => !item.paidAt).reduce((total, item) => total + item.amount, 0) };
 }
 
 export function confirmCourierHandoff(state, courierId, { orderId, code, action }, now = new Date()) {

@@ -5,6 +5,7 @@ import { Empty, href, useShop, useShopResource } from './ui';
 import { OptionPicker } from './option-picker';
 import { brazilDay, deliveryOnRoute, deliveryReady } from './partner-program.js';
 import { money } from './store';
+import { ProfilePartners } from './partners-ui';
 import './courier.css';
 
 const endpoint = '/api/partners';
@@ -130,10 +131,14 @@ function CourierBoard() {
 
 export function Courier() {
   const { data, customer } = useShop();
+  const courier = data.myPartner?.courier?.active;
+  const influencer = data.myPartner?.influencer?.active;
   return <section className="courier-page" aria-labelledby="courier-heading">
-    <h1 id="courier-heading">Minhas entregas</h1>
-    {data.myPartner?.courier?.active ? <CourierBoard key={customer?.id ?? data.session} />
-      : <div className="panel"><p>A função está disponível para entregadores cadastrados pela loja.</p>
+    <h1 id="courier-heading">{influencer ? courier ? 'Minha função' : 'Painel do influencer' : 'Minhas entregas'}</h1>
+    {courier && <CourierBoard key={customer?.id ?? data.session} />}
+    {(influencer || courier) && customer && <ProfilePartners key={customer.id}
+      initialAccount={data.myPartner} customerId={customer.id} dashboard />}
+    {!influencer && !courier && <div className="panel"><p>Nenhuma função ativa nesta conta.</p>
         <a href={href('delivery')} className="button outline">Voltar ao cardápio</a></div>}
   </section>;
 }
