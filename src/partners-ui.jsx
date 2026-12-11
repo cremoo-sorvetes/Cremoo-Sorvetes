@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CaretRight, ChartLineUp, CursorClick, MagnifyingGlass, Users, Wallet } from '@phosphor-icons/react';
+import { ArrowUpRight, CaretDown, CaretRight, ChartLineUp, Copy, CurrencyCircleDollar, CursorClick, Key, LinkSimple, MagnifyingGlass, Users, Wallet } from '@phosphor-icons/react';
 import { cloudRequest, supabase } from './cloud-client';
 import { parseCash } from './cash-closing.js';
 import { partnerAccount } from './partner-program.js';
@@ -17,7 +17,7 @@ const pixTypes = { CPF: 'CPF', CNPJ: 'CNPJ', PHONE: 'Telefone (+55)', EMAIL: 'E-
 const displayDay = day => day.split('-').reverse().join('/');
 const payoutStatus = { requested: 'Agendado', pending: 'Pix em processamento', paid: 'Pago', failed: 'Pix não concluído',
   review: 'Em conciliação' };
-const periodOptions = [{ value: '1', label: 'Hoje' }, { value: '7', label: 'Últimos 7 dias' }, { value: '30', label: 'Últimos 30 dias' }];
+const periodOptions = [{ value: '1', label: 'Hoje' }, { value: '7', label: '7 dias' }, { value: '30', label: '30 dias' }];
 const payoutLabels = { influencer: 'Comissões', courier: 'Entregas' };
 const payoutDate = value => new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short',
   timeZone: 'America/Sao_Paulo' }).format(new Date(value));
@@ -31,19 +31,38 @@ const clientRoleOptions = [
 const openWithdrawal = item => item.provider === 'Mercado Pago' && ['requested', 'pending'].includes(item.state);
 const waitingWithdrawal = item => ['requested', 'pending', 'review'].includes(item?.state);
 
-function CopyValue({ label, value }) {
+function CopyValue({ label, value, featured = false }) {
   const { tell } = useShop();
-  return <div className="partner-copy">
-    <label>{label}<input readOnly value={value} onFocus={event => event.currentTarget.select()} /></label>
-    <button className="button outline" type="button" onClick={async () => {
+  return <div className={featured ? 'partner-share' : 'partner-copy'}>
+    {featured && <span className="partner-share-icon"><LinkSimple size={22} aria-hidden="true" /></span>}
+    <label>{label}<input spellCheck={false} readOnly value={value} onFocus={event => event.currentTarget.select()} /></label>
+    <button className="button outline" type="button" aria-label={featured ? 'Copiar link de divulgação' : undefined} onClick={async () => {
       try { await navigator.clipboard.writeText(value); tell('Copiado.'); }
       catch { tell('Selecione e copie o valor no campo.'); }
-    }}>Copiar</button>
+    }}>{featured && <Copy size={17} aria-hidden="true" />} Copiar</button>
   </div>;
 }
 
-function InfluencerSummary({ account, dashboard = false }) {
-  const { influencer, commissions, commissionTotal } = account;
+function influencerLink(code) {
+  const url = new URL('/', location.origin);
+  if (code) url.searchParams.set('ref', code);
+  return url.href;
+}
+
+function InfluencerHero({ influencer }) {
+  return <header className="partner-hero">
+    <picture>
+      <source media="(max-width: 540px)" srcSet="/art/cliqueaqui/sobremesas-720.webp" />
+      <img src="/art/cliqueaqui/sobremesas.webp" alt="" />
+    </picture>
+    <div className="partner-hero-content">
+      <h1 id="courier-heading">Painel do <span>influencer</span></h1>
+      {influencer.code && <CopyValue featured label="Seu link de divulgação" value={influencerLink(influencer.code)} />}
+    </div>
+  </header>;
+}
+
+function Performance({ code }) {
   const [period, setPeriod] = useState('1');
   const [stats, setStats] = useState(null);
   const [error, setError] = useState('');
@@ -52,33 +71,39 @@ function InfluencerSummary({ account, dashboard = false }) {
       const next = await cloudRequest('/api/partners?insights=1');
       if (active()) { setStats(next.totals); setError(''); }
     } catch (failure) { if (active()) setError(failure.message); }
-  }, dashboard, 30_000);
-  const url = new URL('/', location.origin);
-  if (influencer.code) url.searchParams.set('ref', influencer.code);
-  if (dashboard) {
-    const totals = stats?.[period];
-    return <section className="panel partner-insights" aria-labelledby="partner-insights-title">
+  }, Boolean(code), 30_000);
+  const totals = stats?.[period];
+  return <section className="panel partner-insights" aria-labelledby="partner-insights-title">
       <header className="partner-insights-head"><h2 id="partner-insights-title">Desempenho</h2>
-        <OptionPicker label="Período do desempenho" value={period} onChange={setPeriod} options={periodOptions} hideLabel />
+        <div className="partner-period" role="group" aria-label="Período do desempenho">
+          {periodOptions.map(option => <button key={option.value} type="button" aria-pressed={period === option.value}
+            aria-label={option.value === '1' ? 'Hoje' : `Últimos ${option.label}`}
+            onClick={() => setPeriod(option.value)}>{option.label}</button>)}
+        </div>
       </header>
       <dl className="partner-metrics" aria-live="polite">
-        <div className="partner-metric-main"><dt><ChartLineUp size={21} aria-hidden="true" /> Faturamento indicado</dt>
-          <dd>{totals ? money(totals.revenue) : '—'}
-            {totals && <small>{money(totals.commission)} em comissões</small>}</dd>
+        <div className="partner-metric-main">
+          <dt><span><CurrencyCircleDollar size={21} aria-hidden="true" /></span> Comissões do período</dt>
+          <dd>{totals ? money(totals.commission) : '—'}</dd>
         </div>
-        <div><dt><Users size={21} aria-hidden="true" /> Clientes que compraram</dt>
+        <div><dt><span><ChartLineUp size={21} aria-hidden="true" /></span> Faturamento indicado</dt>
+          <dd>{totals ? money(totals.revenue) : '—'}</dd>
+        </div>
+        <div><dt><span><Users size={21} aria-hidden="true" /></span> Clientes que compraram</dt>
           <dd>{totals ? totals.clients.toLocaleString('pt-BR') : '—'}</dd></div>
-        <div><dt><CursorClick size={21} aria-hidden="true" /> Cliques no link</dt>
+        <div><dt><span><CursorClick size={21} aria-hidden="true" /></span> Cliques no link</dt>
           <dd>{totals?.clicks == null ? '—' : totals.clicks.toLocaleString('pt-BR')}
             {totals?.clicks === null && <small>Dados indisponíveis</small>}</dd>
         </div>
       </dl>
       {error && <p className="error" role="alert">{error}</p>}
-      {influencer.code && <CopyValue label="Link de divulgação" value={url.href} />}
     </section>;
-  }
+}
+
+function InfluencerSummary({ account }) {
+  const { influencer, commissions, commissionTotal } = account;
   return <div className="partner-block">
-    {influencer.active && influencer.code && <CopyValue label="Link de divulgação" value={url.href} />}
+    {influencer.active && influencer.code && <CopyValue label="Link de divulgação" value={influencerLink(influencer.code)} />}
     {influencer.mode && <p className="muted">{influencer.mode === 'fixed' ? money(influencer.value) : `${(influencer.value / 100).toLocaleString('pt-BR')}%`} por venda confirmada</p>}
     <div className="row between"><b>Comissões acumuladas</b><strong>{money(commissionTotal)}</strong></div>
     {!commissions.length ? <small>Nenhuma venda paga pelo link.</small>
@@ -132,29 +157,32 @@ function PixForm({ pix, refresh }) {
   </form>;
 }
 
-function Withdrawals({ account, roles, refresh }) {
+function Withdrawals({ account, roles, refresh, featured = false }) {
   const { tell } = useShop();
   const [busy, setBusy] = useState('');
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
   const requests = account.withdrawals ?? [];
-  return <section className="panel partner-wallet">
-    <header><Wallet size={24} aria-hidden="true" /><h2>Saques via Pix</h2></header>
+  return <section className={featured ? 'panel partner-wallet partner-wallet-feature' : 'panel partner-wallet'}>
+    <header><span><Wallet size={22} aria-hidden="true" /></span><h2>Saques via Pix</h2></header>
     {roles.map(role => {
       const current = requests.find(item => item.role === role);
       const balance = account.cashout?.[role] ?? 0;
       const inProgress = waitingWithdrawal(current);
       return <div className="partner-withdrawal" key={role}>
-        <span>{payoutLabels[role]}<strong>{money(balance)}</strong></span>
+        <span>{featured && roles.length === 1 ? 'Saldo disponível' : payoutLabels[role]}<strong>{money(balance)}</strong></span>
         <button className="button primary" type="button" disabled={!account.pix || balance < 100 || inProgress || Boolean(busy)}
-          onClick={() => { setError(''); setSelected(role); }}>Solicitar saque</button>
-        {current && <small role="status">{money(current.amount)} · {payoutStatus[current.state]}
-          {current.state === 'requested' && ` · ${payoutDate(current.scheduledAt)}`}</small>}
+          onClick={() => { setError(''); setSelected(role); }}>Solicitar saque{featured && <ArrowUpRight size={17} aria-hidden="true" />}</button>
+        {current && <small role="status" className="partner-payout-status">
+          <span>{payoutStatus[current.state]}</span><b>{money(current.amount)}</b>
+          {current.state === 'requested' && <time dateTime={current.scheduledAt}>{payoutDate(current.scheduledAt)}</time>}</small>}
         {!inProgress && balance > 0 && balance < 100 && <small>Saque mínimo de R$ 1,00.</small>}
       </div>;
     })}
     <details className="partner-pix" open={!account.pix || undefined}>
-      <summary>{account.pix ? 'Editar chave Pix' : 'Cadastrar chave Pix'}</summary>
+      <summary>{featured && <Key size={19} aria-hidden="true" />}
+        <span>{account.pix ? 'Editar chave Pix' : 'Cadastrar chave Pix'}</span>
+        {featured && <CaretDown size={17} className="partner-pix-caret" aria-hidden="true" />}</summary>
       <PixForm pix={account.pix} refresh={refresh} />
     </details>
     {selected && <Dialog title="Solicitar saque via Pix" close={() => { if (!busy) setSelected(''); }}>
@@ -217,12 +245,20 @@ export function ProfilePartners({ initialAccount, customerId, dashboard = false 
   }, [customerId, refresh, topic, subscribeShopChanges]);
 
   if (!account) return null;
-  const influencer = account.influencer?.active;
+  const influencer = (dashboard ? initialAccount?.influencer : account.influencer)?.active;
   const roles = Object.keys(payoutLabels).filter(role => account[role]?.active || account.cashout?.[role] > 0
     || account.withdrawals?.some(item => item.role === role && waitingWithdrawal(item)));
   if (!roles.length || !dashboard && (influencer || account.courier?.active)) return null;
+  if (dashboard && influencer) {
+    return <div className="partner-dashboard partner-influencer">
+      <InfluencerHero influencer={initialAccount.influencer} />
+      <div className="partner-overview">
+        <Performance code={initialAccount.influencer.code} />
+        <Withdrawals account={account} roles={roles} refresh={refresh} featured />
+      </div>
+    </div>;
+  }
   return <div className="partner-dashboard">
-    {dashboard && influencer && <InfluencerSummary account={account} dashboard />}
     <Withdrawals account={account} roles={roles} refresh={refresh} />
   </div>;
 }
