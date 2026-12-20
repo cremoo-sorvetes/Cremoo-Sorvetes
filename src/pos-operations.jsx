@@ -54,17 +54,24 @@ export function DeliveryControl() {
 }
 
 export function CashWithdrawal({ close }) {
-  const { data, setData, tell } = useShop();
+  const { data, setData, tell, operator, runTerminalOperation } = useShop();
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const { expected } = cashBalance(data);
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
+    if (saving) return;
     const values = new FormData(event.currentTarget);
-    const result = registerWithdrawal(data, { amount: Math.round(Number(values.get('amount')) * 100), reason: values.get('reason') });
-    if (result.error) return setError(result.error);
-    setData(result.data);
-    close();
-    tell(`Sangria de ${money(result.operation.amount)} registrada.`);
+    const fields = { amount: Math.round(Number(values.get('amount')) * 100), reason: values.get('reason') };
+    setSaving(true);
+    try {
+      const result = operator ? await runTerminalOperation('withdrawal', fields) : registerWithdrawal(data, fields);
+      if (result.error) return setError(result.error);
+      if (!operator) setData(result.data);
+      close();
+      tell(`Sangria de ${money(result.operation.amount)} registrada.`);
+    } catch (failure) { setError(failure.message); }
+    finally { setSaving(false); }
   }
   return <Dialog title="Sangria de caixa" close={close}>
     {!data.shift ? <p className="notice">Abra o caixa para registrar a retirada. <a href={href('cash')}>Ir para Caixa</a></p> : <>
@@ -74,7 +81,7 @@ export function CashWithdrawal({ close }) {
       <label>Valor da retirada em reais<input name="amount" type="number" min="0.01" max={Math.max(expected, 0) / 100} step="0.01" autoFocus required /></label>
       <label>Motivo da retirada<textarea name="reason" required maxLength={180} /></label>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="button primary" disabled={expected <= 0}>Confirmar sangria</button>
+      <button className="button primary" disabled={expected <= 0 || saving}>Confirmar sangria</button>
     </form>
     </>}
   </Dialog>;
@@ -96,7 +103,7 @@ function findCoupons(orders, query, now) {
 }
 
 export function ProductExchange({ close }) {
-  const { data, setData, tell } = useShop();
+  const { data, setData, tell, operator, runTerminalOperation } = useShop();
   const [query, setQuery] = useState('');
   const [productQuery, setProductQuery] = useState('');
   const [orderId, setOrderId] = useState(null);
@@ -104,6 +111,7 @@ export function ProductExchange({ close }) {
   const [customizing, setCustomizing] = useState(null);
   const [replacementKey, setReplacementKey] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const order = data.orders.find(item => item.id === orderId);
   const lines = order ? exchangeableLines(data, order) : [];
   const line = lines.find(item => item.index === lineIndex);
@@ -131,16 +139,22 @@ export function ProductExchange({ close }) {
     else chooseReplacement(cartKeyFor(product.id));
   }
 
-  function confirm(event) {
+  async function confirm(event) {
     event.preventDefault();
+    if (saving) return;
     const form = new FormData(event.currentTarget);
-    const result = registerExchange(data, {
+    const fields = {
       orderId, lineIndex, replacementKey, method: form.get('method'), restock: form.has('restock')
-    });
-    if (result.error) return setError(result.error);
-    setData(result.data);
-    close();
-    tell(result.operation.amount < 0 ? `Troca registrada. Entregue ${money(-result.operation.amount)} de troco.` : 'Troca registrada.');
+    };
+    setSaving(true);
+    try {
+      const result = operator ? await runTerminalOperation('exchange', fields) : registerExchange(data, fields);
+      if (result.error) return setError(result.error);
+      if (!operator) setData(result.data);
+      close();
+      tell(result.operation.amount < 0 ? `Troca registrada. Entregue ${money(-result.operation.amount)} de troco.` : 'Troca registrada.');
+    } catch (failure) { setError(failure.message); }
+    finally { setSaving(false); }
   }
 
   const customizingProduct = data.products.find(product => product.id === customizing);
@@ -186,7 +200,7 @@ export function ProductExchange({ close }) {
           {amount < 0 && <small>Dinheiro disponível no caixa {money(availableCash)}</small>}
           {canRestockExchange(data, line.item) && <label className="pos-restock"><input type="checkbox" name="restock" /> Devolver o item ao estoque se estiver próprio para revenda</label>}
           {error && <p className="error" role="alert">{error}</p>}
-          <div className="row actions"><button type="button" className="button outline" onClick={resetReplacement}>Trocar substituto</button><button className="button primary">Confirmar troca</button></div>
+          <div className="row actions"><button type="button" className="button outline" onClick={resetReplacement}>Trocar substituto</button><button className="button primary" disabled={saving}>Confirmar troca</button></div>
         </form>}
       </>}
     </>}

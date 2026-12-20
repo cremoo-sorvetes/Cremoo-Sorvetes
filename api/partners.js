@@ -1,10 +1,11 @@
 import { createHmac } from 'node:crypto';
-import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff } from '../server/cloud-store.js';
+import { changeShop, cloudDatabase, identity, jsonHandler, loadShop, readGateway, requireStaff } from '../server/cloud-store.js';
 import { failure } from '../server/cash-gateway.js';
 import { brazilDay, deliveryOnRoute, deliveryReady, deliveryStatuses, influencerMetrics, isPartnerCode, parsePix, partnerAccount, partnerRoles } from '../src/partner-program.js';
 import { confirmCourierHandoff, courierCode, courierSnapshot, paidDelivery } from '../server/courier.js';
 import { stoneBank, stoneOperationKey } from '../server/stone-banking.js';
 import { limitAction } from '../server/request-limits.js';
+import { canOperate, requireOperator } from '../server/terminals.js';
 import { detectDeliveryTraffic } from '../server/delivery-activity.js';
 import { processWithdrawal, runWithdrawals, verifyWithdrawalCron, withdrawalRequest } from '../server/partner-withdrawals.js';
 
@@ -180,7 +181,7 @@ export default jsonHandler(async req => {
   if (req.method === 'POST' && req.body?.action === 'referral-click') return recordReferral(db, req);
   const user = await identity(db, req);
   if (req.method === 'GET') {
-    if (req.query.pickup !== undefined) requireStaff(user);
+    if (req.query.pickup !== undefined) requireOperator(user);
     const { data, revision } = await loadShop(db);
     if (req.query.insights === '1') return influencerStats(db, data, user.id);
     if (req.query.courier === '1') return { ...courierSnapshot(data, user.id), revision };
@@ -207,7 +208,8 @@ export default jsonHandler(async req => {
     const { data, revision } = await loadShop(db);
     return { ...courierSnapshot(data, user.id), revision };
   }
-  if (body.action !== 'pix') requireStaff(user);
+  if (['assign', 'advance'].includes(body.action)) requireOperator(user);
+  else if (body.action !== 'pix') requireStaff(user);
   const payout = ['stone-payout', 'payout', 'approve-withdrawal'].includes(body.action);
   await limitAction(db, req, payout ? 'partner-payout' : 'partner-change', { userId: user.id, limit: payout ? 12 : 45 });
   if (body.action === 'stone-payout') return payPartner(db, body);
@@ -221,7 +223,7 @@ export default jsonHandler(async req => {
     if (!isPartnerCode(body.customerId)) throw failure(400, 'Cliente inválido.');
     const { data, error } = await db.auth.admin.getUserById(body.customerId);
     if (error && error.status !== 404) throw failure(503, 'Não foi possível consultar o cliente.');
-    if (!data?.user || data.user.is_anonymous || isStaff(data.user)) throw failure(404, 'Cliente não encontrado.');
+    if (!data?.user || data.user.is_anonymous || canOperate(data.user)) throw failure(404, 'Cliente não encontrado.');
   }
   const changed = await changeShop(db, current => updatePartners(current, user.id, body));
   if (changed.data && (body.action === 'configure' || body.action === 'pix')) {

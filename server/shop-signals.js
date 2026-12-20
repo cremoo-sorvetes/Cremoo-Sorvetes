@@ -4,6 +4,7 @@ export const catalogTopic = 'cremoo-catalog-v1';
 const secret = () => process.env.SUPABASE_SERVICE_ROLE_KEY;
 const privateTopic = name => 'cremoo-shop-' + createHmac('sha256', secret()).update(name).digest('hex');
 const staffTopic = () => privateTopic('staff');
+const operatorTopic = () => privateTopic('operators');
 const customerTopic = id => privateTopic('customer:' + id);
 let signingKeys;
 
@@ -24,7 +25,7 @@ function keys() {
 }
 
 export function shopRealtime(user, staff) {
-  return staff ? { staff: staffTopic() } : {
+  return staff ? { staff: user.app_metadata?.cremoo_role === 'pos_operator' ? operatorTopic() : staffTopic() } : {
     catalog: catalogTopic, catalogKey: keys().publicKey, ...(user && { customer: customerTopic(user.id) })
   };
 }
@@ -52,6 +53,10 @@ const staff = (...scopes) => ({ topic: staffTopic(), scopes });
 const catalog = (scope = 'shop') => ({ topic: catalogTopic, scopes: [scope] });
 const customer = (id, ...scopes) => ({ topic: customerTopic(id), scopes });
 const snapshotChanged = (before, after) => JSON.stringify(before) !== JSON.stringify(after);
+
+export function notifyTerminals(db) {
+  return publishShopSignals(db, [staff('terminals'), { topic: operatorTopic(), scopes: ['shop'] }]);
+}
 
 export function shopWriteSignals(before, after) {
   const scopes = ['shop'];
@@ -83,7 +88,7 @@ export function shopWriteSignals(before, after) {
         || snapshotChanged(before.courierPayouts, after.courierPayouts)) affected.add(id);
     }
   }
-  return [staff(...scopes), ...signals, ...[...affected].map(id => customer(id, 'shop'))];
+  return [staff(...scopes), { topic: operatorTopic(), scopes }, ...signals, ...[...affected].map(id => customer(id, 'shop'))];
 }
 
 export function notifyShopConfig(db, id) {
@@ -96,10 +101,10 @@ export function notifyShopConfig(db, id) {
 }
 
 export function notifyProfile(db, id) {
-  return publishShopSignals(db, [staff('directory'), customer(id, 'shop')]);
+  return publishShopSignals(db, [staff('directory'), { topic: operatorTopic(), scopes: ['directory'] }, customer(id, 'shop')]);
 }
 
 export function notifyFiscalDocument(db, order) {
-  return publishShopSignals(db, [staff('fiscal-documents'),
+  return publishShopSignals(db, [staff('fiscal-documents'), { topic: operatorTopic(), scopes: ['fiscal-documents'] },
     ...(order?.channel === 'Delivery' && order.customerId ? [customer(order.customerId, 'fiscal-documents')] : [])]);
 }

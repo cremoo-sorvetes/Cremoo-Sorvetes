@@ -24,25 +24,33 @@ function Comparison({ rows }) {
 }
 
 function CloseShift({ close, complete }) {
-  const { data, commitData } = useShop();
+  const { data, commitData, operator, runTerminalOperation } = useShop();
   const [fields, setFields] = useState({});
   const [note, setNote] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const shift = data.shift;
   const { expected, withdrawn } = cashBalance(data);
   const entries = Object.fromEntries(countedFields.map(([key]) => [key, parseCash(fields[key] ?? '')]));
   const review = reconcileCash(data, entries);
 
-  function finish(event) {
+  async function finish(event) {
     event.preventDefault();
-    if (!review) return;
+    if (!review || saving) return;
     if (!reviewing) {
       setError('');
       return setReviewing(true);
     }
     const closed = new Date().toISOString();
     const record = { ...shift, ...review, closed, businessDay: cashDate(closed), note: note.trim() };
+    if (operator) {
+      setSaving(true);
+      try { complete((await runTerminalOperation('close', { ...entries, review, note })).record); }
+      catch (failure) { setError(failure.message); }
+      finally { setSaving(false); }
+      return;
+    }
     const committed = commitData(current => {
       if (current.shift?.id !== record.id || JSON.stringify(reconcileCash(current, entries)) !== JSON.stringify(review)) return null;
       return { ...current, shift: null, shifts: [record, ...current.shifts] };
@@ -75,21 +83,21 @@ function CloseShift({ close, complete }) {
           <textarea maxLength={400} value={note} onChange={event => setNote(event.target.value)} />
         </label>
         <div className="row actions"><button type="button" className="button outline" onClick={() => setReviewing(false)}>Voltar à contagem</button>
-          <button className="button primary">Confirmar fechamento</button></div>
+          <button className="button primary" disabled={saving}>{saving ? 'Fechando…' : 'Confirmar fechamento'}</button></div>
       </>}
     </form>
   </Dialog>;
 }
 
 function CashMonth() {
-  const { data, setData, tell } = useShop();
+  const { data, setData, tell, operator } = useShop();
   const currentMonth = cashMonth(Date.now());
   const [month, setMonth] = useState(currentMonth);
   const [confirm, setConfirm] = useState(false);
   const [scope, setScope] = useState('cash');
   const saved = data.cashMonths[month];
   const { days, totals } = saved ?? summarizeCashMonth(data.shifts, month);
-  const eligible = !saved && month < currentMonth && days.length > 0;
+  const eligible = !operator && !saved && month < currentMonth && days.length > 0;
   const values = row => scope === 'cash'
     ? { over: row.cashOver, short: row.cashShort, total: row.cashNet, accumulated: row.cashAccumulated }
     : { over: row.over, short: row.short, total: row.net, accumulated: row.accumulated };
@@ -136,7 +144,7 @@ function CashMonth() {
 }
 
 export function CashOpeningForm({ proceed = false }) {
-  const { commitData, flushCloud, tell } = useShop();
+  const { commitData, flushCloud, tell, operator, runTerminalOperation } = useShop();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const savingLock = useRef(false);
@@ -150,12 +158,18 @@ export function CashOpeningForm({ proceed = false }) {
     setSaving(true);
     setError('');
     try {
+      if (operator) {
+        await runTerminalOperation('open', { opening });
+        tell('Caixa aberto.');
+        return;
+      }
       const started = commitData(current => current.shift ? null : { ...current, shift: {
         id: crypto.randomUUID(), operator: current.settings.operator, opening, created: new Date().toISOString()
       } }, { optimistic: false });
       if (started && await flushCloud()) tell('Caixa aberto.');
       else setError('A abertura do caixa não foi confirmada. Confira o status ou tente novamente.');
-    } finally {
+    } catch (failure) { setError(failure.message); }
+    finally {
       savingLock.current = false;
       setSaving(false);
     }

@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { failure } from './cash-gateway.js';
-import { isStaff, loadShop, readGateway, writeGateway } from './cloud-store.js';
+import { loadShop, readGateway, writeGateway } from './cloud-store.js';
+import { canOperate } from './terminals.js';
 import { campaigns, marketingEmail } from './marketing.js';
 import { couponEligible, couponUsed, customerInsights } from './promotions.js';
 import { marketingCampaignAllowed } from '../src/marketing-preferences.js';
@@ -104,7 +105,7 @@ export async function runCampaigns(db, now = new Date(), fetcher = fetch) {
   // Limit a daily run so Resend and the fiscal worker can share the serverless execution window.
   for (; index < users.length && stats.accepted + stats.failed < 5 && Date.now() - started < 15000; index++) {
     const user = users[index];
-    if (!user.email || !user.email_confirmed_at || user.is_anonymous || isStaff(user)
+    if (!user.email || !user.email_confirmed_at || user.is_anonymous || canOperate(user)
       || !marketingCampaignAllowed(user.user_metadata?.marketing)) continue;
     const insight = customerInsights(shop, user.id, shop.orders, now.getTime());
     if (!config.rules?.[insight.segment]?.enabled) continue;

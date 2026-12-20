@@ -609,7 +609,7 @@ export function History() {
   </div>;
 }
 
-function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
+function AccountForm({ signup, recovery = false, onSuccess, defaults = {}, terminal = false }) {
   const { tell, resetSession } = useShop();
   const passwordId = useId();
   const [visible, setVisible] = useState(false);
@@ -765,12 +765,12 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
       {error && <p role="alert" className="error">{error}</p>}
       {challenge}
       <button className="button primary" disabled={pending || captchaRequired && !captchaToken}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</button>
-      {!signup && <a className="account-switch" href={href('recover')}>Esqueci minha senha</a>}
+      {!signup && !terminal && <a className="account-switch" href={href('recover')}>Esqueci minha senha</a>}
   </form>;
 }
 
-export function Account({ signup, recovery = false, staff }) {
-  const { data, customer } = useShop();
+export function Account({ signup, recovery = false, staff, terminal }) {
+  const { data, customer, signedIn, signOut, tell } = useShop();
   if (recovery) return <section className="account-panel">
     <Brand settings={data.settings} />
     <h1>Recupere seu acesso</h1>
@@ -778,11 +778,12 @@ export function Account({ signup, recovery = false, staff }) {
   </section>;
   return <section className="account-panel">
     <Brand settings={data.settings} />
-    <h1>{staff ? 'Acesso da equipe' : signup ? 'Crie sua conta' : 'Entre na sua conta'}</h1>
-    <p className="account-subtitle">{signup ? 'e aproveite as melhores delícias!' : 'Acesse seu perfil e acompanhe seus pedidos.'}</p>
+    <h1>{terminal ? 'Acesso ao PDV' : staff ? 'Acesso da equipe' : signup ? 'Crie sua conta' : 'Entre na sua conta'}</h1>
+    <p className="account-subtitle">{terminal ? 'Use o login criado pelo administrador da loja.' : signup ? 'e aproveite as melhores delícias!' : 'Acesse seu perfil e acompanhe seus pedidos.'}</p>
     {staff && customer && <p className="notice">A conta atual não tem acesso à administração.</p>}
-    <AccountForm signup={signup} onSuccess={() => { if (!staff) go('profile'); }} />
+    <AccountForm signup={signup} terminal={terminal} onSuccess={() => { if (!staff) go('profile'); }} />
     {!staff && <p>{signup ? 'Já tem uma conta? ' : 'Ainda não tem conta? '}<a href={href(signup ? 'login' : 'signup')}>{signup ? 'Entrar' : 'Criar uma conta'}</a></p>}
-    <a className="account-back" href={href('delivery')}>Voltar ao cardápio</a>
+    {terminal ? signedIn && <button className="button outline" onClick={() => signOut().catch(error => tell(error.message))}>Sair da conta atual</button>
+      : <a className="account-back" href={href('delivery')}>Voltar ao cardápio</a>}
   </section>;
 }

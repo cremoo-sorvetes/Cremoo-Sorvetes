@@ -1,5 +1,6 @@
 import { failure } from './cash-gateway.js';
-import { changeShop, customerCodes, customerProfile, identity, isStaff, loadShop, requireStaff } from './cloud-store.js';
+import { changeShop, customerCodes, customerProfile, identity, loadShop } from './cloud-store.js';
+import { canOperate, requireOperator } from './terminals.js';
 import { addonFiscalReady, fiscalConfig, scheduleFiscalOrder } from './fiscal.js';
 import { fiscalCpf } from '../src/fiscal-fields.js';
 import { paidAddonProducts } from '../src/paid-addons.js';
@@ -13,7 +14,7 @@ function paymentResult(order) {
   return { payment: order.pointPayment, order };
 }
 
-async function reserve(db, body, config) {
+async function reserve(db, body, config, user) {
   if (!Object.hasOwn(pointMethods, body.method ?? '')) throw failure(400, 'Selecione Pix, crédito ou débito na Point.');
   const cart = body.cart;
   if (!cart || typeof cart !== 'object' || Array.isArray(cart) || !Object.keys(cart).length || Object.keys(cart).length > 60 ||
@@ -27,7 +28,7 @@ async function reserve(db, body, config) {
   if (customerId !== null) {
     if (!uuidPattern.test(customerId)) throw failure(400, 'Cliente inválido.');
     const [{ data, error }, codes] = await Promise.all([db.auth.admin.getUserById(customerId), customerCodes(db, [customerId])]);
-    if (error || !data?.user || data.user.is_anonymous || isStaff(data.user)) throw failure(400, 'Cliente indisponível.');
+    if (error || !data?.user || data.user.is_anonymous || canOperate(data.user)) throw failure(400, 'Cliente indisponível.');
     customers = [customerProfile(data.user, codes.get(customerId))];
   }
   const result = await changeShop(db, current => {
@@ -49,6 +50,7 @@ async function reserve(db, body, config) {
     const registered = registerOrder({ ...current, customers }, { channel: 'PDV', items, method: body.method, payments: body.payments,
       discount: body.discount, customerId, fiscalCpf: cpf, pointPayment });
     if (registered.error) throw failure(409, registered.error);
+    if (user.terminal) Object.assign(registered.order, { terminalId: user.terminal.id, operator: user.user_metadata.name, operatorId: user.id });
     return registered;
   });
   return result.order;
@@ -81,7 +83,7 @@ async function sync(db, config, order, remote) {
 
 export async function pointPaymentAction(db, req, action) {
   const user = await identity(db, req);
-  requireStaff(user);
+  requireOperator(user);
   await limitAction(db, req, 'mercado-point', { userId: user.id, limit: 60 });
   const body = req.body ?? {};
   if (!uuidPattern.test(body.id ?? '')) throw failure(400, 'Cobrança inválida.');
@@ -91,7 +93,7 @@ export async function pointPaymentAction(db, req, action) {
   const config = await mercadoConfig(db, 'point');
   if (!order) {
     if (action !== 'point-start') throw failure(404, 'Cobrança indisponível.');
-    order = await reserve(db, body, config);
+    order = await reserve(db, body, config, user);
   }
   const payment = order.pointPayment;
   if (!pointInProgress(order)) return paymentResult(order);

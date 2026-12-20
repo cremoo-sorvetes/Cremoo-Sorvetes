@@ -13,6 +13,7 @@ import { protectRequest } from './request-limits.js';
 import { paidAddonProducts } from '../src/paid-addons.js';
 import { notifyShopConfig, publishShopSignals, shopWriteSignals } from './shop-signals.js';
 import { pointInProgress } from '../src/point-methods.js';
+import { isOperator, requireTerminal } from './terminals.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons'];
@@ -22,7 +23,7 @@ export function cloudDatabase(env = process.env) {
   return createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-export async function identity(db, req, required = true) {
+export async function identity(db, req, required = true, enrollment = false) {
   if (req.headers.authorization && (typeof req.headers.authorization !== 'string' || !/^Bearer [^\s]+$/.test(req.headers.authorization))) {
     throw failure(401, 'Entre na sua conta para continuar.');
   }
@@ -34,6 +35,7 @@ export async function identity(db, req, required = true) {
     throw failure(503, 'O serviço de login está temporariamente indisponível.');
   }
   if (error || !data?.user) throw failure(401, 'Sua sessão expirou. Entre novamente.');
+  if (isOperator(data.user) && !enrollment) data.user.terminal = await requireTerminal(db, req, data.user);
   return data.user;
 }
 

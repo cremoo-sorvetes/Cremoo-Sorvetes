@@ -65,6 +65,13 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 - O catálogo e os registros começam vazios. Cadastre os produtos, acompanhamentos e estoque reais no painel da loja. Registros antigos do navegador não são importados automaticamente.
 - Dinheiro e registros de pagamentos externos continuam disponíveis no PDV.
 
+## PDV para Windows
+
+- Em **Lojas**, crie os logins dos operadores e baixe o instalador do Windows x64. Depois que um operador entrar no aplicativo, autorize o computador no painel. O cadastro do computador fica no perfil Windows usado na instalação.
+- O PDV exige internet e usa o caixa, a Point e o delivery da unidade já configurada no MooBerry. Relatórios e fechamentos ficam disponíveis em ambos os painéis. O instalador usa o Microsoft Edge WebView2 Runtime.
+- Para prestar suporte, abra a Assistência Rápida com **Win + Ctrl + Q** e gere um código na opção **Ajudar alguém**. Envie o código pelo painel **Lojas**. O operador abre a Assistência Rápida, informa o código e autoriza o acesso.
+- Para recompilar o instalador no Windows, execute `./windows/build.ps1`.
+
 ## Comissões e saques via Pix
 
 1. Execute a [migração de cliques e saques](supabase/migrations/202612100001_partner_withdrawals.sql) no SQL Editor do Supabase.

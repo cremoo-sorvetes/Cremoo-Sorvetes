@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { desktopTerminal } from './terminal-client.js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabasePublicKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -48,7 +49,9 @@ export async function cloudRequest(path, body) {
   function send(session) {
     return fetch(path, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { ...(session && { Authorization: 'Bearer ' + session.access_token }), ...(body !== undefined && { 'Content-Type': 'application/json' }) },
+      headers: { ...(session && { Authorization: 'Bearer ' + session.access_token }),
+        ...(desktopTerminal && { 'X-MooBerry-Terminal': desktopTerminal.key }),
+        ...(body !== undefined && { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(15000)
     }).catch(() => { throw new Error('Não foi possível conectar à loja. Tente novamente.'); });

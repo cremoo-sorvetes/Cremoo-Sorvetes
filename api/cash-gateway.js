@@ -1,12 +1,13 @@
 import { failure } from '../server/cash-gateway.js';
-import { cloudDatabase, identity, jsonHandler, loadShop, requireStaff } from '../server/cloud-store.js';
+import { cloudDatabase, identity, jsonHandler, loadShop } from '../server/cloud-store.js';
+import { requireOperator } from '../server/terminals.js';
 import { stoneAccountId, stoneBank } from '../server/stone-banking.js';
 import { limitAction } from '../server/request-limits.js';
 
 export default jsonHandler(async req => {
   const db = cloudDatabase();
   const user = await identity(db, req);
-  requireStaff(user);
+  requireOperator(user);
   if (req.method !== 'POST' || req.query.action !== 'pdf') throw failure(404, 'Operação não encontrada.');
   const { data } = await loadShop(db);
   const boleto = data.shifts.find(item => item.id === req.body?.id)?.boleto;

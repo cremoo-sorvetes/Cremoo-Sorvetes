@@ -6,6 +6,7 @@ import { DeliveryCurtain } from './delivery-curtain';
 import { settingsSections } from './settings-sections';
 import { observeDelivery, trackDelivery } from './delivery-activity';
 import { brandName } from './brand.js';
+import { desktopTerminal, terminalPages } from './terminal-client.js';
 import './app.css';
 import './mooberry.css';
 import './motion.css';
@@ -39,11 +40,15 @@ const admin = {
   menu: React.createElement(route(loadMenu, 'MenuAdmin')), inventory: <Inventory />, alerts: <Inventory alerts />,
   suppliers: React.createElement(route(loadInventory, 'Suppliers')), addons: React.createElement(route(() => import('./product-options'), 'Addons')),
   'pos-collections': React.createElement(route(loadMenu, 'PosCollections')),
+  stores: React.createElement(route(() => import('./stores'), 'Stores')),
   ...Object.fromEntries(settingsSections.map(([page]) => [page,
     <Settings page={page} />
   ]))
 };
-const currentPage = () => location.hash.replace(/^#\/?/, '') || 'delivery';
+const currentPage = () => {
+  const page = location.hash.replace(/^#\/?/, '');
+  return desktopTerminal && !terminalPages.includes(page) ? 'pos' : page || 'delivery';
+};
 
 function App() {
   const [page, setPage] = useState(currentPage);
@@ -77,7 +82,8 @@ function DeliveryOpened() {
 }
 
 function ShopScreen({ page, isAdmin }) {
-  const { data, deliveryOpen, admin: authorized, signedIn, authReady, starting, error, reload, signOut, tell, resetSession } = useShop();
+  const { data, deliveryOpen, admin: isAdministrator, operator, signedIn, authReady, starting, error, reload, signOut, tell, resetSession } = useShop();
+  const authorized = desktopTerminal ? operator : isAdministrator;
   const isDelivery = Object.hasOwn(customer, page);
   const shopClosed = deliveryOpen === false;
   const hasAvailability = deliveryOpen !== null;
@@ -130,6 +136,18 @@ function ShopScreen({ page, isAdmin }) {
         </section>}
     </Shell>
   </>;
+  if (desktopTerminal && (!authorized || error || starting)) return <main className="terminal-entry">
+    <Suspense>
+      {!authReady || authorized && starting && !error ? <p role="status">Conectando ao PDV…</p>
+        : authorized && error ? <section className="panel narrow">
+          <h1>MooBerry PDV</h1><p role="alert">{error}</p>
+          <div className="row actions">
+            <button type="button" className="button primary" onClick={() => reload()}>Verificar acesso</button>
+            <button type="button" className="button outline" onClick={() => signOut().catch(failure => tell(failure.message))}>Sair</button>
+          </div>
+        </section> : <Account staff terminal />}
+    </Suspense>
+  </main>;
   return <>
     <Suspense>
       {(!isDelivery || accountPage || hasAvailability || error) && screen}

@@ -11,6 +11,8 @@ import { deliveryVisitId } from '../server/delivery-activity.js';
 import { mercadoConfig } from '../server/mercado-pago.js';
 import { notifyProfile, shopRealtime } from '../server/shop-signals.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
+import { canOperate, isOperator, requireOperator } from '../server/terminals.js';
+import { terminalOperation, terminalSale } from '../server/terminal-sales.js';
 
 async function customers(db, shop) {
   const profiles = [];
@@ -23,7 +25,7 @@ async function customers(db, shop) {
   for (let page = 1; ; page++) {
     const result = await db.auth.admin.listUsers({ page, perPage: 100 });
     if (result.error) throw failure(503, 'Não foi possível consultar os clientes.');
-    const users = result.data.users.filter(user => !user.is_anonymous && !isStaff(user));
+    const users = result.data.users.filter(user => !user.is_anonymous && !canOperate(user));
     if (users.length) {
       const [codes, devices] = await Promise.all([
         customerCodes(db, users.map(user => user.id)),
@@ -70,17 +72,24 @@ export default jsonHandler(async req => {
   if (req.method === 'GET') {
     const staff = req.query.view === 'staff';
     const user = await identity(db, req, staff);
-    if (staff) requireStaff(user);
+    if (staff) requireOperator(user);
     const directory = staff && req.query.directory === '1';
     const provided = req.query.since;
     const known = !directory && typeof provided === 'string' && /^\d{1,9}$/.test(provided) ? Number(provided) : undefined;
     const { revision, data, unchanged } = await loadShop(db, known);
     if (unchanged) return { revision, unchanged: true };
     if (staff) {
-      if (directory) return { customers: await customers(db, data) };
+      if (directory) {
+        const list = await customers(db, data);
+        return { customers: isOperator(user) ? list.map(({ id, name, code }) => ({ id, name, code })) : list };
+      }
       const compact = req.query.compact === '1';
       const [profiles, fiscal] = await Promise.all([compact ? null : customers(db, data), fiscalConfig(db)]);
-      return { revision, realtime: shopRealtime(user, true), data: { ...data, ...(profiles && { customers: profiles }), fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv),
+      const { partners, courierPayouts, coupons, suppliers, ...operations } = data;
+      const deliveryTeam = isOperator(user) && Object.fromEntries(Object.entries(partners)
+        .filter(([, partner]) => partner.courier?.active).map(([id]) => [id, { courier: { active: true } }]));
+      const view = isOperator(user) ? { ...operations, partners: deliveryTeam, settings: { ...data.settings, operator: user.user_metadata.name } } : data;
+      return { revision, realtime: shopRealtime(user, true), data: { ...view, ...(profiles && !isOperator(user) && { customers: profiles }), fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv),
         posFiscalAddonIds: fiscalAddonIds(data, fiscal, 'pdv') } };
     }
     const [codes, fiscal] = await Promise.all([customerCodes(db, user ? [user.id] : []), fiscalConfig(db)]);
@@ -94,6 +103,13 @@ export default jsonHandler(async req => {
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   const user = await identity(db, req);
   const body = req.body ?? {};
+  if (['terminal-sale', 'terminal-operation'].includes(body.action)) {
+    if (!isOperator(user)) throw failure(403, 'Use uma conta de operador.');
+    await limitAction(db, req, 'terminal-transaction', { userId: user.id, limit: 60 });
+    if (body.action === 'terminal-sale') return terminalSale(db, user, body);
+    return terminalOperation(db, user, body);
+  }
+  if (isOperator(user) && body.action !== 'delivery-availability') throw failure(403, 'Esta operação não está disponível no PDV Windows.');
   if (body.action === 'profile-changed') {
     await limitAction(db, req, 'profile-changed', { userId: user.id, limit: 12 });
     await notifyProfile(db, user.id);
@@ -114,7 +130,7 @@ export default jsonHandler(async req => {
     return quoteCoupon(data, user.id, body.code, subtotal(deliveryItems(data, body.cart, fiscal)), data.settings.fee);
   }
   if (body.action === 'delivery-availability') {
-    requireStaff(user);
+    requireOperator(user);
     if (typeof body.open !== 'boolean') throw failure(400, 'Informe se o delivery deve ficar aberto ou fechado.');
     await limitAction(db, req, 'delivery-availability', { userId: user.id, limit: 30 });
     await changeShop(db, current => {

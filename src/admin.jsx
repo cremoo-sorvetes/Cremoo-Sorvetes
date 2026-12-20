@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, Printer, ShoppingCart, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowsLeftRight, Bell, ChartBar, ClipboardText, Gear, IceCream, MagnifyingGlass, Package, Printer, ShoppingCart, Storefront, Ticket, TrendUp, Users, Wallet } from '@phosphor-icons/react';
 import { date, exportCsv, hasProductOptions, isPendingDelivery, money, orderPayments, posCartLines, posCollections, posProducts, searchText, startingPrice, subtotal, visibleToStore } from './store';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons';
 import { availableStock, saleAvailability } from './recipe-stock.js';
@@ -20,6 +20,8 @@ import { partnerRequest } from './partners-ui';
 import { FiscalInvoice } from './fiscal-settings';
 import { settingsSections } from './settings-sections';
 import { OptionPicker } from './option-picker';
+import { desktopTerminal, terminalPages } from './terminal-client.js';
+import './stores.css';
 
 const DeliveryLive = lazy(() => import('./delivery-live').then(module => ({ default: module.DeliveryLive })));
 const PreparationPrint = lazy(() => import('./order-print').then(module => ({ default: module.PreparationPrint })));
@@ -38,11 +40,11 @@ export const adminLinks = [
   ['finance', 'Visão geral', ChartBar], ['pos', 'PDV / Vendas', ShoppingCart],
   ['orders', 'Pedidos', ClipboardText], ['clients', 'Clientes', Users], ['cash', 'Caixa', Wallet], ['menu', 'Cardápio', IceCream],
   ['inventory', 'Estoque', Package],
-  ['suppliers', 'Fornecedores', Users], ['reports', 'Relatórios', ChartBar], ['settings', 'Configurações', Gear]
+  ['suppliers', 'Fornecedores', Users], ['reports', 'Relatórios', ChartBar], ['stores', 'Lojas', Storefront], ['settings', 'Configurações', Gear]
 ];
 
 export function AdminShell({ page, children }) {
-  const { data } = useShop();
+  const { data, terminalSupport, signOut, tell } = useShop();
   const pendingDeliveries = data.orders.filter(isPendingDelivery).length;
   const pointOfSale = page === 'pos';
   const menuSection = ['menu', 'addons', 'pos-collections'].includes(page);
@@ -58,10 +60,12 @@ export function AdminShell({ page, children }) {
         <a className="icon outline" href={href('delivery-orders')} aria-label={`Pedidos de delivery aguardando preparo: ${pendingDeliveries}`}>
           <Bell size={20} />{pendingDeliveries > 0 && <sup aria-hidden="true">{pendingDeliveries}</sup>}
         </a>
+        {desktopTerminal && pointOfSale && <button className="button outline" onClick={() => signOut().catch(error => tell(error.message))}>Sair</button>}
       </div>
     </header>
     <aside className="sidebar">
-      <nav aria-label="Gestão">{adminLinks.map(([key, label, Icon]) => <React.Fragment key={key}>
+      <nav aria-label="Gestão">{(desktopTerminal ? adminLinks.map(item => item[0] === 'orders' ? ['delivery-orders', 'Delivery', item[2]] : item)
+        .filter(([key]) => terminalPages.includes(key)) : adminLinks).map(([key, label, Icon]) => <React.Fragment key={key}>
         <a href={href(key)} className={(key === 'menu' && menuSection) || (key === 'settings' && settingsSection) ? 'active-section' : undefined}
           aria-current={!['menu', 'settings'].includes(key) && (page === key || (page === 'delivery-orders' && key === 'orders')) ? 'page' : undefined}><Icon size={21} />{label}</a>
         {key === 'menu' && menuSection && <div className="admin-submenu-group" role="group" aria-label="Submenus do Cardápio">
@@ -73,9 +77,16 @@ export function AdminShell({ page, children }) {
           {settingsSections.map(([route, name]) => <a key={route} href={href(route)} aria-current={page === route ? 'page' : undefined}>{name}</a>)}
         </div>}
       </React.Fragment>)}</nav>
-      <a className="back-shop" href={href('delivery')}><ArrowLeft size={18} /> Loja online</a>
+      {desktopTerminal ? <button type="button" className="button outline back-shop" onClick={() => signOut().catch(error => tell(error.message))}>Sair do PDV</button>
+        : <a className="back-shop" href={href('delivery')}><ArrowLeft size={18} /> Loja online</a>}
     </aside>
-    <div className="admin-body"><main className="admin-main page-motion" id="content">{children}</main></div>
+    <div className="admin-body"><main className="admin-main page-motion" id="content">
+      {desktopTerminal && terminalSupport && <section className="panel terminal-support" aria-label="Suporte remoto">
+        <div><strong>Suporte solicitado pelo administrador</strong><p>Na Assistência Rápida, informe o código <b>{terminalSupport.code}</b> e autorize a sessão.</p></div>
+        <button type="button" className="button primary" onClick={() => window.chrome?.webview?.postMessage('quick-assist')}>Abrir Assistência Rápida</button>
+      </section>}
+      {children}
+    </main></div>
   </div>;
 }
 
@@ -134,7 +145,9 @@ export function Pos() {
   }, [modal, data.orders]);
   return <><h1 className="sr-only">PDV / Vendas</h1>
     <div className="row between pos-controls">
-      <nav className="pos-links row" aria-label="Navegação do PDV"><a href={href('finance')}><ArrowLeft size={16} /> Visão geral</a><a href={href('orders')}>Pedidos</a><a href={href('inventory')}>Estoque</a></nav>
+      <nav className="pos-links row" aria-label="Navegação do PDV">{desktopTerminal
+        ? <><a href={href('cash')}>Caixa</a><a href={href('delivery-orders')}>Delivery</a><a href={href('reports')}>Relatórios</a></>
+        : <><a href={href('finance')}><ArrowLeft size={16} /> Visão geral</a><a href={href('orders')}>Pedidos</a><a href={href('inventory')}>Estoque</a></>}</nav>
       <div className="row actions" role="group" aria-label="Operações do caixa">
         <button className="button outline" onClick={() => setModal('withdrawal')}><Wallet size={19} /> Sangria</button>
         <DeliveryControl />
@@ -154,7 +167,7 @@ export function Pos() {
         <div className="pos-grid">{products.map(item => {
           const stock = availableStock(data, item, items);
           const availability = stock || item.standaloneAddonId ? null : saleAvailability(data, item);
-          const configure = availability && !availability.stock;
+          const configure = !desktopTerminal && availability && !availability.stock;
           return <button key={item.id} className="pos-product motion-press" disabled={!stock && !configure}
             onClick={() => configure ? setSupplyId(item.id) : addProduct(item)}>
             <ProductPhoto photo={item.photo} /><b>{item.name}</b>
@@ -302,6 +315,7 @@ export function Orders({ initialChannel = '' }) {
       <ul className="plain-list">{order.items.map(item => <li className="row between" key={item.key ?? item.id}><span>{item.qty}× {item.name}<ItemChoices choices={item.choices} /></span><b>{money(item.qty * item.price)}</b></li>)}</ul>
       {order.contact && <p>{order.contact.name} · {order.contact.phone}</p>}
       {order.address && <p>{order.address}</p>}
+      {order.operator && <p>Operador <b>{order.operator}</b></p>}
       {deliveryLocation && <p><a className="button outline"
         href={`https://www.google.com/maps/search/?api=1&query=${deliveryLocation.latitude}%2C${deliveryLocation.longitude}`}
         target="_blank" rel="noopener noreferrer">Ver localização no mapa</a></p>}

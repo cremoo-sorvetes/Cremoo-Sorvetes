@@ -7,6 +7,7 @@ import { limitAction } from '../server/request-limits.js';
 import { fiscalReceiptEmail, fiscalReceiptEmailStatus, retryFiscalReceiptEmails } from '../server/fiscal-mail.js';
 import { paidAddonProducts } from '../src/paid-addons.js';
 import { notifyFiscalDocument, notifyShopConfig } from '../server/shop-signals.js';
+import { canOperate, requireOperator } from '../server/terminals.js';
 
 const publicSettings = config => {
   if (!config) return null;
@@ -34,7 +35,7 @@ export default jsonHandler(async req => {
   if (provider != null && !['native', 'focus'].includes(provider)) throw failure(400, 'Emissor inválido.');
   if (req.method === 'GET' && orderId) {
     if (typeof orderId !== 'string' || !/^\d{1,16}$/.test(orderId)) throw failure(400, 'Pedido inválido.');
-    if (!isStaff(user)) {
+    if (!canOperate(user)) {
       const { data } = await loadShop(db);
       if (!data.orders.some(order => String(order.id) === orderId && order.customerId === user.id && order.onlinePayment?.state === 'paid')) {
         throw failure(404, 'Pedido indisponível.');
@@ -42,11 +43,11 @@ export default jsonHandler(async req => {
     }
     const { data, error } = await fiscalTable(db).select(fiscalColumns).eq('order_id', orderId).maybeSingle();
     if (error) throw failure(503, 'A fila fiscal está indisponível.');
-    if (!isStaff(user) && (data?.status !== 'authorized' || data.environment !== 'production')) return { invoice: null };
+    if (!canOperate(user) && (data?.status !== 'authorized' || data.environment !== 'production')) return { invoice: null };
     const file = req.query.file;
     if (file) {
       if (req.query.reprint === '1') {
-        requireStaff(user);
+        requireOperator(user);
         if (!['pdf58', 'pdf80'].includes(file)) throw failure(400, 'Selecione a largura da bobina.');
         if (data?.status !== 'authorized' || data.environment !== 'production') {
           const [{ data: shop }, config] = await Promise.all([loadShop(db), fiscalConfig(db)]);
@@ -67,7 +68,7 @@ export default jsonHandler(async req => {
         throw failure(404, 'Arquivo fiscal indisponível.');
       }
       if (data.document?.provider !== 'native') {
-        if (!isStaff(user) || file === 'xml' || !data.document?.danfe) throw failure(404, 'Arquivo fiscal indisponível.');
+        if (!canOperate(user) || file === 'xml' || !data.document?.danfe) throw failure(404, 'Arquivo fiscal indisponível.');
         await limitAction(db, req, 'fiscal-thermal-print', { userId: user.id, limit: 20 });
         const { focusThermalPdf } = await import('../server/focus-thermal.js');
         const pdf = await focusThermalPdf(data.document.danfe, data.environment, Number(file.slice(3)));

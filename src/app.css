@@ -90,6 +90,7 @@ input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--bran
 .customer-nav a[aria-current], .customer-nav a:hover { background: var(--pink); color: var(--brand-deep); }
 .bag b { font-variant-numeric: tabular-nums; color: var(--brand-deep); }
 .shop-main { flex: 1; padding: 24px 0 48px; }
+.terminal-entry { width: min(100% - 32px, 580px); margin: 7vh auto; }
 .address-link { display: inline-flex; align-items: center; gap: 8px; border: 0; padding: 8px 0; min-height: 44px; background: none; color: var(--brand-deep); font-weight: 800; margin-bottom: 10px; text-align: left; }
 .shop-hero { position: relative; display: grid; grid-template-columns: 1.2fr 1fr; background: #f2e0f0; border-radius: 24px; overflow: hidden; }
 .hero-copy { padding: clamp(24px, 5vw, 64px); }

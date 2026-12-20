@@ -1,4 +1,5 @@
-import { changeShop, cloudDatabase, identity, isStaff, jsonHandler, loadShop, readGateway, requireStaff, writeGateway } from '../server/cloud-store.js';
+import { changeShop, cloudDatabase, identity, jsonHandler, loadShop, readGateway, requireStaff, writeGateway } from '../server/cloud-store.js';
+import { canOperate } from '../server/terminals.js';
 import { notifyProfile } from '../server/shop-signals.js';
 import { failure } from '../server/cash-gateway.js';
 import { checkResend, resendSettings } from '../server/integrations.js';
@@ -27,7 +28,7 @@ async function previewMarketing(db, req) {
     const coupon = prepareCoupon(req.body);
     if (coupon.customerId) {
       const { data, error } = await db.auth.admin.getUserById(coupon.customerId);
-      if (error || !data?.user || data.user.is_anonymous || isStaff(data.user)) throw failure(404, 'Conta de cliente indisponível.');
+      if (error || !data?.user || data.user.is_anonymous || canOperate(data.user)) throw failure(404, 'Conta de cliente indisponível.');
     }
     await changeShop(db, state => {
       const current = state.coupons?.[coupon.code];
@@ -52,7 +53,7 @@ async function previewMarketing(db, req) {
     templates: Object.keys(campaigns).map(id => marketingEmail(id, { origin })) };
   if (!isPartnerCode(customerId) || (template && !Object.hasOwn(campaigns, template))) throw failure(422, 'Confira o cliente e a campanha.');
   const [{ data: { user } = {}, error }, { data }] = await Promise.all([db.auth.admin.getUserById(customerId), loadShop(db)]);
-  if (error || !user || user.is_anonymous || isStaff(user)) throw failure(404, 'Cliente indisponível.');
+  if (error || !user || user.is_anonymous || canOperate(user)) throw failure(404, 'Cliente indisponível.');
   if (!marketingCampaignAllowed(user.user_metadata?.marketing) || !user.email_confirmed_at) {
     throw failure(409, 'O cliente ainda não confirmou o e-mail ou a adesão a sugestões personalizadas.');
   }
@@ -111,7 +112,7 @@ export default async function integrationHandler(req, res) {
       await limitAction(db, req, 'marketing-optout', { userId: id, limit: 10 });
       const { data, error } = await db.auth.admin.getUserById(id);
       if (error && error.status !== 404) throw failure(503, 'Tente novamente em instantes.');
-      if (data?.user && !isStaff(data.user) && data.user.user_metadata?.marketing?.subscribed === true) {
+      if (data?.user && !canOperate(data.user) && data.user.user_metadata?.marketing?.subscribed === true) {
         const result = await db.auth.admin.updateUserById(id, { user_metadata: { marketing: { subscribed: false } } });
         if (result.error) throw failure(503, 'Tente novamente em instantes.');
         await notifyProfile(db, id);

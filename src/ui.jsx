@@ -11,6 +11,7 @@ import { CollectionIcon } from './collection-icon';
 import { paidAddonCollection } from './paid-addons';
 import { validCatalogSignal } from './shop-realtime';
 import { brandLogo, brandName, brandText } from './brand.js';
+import { desktopTerminal } from './terminal-client.js';
 
 const Context = createContext(null);
 export const useShop = () => useContext(Context);
@@ -65,9 +66,12 @@ export function ShopProvider({ children, staff, directory }) {
   const [message, tell] = useState('');
   const [cartFeedback, setCartFeedback] = useState(null);
   const [realtime, setRealtime] = useState(null);
+  const [terminalSupport, setTerminalSupport] = useState(null);
   const current = useRef(data);
   const revision = useRef(0);
   const inFlight = useRef(0);
+  const terminalAttempt = useRef(null);
+  const cashAttempt = useRef(null);
   const queue = useRef(Promise.resolve(true));
   const epoch = useRef(0);
   const activeUser = useRef(null);
@@ -76,7 +80,8 @@ export function ShopProvider({ children, staff, directory }) {
   const subscribers = useRef(new Map());
   const liveState = useRef(false);
   const admin = session?.user?.app_metadata?.cremoo_role === 'admin';
-  const staffView = Boolean(staff && admin);
+  const operator = Boolean(desktopTerminal && session?.user?.app_metadata?.cremoo_role === 'pos_operator');
+  const staffView = Boolean(staff && (admin && !desktopTerminal || operator));
   const userId = session?.user.id ?? null;
   const viewKey = (userId ?? '') + (staffView ? ':staff' : ':customer');
   const connection = realtime?.viewKey === viewKey ? realtime : null;
@@ -111,6 +116,14 @@ export function ShopProvider({ children, staff, directory }) {
     const record = { epoch: before, kind };
     record.task = (async () => {
       try {
+        if (operator) {
+          const registration = await cloudRequest('/api/terminals', { action: 'presence', label: desktopTerminal.label });
+          if (before !== epoch.current || activeUser.current !== userId) return;
+          setTerminalSupport(registration.support ?? null);
+          if (registration.status !== 'active') throw new Error(registration.status === 'blocked'
+            ? 'Este computador foi bloqueado. Fale com o administrador.'
+            : 'Este computador aguarda autorização em Lojas.');
+        }
         const next = await cloudRequest('/api/shop' + (search.size ? '?' + search : ''));
         if (before !== epoch.current || inFlight.current || (appliedView.current === viewKey && next.revision < revision.current)) return;
         if (!next.unchanged) {
@@ -127,14 +140,14 @@ export function ShopProvider({ children, staff, directory }) {
         setLoaded(viewKey);
         setError('');
       } catch (failure) {
-        if (before === epoch.current && (!(conditional || background) || appliedView.current !== viewKey)) setError(failure.message);
+        if (before === epoch.current && (operator || !(conditional || background) || appliedView.current !== viewKey)) setError(failure.message);
       } finally {
         if (requests.current.get(viewKey) === record) requests.current.delete(viewKey);
       }
     })();
     requests.current.set(viewKey, record);
     return record.task;
-  }, [apply, staffView, userId, viewKey]);
+  }, [apply, operator, staffView, userId, viewKey]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -151,6 +164,7 @@ export function ShopProvider({ children, staff, directory }) {
         epoch.current++;
         setLoaded(null);
         setError('');
+        setTerminalSupport(null);
         apply({
           ...initialData,
           cart: current.current.cart,
@@ -175,7 +189,7 @@ export function ShopProvider({ children, staff, directory }) {
     let round = 0;
     const poll = () => { if (!document.hidden) void reload({ conditional: liveState.current && ++round % 5 !== 0, background: true }); };
     refresh();
-    const timer = window.setInterval(poll, staffView ? 12_000 : 25_000);
+    const timer = window.setInterval(poll, operator ? 9000 : staffView ? 12000 : 25000);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -186,7 +200,7 @@ export function ShopProvider({ children, staff, directory }) {
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [reload, staffView, starting]);
+  }, [operator, reload, staffView, starting]);
 
   useEffect(() => {
     if (!connection || !supabase) return;
@@ -271,7 +285,7 @@ export function ShopProvider({ children, staff, directory }) {
     if (!next) return false;
     const shared = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
     const patch = Object.fromEntries(shared.filter(key => next[key] !== previous[key]).map(key => [key, next[key]]));
-    if (Object.keys(patch).length && !staffView) return false;
+    if (Object.keys(patch).length && (!staffView || operator)) return false;
     if (!Object.keys(patch).length) {
       apply(next);
       return true;
@@ -297,7 +311,7 @@ export function ShopProvider({ children, staff, directory }) {
       }
     });
     return true;
-  }, [apply, reload, staffView]);
+  }, [apply, operator, reload, staffView]);
 
   const setData = update => commitData(previous => typeof update === 'function' ? update(previous) : update);
   const flushCloud = () => queue.current;
@@ -329,6 +343,18 @@ export function ShopProvider({ children, staff, directory }) {
           ...(!admin && { visitId: deliveryVisit() }) });
         commitData(previous => ({ ...previous, cart: {} }));
         void reload();
+        return order;
+      }
+      if (operator) {
+        const state = current.current;
+        const sale = { ...options, action: 'terminal-sale', cart: state.posCart,
+          shiftId: state.shift?.id, expectedTotal: subtotal(posCartLines(state)) - options.discount };
+        const signature = JSON.stringify([state.session, sale]);
+        if (terminalAttempt.current?.signature !== signature) terminalAttempt.current = { signature, id: crypto.randomUUID() };
+        const { order } = await cloudRequest('/api/shop', { ...sale, id: terminalAttempt.current.id });
+        terminalAttempt.current = null;
+        commitData(previous => ({ ...previous, posCart: {}, posCustomerId: null }));
+        await reload({ afterCurrent: true });
         return order;
       }
       let result;
@@ -378,8 +404,18 @@ export function ShopProvider({ children, staff, directory }) {
     commitData(previous => ({ ...previous, deliveryAddress: null, cart: {} }));
   }
 
+  async function runTerminalOperation(operation, fields) {
+    const body = { ...fields, action: 'terminal-operation', operation, shiftId: current.current.shift?.id };
+    const signature = JSON.stringify([current.current.session, body]);
+    if (cashAttempt.current?.signature !== signature) cashAttempt.current = { signature, id: crypto.randomUUID() };
+    const result = await cloudRequest('/api/shop', { ...body, id: cashAttempt.current.id });
+    cashAttempt.current = null;
+    await reload({ afterCurrent: true });
+    return result;
+  }
+
   return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, deliveryAddress, saveAddress, cartFeedback,
-    admin, signedIn: Boolean(session), authReady: !starting, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
+    admin, operator, terminalSupport, runTerminalOperation, signedIn: Boolean(session), authReady: !starting, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
     deliveryOpen, error, reload, flushCloud, updateProfile, saveMarketingPreferences, signOut, resetSession, subscribeShopChanges }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>
