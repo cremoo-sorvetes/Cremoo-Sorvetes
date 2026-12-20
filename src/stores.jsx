@@ -72,13 +72,26 @@ export function Stores() {
       </dl>
       <div className="row actions"><a href={href('reports')} className="button outline">Relatórios de vendas</a><a href={href('cash')} className="button outline">Aberturas e fechamentos</a></div>
       <section className="panel stores-panel">
+        <header><h2>Lojas e cidades atendidas</h2><button className="button primary" onClick={() => open({ type: 'store' })}>
+          <Plus size={19} aria-hidden="true" /> Cadastrar loja</button></header>
+        {!data.stores?.length ? <Empty>Cadastre a loja para definir quais cidades ela atende e vincular os computadores.</Empty>
+          : <ul className="stores-list">{data.stores.map(store => <li key={store.id}>
+            <div><strong>{store.name}</strong>
+              <small>{store.cities.map(({ city, state }) => city + '/' + state).join(' · ')}</small>
+              <small>{store.terminals.length} PCs · {store.deliveryOpen ? 'Delivery aberto' : 'Delivery fechado'}
+                {' · '}{store.shift ? 'Caixa aberto' : 'Caixa fechado'} · {money(store.sales)} hoje</small></div>
+            <button className="button outline" onClick={() => open({ type: 'store', store })}>Editar loja</button>
+          </li>)}</ul>}
+      </section>
+      <section className="panel stores-panel">
         <header><div><Desktop size={22} aria-hidden="true" /><h2>Computadores</h2></div></header>
         {!data.devices.length ? <Empty>Instale o PDV e entre com um login de operador. O computador aparecerá aqui para autorização.</Empty>
           : <ul className="stores-list">{data.devices.map(device => {
             const operator = data.operators.find(item => item.id === device.userId);
             const recent = Date.now() - Date.parse(device.seen) < 30000 && device.status === 'active' && operator?.enabled;
             return <li key={device.id}>
-              <div><strong>{device.label}</strong><small>{operator?.name ?? 'Operador indisponível'} · {status[device.status]}</small>
+              <div><strong>{device.label}</strong><small>{data.stores?.find(store => store.terminals.includes(device.id))?.name ?? 'Sem loja vinculada'}
+                {' · '}{operator?.name ?? 'Operador indisponível'} · {status[device.status]}</small>
                 <small>{recent ? 'Online agora' : `Última conexão em ${date(device.seen)}`}</small>
                 {device.sales.count > 0 && <small>Hoje · {device.sales.count} vendas · {money(device.sales.amount)}</small>}</div>
               <div className="row actions">
@@ -106,9 +119,35 @@ export function Stores() {
         </li>)}</ul>}
       </section>
     </>}
-    {dialog && <Dialog title={{ create: 'Criar login do PDV', support: 'Área de Trabalho Remota', device: 'Acesso do computador',
+    {dialog && <Dialog title={{ store: dialog.store ? 'Editar loja' : 'Cadastrar loja', create: 'Criar login do PDV', support: 'Área de Trabalho Remota', device: 'Acesso do computador',
       operator: 'Acesso do operador', password: 'Token do PDV' }[dialog.type]} close={close}>
       {error && <p className="error" role="alert">{error}</p>}
+      {dialog.type === 'store' && <form onSubmit={event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        const cities = fields.get('cities').trim().split(/\r?\n/).filter(line => line.trim()).map(line => {
+          const [city, state, extra] = line.split('/');
+          return { city, state: extra === undefined ? state : '' };
+        });
+        void save({ action: 'store-save', id: dialog.store?.id, name: fields.get('name'),
+          pointId: fields.get('point'), cities, terminals: fields.getAll('terminals') }, 'Loja atualizada.');
+      }}>
+        <label>Nome da loja<input name="name" defaultValue={dialog.store?.name} maxLength={80} required /></label>
+        <label>Cidades atendidas<textarea name="cities" rows={4} placeholder="Aragarças/GO"
+          defaultValue={dialog.store?.cities.map(({ city, state }) => city + '/' + state).join('\n')} required />
+          <small>Uma cidade por linha, no formato Cidade/UF.</small>
+        </label>
+        <label>ID da Point da loja<input name="point" defaultValue={dialog.store?.pointId} maxLength={100} />
+          <small>Preencha se a loja cobrar pela Point integrada.</small></label>
+        <fieldset className="store-terminal-list"><legend>Computadores desta loja</legend>
+          {!data.devices.length && <small>Os computadores aparecem após o primeiro login no PDV.</small>}
+          {data.devices.filter(device => !data.stores?.some(store => store.id !== dialog.store?.id && store.terminals.includes(device.id)))
+            .map(device => <label className="check" key={device.id}>
+              <input type="checkbox" name="terminals" value={device.id} defaultChecked={dialog.store?.terminals.includes(device.id)} /> {device.label}
+            </label>)}
+        </fieldset>
+        <button className="button primary" disabled={busy}>Salvar loja</button>
+      </form>}
       {dialog.type === 'create' && <form onSubmit={event => {
         event.preventDefault();
         void save({ action: 'create', ...Object.fromEntries(new FormData(event.currentTarget)) }, 'Login criado.');

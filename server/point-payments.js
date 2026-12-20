@@ -9,6 +9,7 @@ import { pointInProgress, pointMethods } from '../src/point-methods.js';
 import { applyStockUses, lastStockUses } from '../src/recipe-stock.js';
 import { limitAction } from './request-limits.js';
 import { mercadoConfig, mercadoNotification, mercadoPayment, mercadoReference, mpRequest, pointOrderPayload, uuidPattern } from './mercado-pago.js';
+import { orderInOperatorScope, terminalScope } from './store-scope.js';
 
 function paymentResult(order) {
   return { payment: order.pointPayment, order };
@@ -33,8 +34,18 @@ async function reserve(db, body, config, user) {
   }
   const result = await changeShop(db, current => {
     const existing = current.orders.find(item => item.pointPayment?.id === body.id);
-    if (existing) return { order: existing };
-    if (current.orders.some(pointInProgress)) throw failure(409, 'Há uma cobrança aberta na Point. Consulte-a antes de iniciar outra.');
+    if (existing) {
+      if (!orderInOperatorScope(current, user, existing)) throw failure(404, 'Cobrança indisponível.');
+      return { order: existing };
+    }
+    const scope = user.terminal ? terminalScope(current, user.terminal.id) : null;
+    const shift = scope ? scope.shift : current.shift;
+    if (scope && scope.shift?.id !== body.shiftId) throw failure(409, 'O caixa mudou. Confira antes de iniciar a cobrança.');
+    const terminalId = scope ? scope.store?.pointId : config.terminalId;
+    if (!terminalId) throw failure(409, 'Cadastre a Point da loja em Lojas ou selecione uma forma externa.');
+    if (current.orders.some(order => pointInProgress(order) && (order.pointPayment.terminalId === terminalId || order.shiftId === shift?.id))) {
+      throw failure(409, 'Há uma cobrança aberta na Point. Consulte-a antes de iniciar outra.');
+    }
     const posFiscalAddonIds = fiscal?.enabled && fiscal.pdv
       ? paidAddonProducts(current).filter(item => addonFiscalReady(fiscal, item.id)).map(item => item.id) : undefined;
     let items;
@@ -45,12 +56,13 @@ async function reserve(db, body, config, user) {
       !Number.isSafeInteger(total) || total <= 0 || body.expectedTotal !== total) throw failure(409, 'Confira os itens, o desconto e o total atualizado.');
     if (fiscal?.enabled && fiscal.pdv && total >= 1000000 && !cpf) throw failure(400, 'Informe o CPF do consumidor.');
     const pointAmount = Array.isArray(body.payments) ? body.payments.find(item => item?.method === body.method)?.amount : total;
-    const pointPayment = { id: body.id, state: 'starting', account: config.account, terminalId: config.terminalId,
+    const pointPayment = { id: body.id, state: 'starting', account: config.account, terminalId,
       amount: pointAmount, methodType: pointMethods[body.method] };
-    const registered = registerOrder({ ...current, customers }, { channel: 'PDV', items, method: body.method, payments: body.payments,
-      discount: body.discount, customerId, fiscalCpf: cpf, pointPayment });
+    const registered = registerOrder({ ...current, shift, customers }, { channel: 'PDV', items, method: body.method, payments: body.payments,
+      discount: body.discount, customerId, fiscalCpf: cpf, pointPayment, storeId: scope?.id });
     if (registered.error) throw failure(409, registered.error);
     if (user.terminal) Object.assign(registered.order, { terminalId: user.terminal.id, operator: user.user_metadata.name, operatorId: user.id });
+    registered.data.shift = current.shift;
     return registered;
   });
   return result.order;
@@ -89,6 +101,7 @@ export async function pointPaymentAction(db, req, action) {
   if (!uuidPattern.test(body.id ?? '')) throw failure(400, 'Cobrança inválida.');
   const { data } = await loadShop(db);
   let order = data.orders.find(item => item.pointPayment?.id === body.id);
+  if (order && !orderInOperatorScope(data, user, order)) throw failure(404, 'Cobrança indisponível.');
   if (order && !pointInProgress(order)) return paymentResult(order);
   const config = await mercadoConfig(db, 'point');
   if (!order) {

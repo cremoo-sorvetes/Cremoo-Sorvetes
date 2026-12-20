@@ -13,6 +13,7 @@ import { notifyProfile, shopRealtime } from '../server/shop-signals.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 import { canOperate, isOperator, requireOperator } from '../server/terminals.js';
 import { terminalOperation, terminalSale } from '../server/terminal-sales.js';
+import { resolveDeliveryStore, storeForTerminal, terminalScope } from '../server/store-scope.js';
 
 async function customers(db, shop) {
   const profiles = [];
@@ -85,10 +86,15 @@ export default jsonHandler(async req => {
       }
       const compact = req.query.compact === '1';
       const [profiles, fiscal] = await Promise.all([compact ? null : customers(db, data), fiscalConfig(db)]);
-      const { partners, courierPayouts, coupons, suppliers, ...operations } = data;
+      const { partners, courierPayouts, coupons, suppliers, stores, storeShifts, ...operations } = data;
       const deliveryTeam = isOperator(user) && Object.fromEntries(Object.entries(partners)
         .filter(([, partner]) => partner.courier?.active).map(([id]) => [id, { courier: { active: true } }]));
-      const view = isOperator(user) ? { ...operations, partners: deliveryTeam, settings: { ...data.settings, operator: user.user_metadata.name } } : data;
+      const scope = isOperator(user) ? terminalScope(data, user.terminal.id) : null;
+      const view = scope ? { ...operations, orders: scope.orders, shift: scope.shift, shifts: scope.shifts,
+        cashOperations: scope.cashOperations, cashMonths: {}, movements: [], partners: deliveryTeam,
+        settings: { ...data.settings, operator: user.user_metadata.name, unit: scope.store?.name || '',
+          cashScopeId: scope.id, storeId: scope.store?.id, deliveryCities: scope.store?.cities ?? [],
+          deliveryOpen: scope.store?.deliveryOpen !== false } } : data;
       return { revision, realtime: shopRealtime(user, true), data: { ...view, ...(profiles && !isOperator(user) && { customers: profiles }), fiscalPdv: Boolean(fiscal?.enabled && fiscal.pdv),
         posFiscalAddonIds: fiscalAddonIds(data, fiscal, 'pdv') } };
     }
@@ -134,6 +140,13 @@ export default jsonHandler(async req => {
     if (typeof body.open !== 'boolean') throw failure(400, 'Informe se o delivery deve ficar aberto ou fechado.');
     await limitAction(db, req, 'delivery-availability', { userId: user.id, limit: 30 });
     await changeShop(db, current => {
+      if (isOperator(user)) {
+        const store = storeForTerminal(current, user.terminal.id);
+        if (!store) throw failure(409, 'Vincule este computador a uma loja em Lojas.');
+        if (body.storeId !== store.id) throw failure(409, 'A loja deste computador mudou. Atualize e tente novamente.');
+        if ((store.deliveryOpen !== false) === body.open) return {};
+        return { data: { ...current, stores: { ...current.stores, [store.id]: { ...store, deliveryOpen: body.open } } } };
+      }
       if ((current.settings.deliveryOpen !== false) === body.open) return {};
       return { data: { ...current, settings: { ...current.settings, deliveryOpen: body.open } } };
     });
@@ -180,7 +193,7 @@ export default jsonHandler(async req => {
       if (existing.customerId !== user.id) throw failure(409, 'Este identificador já foi usado.');
       return { order: existing };
     }
-    if (current.settings.deliveryOpen === false) throw failure(409, 'O delivery está fechado. Sua sacola foi mantida.');
+    const store = resolveDeliveryStore(current, deliveryAddress);
     if (current.orders.filter(order => order.customerId === user.id && awaitingDeliveryPayment(order)).length >= 3) {
       throw failure(409, 'Você já tem três pedidos aguardando pagamento. Acompanhe ou cancele um deles no histórico.');
     }
@@ -191,7 +204,7 @@ export default jsonHandler(async req => {
     if (body.expectedTotal !== undefined && body.expectedTotal !== base + current.settings.fee - (coupon?.discount ?? 0)) {
       throw failure(409, 'O total mudou. Confira o resumo atualizado antes de pagar.');
     }
-    return registerOrder(current, { channel: 'Delivery', method, items, address, deliveryAddress, contact, onlineId,
+    return registerOrder(current, { channel: 'Delivery', method, items, address, deliveryAddress, contact, onlineId, storeId: store?.id,
       customerId: user.id, fee: current.settings.fee, referralCode: body.referralCode,
       visitId: !isStaff(user) ? deliveryVisitId(body.visitId) : undefined,
       discount: coupon?.discount, couponCode: coupon?.code,

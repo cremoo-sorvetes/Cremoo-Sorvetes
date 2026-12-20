@@ -130,10 +130,12 @@ export function ShopProvider({ children, staff, directory }) {
             && JSON.stringify(previous.topics) === JSON.stringify(next.realtime) ? previous : { viewKey, topics: next.realtime });
           const previous = current.current;
           const sameView = appliedView.current === viewKey;
+          const changedCashScope = operator && previous.settings.cashScopeId !== next.data.settings.cashScopeId;
           revision.current = next.revision ?? 0;
           appliedView.current = viewKey;
           apply({ ...initialData, ...next.data, ...(staffView && sameView && { customers: previous.customers }),
-            cart: previous.cart, posCart: previous.posCart, posCustomerId: previous.posCustomerId, deliveryAddress: previous.deliveryAddress, session: userId });
+            cart: previous.cart, posCart: changedCashScope ? {} : previous.posCart, posCustomerId: changedCashScope ? null : previous.posCustomerId,
+            deliveryAddress: previous.deliveryAddress, session: userId });
         }
         setLoaded(viewKey);
         setError('');
@@ -402,7 +404,8 @@ export function ShopProvider({ children, staff, directory }) {
   }
 
   async function runTerminalOperation(operation, fields) {
-    const body = { ...fields, action: 'terminal-operation', operation, shiftId: current.current.shift?.id };
+    const body = { ...fields, action: 'terminal-operation', operation, shiftId: current.current.shift?.id,
+      storeId: current.current.settings.cashScopeId };
     const signature = JSON.stringify([current.current.session, body]);
     if (cashAttempt.current?.signature !== signature) cashAttempt.current = { signature, id: crypto.randomUUID() };
     const result = await cloudRequest('/api/shop', { ...body, id: cashAttempt.current.id });

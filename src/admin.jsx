@@ -55,7 +55,8 @@ export function AdminShell({ page, children }) {
       <Brand settings={data.settings} />
       <strong className="admin-title">{pointOfSale ? 'VENDAS • PDV' : financial ? 'Painel Financeiro & Vendas' : 'Sistema de Gestão / PDV'}</strong>
       <div className="row header-controls">
-        <span className="operator"><small>{pointOfSale ? 'Atendente' : 'Unidade: ' + data.settings.unit}</small><b>{data.settings.operator}</b></span>
+        <span className="operator"><small>{desktopTerminal ? data.settings.unit || 'PC sem loja vinculada'
+          : pointOfSale ? 'Atendente' : 'Unidade: ' + data.settings.unit}</small><b>{data.settings.operator}</b></span>
         <a className="button outline" href={href('cash')}><span className={data.shift ? 'dot open' : 'dot'} /> Caixa {data.shift ? 'aberto' : 'fechado'}</a>
         <a className="icon outline" href={href('delivery-orders')} aria-label={`Pedidos de delivery aguardando preparo: ${pendingDeliveries}`}>
           <Bell size={20} />{pendingDeliveries > 0 && <sup aria-hidden="true">{pendingDeliveries}</sup>}
@@ -85,7 +86,7 @@ export function AdminShell({ page, children }) {
 }
 
 export function Pos() {
-  const { data, setData, changeCart, checkout, tell, reload } = useShop();
+  const { data, operator, setData, changeCart, checkout, tell, reload } = useShop();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Todos');
   const [discount, setDiscount] = useState(0);
@@ -96,7 +97,7 @@ export function Pos() {
   const [pointOrder, setPointOrder] = useState(null);
   const localPoint = useRef(null);
   const items = posCartLines(data);
-  const pendingPoint = data.orders.find(pointInProgress);
+  const pendingPoint = data.orders.find(order => (operator || !order.storeId) && pointInProgress(order));
   const linkedCustomer = data.customers.find(customer => customer.id === data.posCustomerId);
   const selectedProduct = data.products.find(product => product.id === selected);
   const supply = data.products.find(product => product.id === supplyId);
@@ -206,7 +207,7 @@ export function Pos() {
         let result;
         try {
           result = await cloudRequest('/api/delivery-payment/point-start', { ...payment, id: pointId, cart: data.posCart,
-            discount: applied, expectedTotal: base - applied, customerId: data.posCustomerId });
+            discount: applied, expectedTotal: base - applied, customerId: data.posCustomerId, shiftId: data.shift?.id });
         } finally { await reload({ afterCurrent: true }); }
         if (!['starting', 'pending'].includes(result.payment.state)) return finishPoint(result);
         setPointOrder(result.order);

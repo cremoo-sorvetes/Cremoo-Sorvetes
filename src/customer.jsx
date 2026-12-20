@@ -16,6 +16,7 @@ import { isPartnerCode } from './partner-program.js';
 import { fiscalCpf } from './fiscal-fields';
 import { Turnstile, turnstileSiteKey } from './turnstile.jsx';
 import { TerminalTokenField } from './terminal-token-field.jsx';
+import { coverageMessage, deliveryCoverage } from './store-coverage.js';
 import { trackDelivery } from './delivery-activity';
 import { matchesCatalogSearch } from './catalog-discovery';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons';
@@ -107,6 +108,7 @@ function AddressDialog({ close }) {
 
 export function CustomerShell({ page, children }) {
   const { data, deliveryOpen, deliveryAddress, cartFeedback } = useShop();
+  const coverage = deliveryCoverage(data.settings.deliveryAreas, deliveryAddress);
   const [addressOpen, setAddressOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const drawer = useRef(null);
@@ -149,7 +151,12 @@ export function CustomerShell({ page, children }) {
         }}><Bag size={24} key={added} className={added ? 'motion-bag-icon' : undefined} /><span>Sacola</span>{count > 0 && <b key={count} className="motion-count">{count}</b>}</button>
       </div>
     </header>}
-    <main className="wrap shop-main page-motion" id="content">{children}</main>
+    <main className="wrap shop-main page-motion" id="content">
+      {['delivery', 'search', 'cart'].includes(page) && coverageMessage[coverage] && <p className="notice">
+        {coverageMessage[coverage]} <button type="button" className="button outline" onClick={() => setAddressOpen(true)}>Alterar endereço</button>
+      </p>}
+      {children}
+    </main>
     {!auth && <CartDrawer drawer={drawer} items={items} onClose={() => setCartOpen(false)} />}
     {addressOpen && <AddressDialog close={() => setAddressOpen(false)} />}
   </div>;
@@ -289,6 +296,8 @@ function DeliveryCheckout() {
   const [editingAddress, setEditingAddress] = useState(false);
   const destinationDraft = editedAddress ?? addressDraft(deliveryAddress);
   const savedDestination = normalizeDeliveryAddress(destinationDraft);
+  const coverage = deliveryCoverage(data.settings.deliveryAreas, savedDestination);
+  const coverageError = coverageMessage[coverage];
   const storedDestination = normalizeDeliveryAddress(addressDraft(deliveryAddress));
   const fiscalDelivery = data.settings.fiscalDelivery;
   const [placing, setPlacing] = useState(false);
@@ -378,6 +387,7 @@ function DeliveryCheckout() {
     const cpf = fiscalCpf(form.get('fiscalCpf'));
     if (!contact.name || !/^\d{10,11}$/.test(contact.phone.replace(/\D/g, ''))) return setError('Confira o nome e o telefone com DDD de quem recebe.');
     if (!savedDestination) return setError('Confira os campos do endereço de entrega.');
+    if (coverageError) return setError(coverageError);
     if (fiscalDelivery && !cpf) return setError('Informe um CPF válido para a nota fiscal.');
     if (!admin) trackDelivery('method', method);
     const ref = referralCode();
@@ -428,7 +438,8 @@ function DeliveryCheckout() {
 
   const checkoutAction = <>
     {error && <p className="error" role="alert">{error}</p>}
-    {customer ? <button className="button primary full delivery-checkout-pay" form={checkoutForm} type="submit" disabled={placing || checkingCoupon}>
+    {coverageError && <p className="notice" role="status">{coverageError} Altere o endereço para continuar.</p>}
+    {customer ? <button className="button primary full delivery-checkout-pay" form={checkoutForm} type="submit" disabled={placing || checkingCoupon || Boolean(coverageError)}>
       {placing ? 'Abrindo o Mercado Pago…' : `Pagar ${money(total)} com ${method === 'Pix' ? 'Pix' : 'cartão'}`} <ArrowRight size={19} aria-hidden="true" />
     </button> : <button type="button" className="button primary full delivery-checkout-pay" onClick={() => setAccountMode('login')}>
       Entrar para pagar {money(total)} <ArrowRight size={19} aria-hidden="true" />

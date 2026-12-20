@@ -15,3 +15,4 @@
 .stores-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .stores-list li { padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .stores-list small { display: block; color: var(--muted); }
+.store-terminal-list { display: grid; gap: 7px; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }

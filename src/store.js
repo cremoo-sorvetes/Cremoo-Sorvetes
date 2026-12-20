@@ -33,7 +33,7 @@ export const initialData = {
   orders: [], shifts: [], cashMonths: {}, movements: [], cashOperations: [], suppliers: [], customers: [], addons: [], cart: {}, posCart: {},
   session: null, deliveryAddress: null, posCustomerId: null,
   hiddenPosCollections: [],
-  partners: {}, courierPayouts: [],
+  partners: {}, courierPayouts: [], stores: {}, storeShifts: {},
   settings: { name: brandName, unit: '', operator: '', fee: 0, deliveryOpen: true },
   shift: null
 };
@@ -97,13 +97,15 @@ export function posCartLines(data, cart = data.posCart) {
   return cartLines(posProducts(data), cart, data.addons);
 }
 
-export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode, visitId, pointPayment }) {
+export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode, visitId, pointPayment, storeId }) {
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };
   const plan = stockPlan(data, items);
   if (!items.length || !plan || items.some(item => !item.active)) return { error: 'Algum produto ou insumo está indisponível. Revise os itens e as quantidades.' };
   const pos = channel === 'PDV';
   if (pos && !data.shift) return { error: 'Abra o caixa para registrar vendas.' };
-  if (pos && !pointPayment && data.orders.some(pointInProgress)) return { error: 'Concilie a cobrança da Point antes de registrar outra venda.' };
+  if (pos && !pointPayment && data.orders.some(order => order.shiftId === data.shift.id && pointInProgress(order))) {
+    return { error: 'Concilie a cobrança da Point antes de registrar outra venda.' };
+  }
   const total = subtotal(items) - discount + fee;
   const online = channel === 'Delivery' && Boolean(onlineId);
   if (online && (!Object.hasOwn(onlineMethods, method) || !Number.isSafeInteger(total) || total <= 0)) return { error: 'Confira a forma de pagamento e o total do pedido.' };
@@ -123,6 +125,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
   const id = (data.orders[0]?.id ?? 4800) + 1;
   const order = {
     id, created, channel, method, address, customerId, contact, fee, discount,
+    ...(storeId && { storeId }),
     ...(couponCode && { couponCode }),
     ...(deliveryAddress && { deliveryAddress }),
     ...(fiscalCpf && { fiscalCpf }),

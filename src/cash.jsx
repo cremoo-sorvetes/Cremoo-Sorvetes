@@ -190,7 +190,7 @@ export function Cash() {
   const [closing, setClosing] = useState(false);
   const [newlyClosed, setNewlyClosed] = useState(null);
   const shift = data.shift;
-  const pendingPoint = data.orders.some(pointInProgress);
+  const pendingPoint = Boolean(shift && data.orders.some(order => order.shiftId === shift.id && pointInProgress(order)));
   const { expected, withdrawn, payments, operations } = cashBalance(data);
   const receipt = data.shifts.find(item => item.id === newlyClosed);
 

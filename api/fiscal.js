@@ -8,6 +8,7 @@ import { fiscalReceiptEmail, fiscalReceiptEmailStatus, retryFiscalReceiptEmails 
 import { paidAddonProducts } from '../src/paid-addons.js';
 import { notifyFiscalDocument, notifyShopConfig } from '../server/shop-signals.js';
 import { canOperate, requireOperator } from '../server/terminals.js';
+import { orderInOperatorScope } from '../server/store-scope.js';
 
 const publicSettings = config => {
   if (!config) return null;
@@ -40,6 +41,11 @@ export default jsonHandler(async req => {
       if (!data.orders.some(order => String(order.id) === orderId && order.customerId === user.id && order.onlinePayment?.state === 'paid')) {
         throw failure(404, 'Pedido indisponível.');
       }
+    }
+    if (user.terminal) {
+      const { data: shop } = await loadShop(db);
+      const order = shop.orders.find(item => String(item.id) === orderId);
+      if (!order || !orderInOperatorScope(shop, user, order)) throw failure(404, 'Pedido indisponível.');
     }
     const { data, error } = await fiscalTable(db).select(fiscalColumns).eq('order_id', orderId).maybeSingle();
     if (error) throw failure(503, 'A fila fiscal está indisponível.');

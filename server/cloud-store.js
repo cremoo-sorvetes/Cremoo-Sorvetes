@@ -14,9 +14,10 @@ import { paidAddonProducts } from '../src/paid-addons.js';
 import { notifyShopConfig, publishShopSignals, shopWriteSignals } from './shop-signals.js';
 import { pointInProgress } from '../src/point-methods.js';
 import { isOperator, requireTerminal } from './terminals.js';
+import { publicAreas } from './store-scope.js';
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
-const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons'];
+const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons', 'stores', 'storeShifts'];
 
 export function cloudDatabase(env = process.env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw failure(503, 'A conexão com o banco da loja ainda não foi configurada.');
@@ -124,7 +125,8 @@ export function customerShop(state, user, code) {
       })) : [],
     customers: profile ? [profile] : [],
     myPartner: user ? partnerAccount(state, user.id) : null,
-    settings: { name: settings.name, unit: settings.unit, fee: settings.fee, deliveryOpen: settings.deliveryOpen !== false }
+    settings: { name: settings.name, unit: settings.unit, fee: settings.fee, deliveryOpen: settings.deliveryOpen !== false,
+      deliveryAreas: publicAreas(state) }
   };
 }
 
@@ -134,7 +136,8 @@ export function updateAdminState(current, patch) {
     || !isDeepStrictEqual(fields.orders.filter(order => order?.channel === 'Delivery'), current.orders.filter(order => order.channel === 'Delivery')))) {
     throw failure(409, 'Atualize o delivery pelas operações do pedido.');
   }
-  if (Object.hasOwn(fields, 'shift') && !fields.shift && current.orders.some(pointInProgress)) {
+  if (Object.hasOwn(fields, 'shift') && !fields.shift && current.shift
+    && current.orders.some(order => order.shiftId === current.shift.id && pointInProgress(order))) {
     throw failure(409, 'Concilie a cobrança da Point antes de fechar o caixa.');
   }
   if (fields.settings) fields.settings = { ...fields.settings, deliveryOpen: current.settings.deliveryOpen !== false };

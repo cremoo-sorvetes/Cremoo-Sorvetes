@@ -6,6 +6,7 @@ import { confirmCourierHandoff, courierCode, courierSnapshot, paidDelivery } fro
 import { stoneBank, stoneOperationKey } from '../server/stone-banking.js';
 import { limitAction } from '../server/request-limits.js';
 import { canOperate, requireOperator } from '../server/terminals.js';
+import { orderInOperatorScope } from '../server/store-scope.js';
 import { detectDeliveryTraffic } from '../server/delivery-activity.js';
 import { processWithdrawal, runWithdrawals, verifyWithdrawalCron, withdrawalRequest } from '../server/partner-withdrawals.js';
 
@@ -189,7 +190,7 @@ export default jsonHandler(async req => {
       const id = req.query.pickup;
       if (typeof id !== 'string' || !/^\d+$/.test(id)) throw failure(400, 'Pedido inválido.');
       const order = data.orders.find(item => String(item.id) === id && paidDelivery(item));
-      if (!order) throw failure(404, 'Pedido de delivery indisponível.');
+      if (!order || !orderInOperatorScope(data, user, order)) throw failure(404, 'Pedido de delivery indisponível.');
       return { name: order.contact?.name ?? order.customerName ?? '', address: order.address,
         ...(order.status !== 'Entregue' && order.status !== deliveryOnRoute && { code: courierCode(order, 'pickup') }) };
     }
@@ -225,7 +226,13 @@ export default jsonHandler(async req => {
     if (error && error.status !== 404) throw failure(503, 'Não foi possível consultar o cliente.');
     if (!data?.user || data.user.is_anonymous || canOperate(data.user)) throw failure(404, 'Cliente não encontrado.');
   }
-  const changed = await changeShop(db, current => updatePartners(current, user.id, body));
+  const changed = await changeShop(db, current => {
+    if (user.terminal) {
+      const order = current.orders.find(item => item.id === body.orderId);
+      if (!order || !orderInOperatorScope(current, user, order)) throw failure(404, 'Pedido de delivery indisponível.');
+    }
+    return updatePartners(current, user.id, body);
+  });
   if (changed.data && (body.action === 'configure' || body.action === 'pix')) {
     await notifyPartner(db, body.action === 'configure' ? body.customerId : user.id);
   }

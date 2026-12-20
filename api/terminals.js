@@ -1,4 +1,4 @@
-import { cloudDatabase, identity, jsonHandler, loadShop, requireStaff, writeGateway } from '../server/cloud-store.js';
+import { changeShop, cloudDatabase, identity, jsonHandler, loadShop, requireStaff, writeGateway } from '../server/cloud-store.js';
 import { failure } from '../server/cash-gateway.js';
 import { isOperator, terminalCredentials, terminalPrefix, terminalRecord } from '../server/terminals.js';
 import { limitAction } from '../server/request-limits.js';
@@ -6,6 +6,9 @@ import { cashDate } from '../src/cash-closing.js';
 import { notifyTerminals } from '../server/shop-signals.js';
 import { terminalLoginCredentials, terminalLoginName, validTerminalToken } from '../server/terminal-login.js';
 import { remoteHost, terminalRdpProfile } from '../server/terminal-remote.js';
+import { terminalScope } from '../server/store-scope.js';
+import { deliveryCityKey } from '../src/store-coverage.js';
+import { pointInProgress } from '../src/point-methods.js';
 
 const idPattern = /^pos-terminal-[a-f0-9]{32}$/;
 const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -66,10 +69,58 @@ async function list(db) {
     totals.amount += order.total;
     terminalSales.set(order.terminalId, totals);
   }
-  return { operators, devices: data.map(row => ({
+  const stores = Object.values(shop.data.stores).map(store => ({
+    ...store, shift: shop.data.storeShifts[store.id] ?? null,
+    sales: sales.filter(order => order.storeId === store.id).reduce((sum, order) => sum + order.total, 0)
+  }));
+  return { operators, stores, devices: data.map(row => ({
     ...publicDevice(row.id, row.data), sales: terminalSales.get(row.id) ?? { count: 0, amount: 0 }
   })), unit: settings.unit, shift, closing,
     salesCount: sales.length, salesTotal: sales.reduce((total, order) => total + order.total, 0) };
+}
+
+async function saveStore(db, body) {
+  const id = body.id || crypto.randomUUID();
+  const name = clean(body.name, 80);
+  const pointId = clean(body.pointId, 100);
+  const terminals = body.terminals;
+  if (!/^[a-f0-9-]{36}$/.test(id) || !name || !Array.isArray(body.cities) || !body.cities.length || body.cities.length > 40
+    || !Array.isArray(terminals) || terminals.length > 100 || new Set(terminals).size !== terminals.length
+    || terminals.some(terminal => !idPattern.test(terminal)) || (pointId && !/^[A-Za-z0-9_-]{8,100}$/.test(pointId))) {
+    throw failure(400, 'Informe a loja, as cidades com UF e os computadores corretamente.');
+  }
+  const cities = body.cities.map(city => ({ city: clean(city?.city, 70), state: clean(city?.state, 2).toUpperCase() }));
+  const keys = cities.map(deliveryCityKey);
+  if (keys.some((key, index) => !key || !/^[\p{L}\p{M}0-9'’ .-]+$/u.test(cities[index].city))
+    || new Set(keys).size !== keys.length) throw failure(400, 'Confira as cidades, as UFs e os endereços repetidos.');
+  if (terminals.length) {
+    const { data, error } = await db.from('cremoo_gateway').select('id').eq('kind', 'config').in('id', terminals);
+    if (error || data.length !== terminals.length) throw failure(409, 'Confira os computadores cadastrados.');
+  }
+  await changeShop(db, current => {
+    const previous = current.stores[id];
+    if (body.id && !previous) throw failure(404, 'Loja indisponível.');
+    const other = Object.values(current.stores).filter(store => store.id !== id);
+    if (other.some(store => store.cities.some(city => keys.includes(deliveryCityKey(city))))) {
+      throw failure(409, 'Uma das cidades já é atendida por outra loja.');
+    }
+    if (pointId && other.some(store => store.pointId === pointId)) throw failure(409, 'Esta Point já pertence a outra loja.');
+    if (other.some(store => store.terminals.some(terminal => terminals.includes(terminal)))) {
+      throw failure(409, 'Remova primeiro o computador da loja em que está vinculado.');
+    }
+    const added = terminals.filter(terminal => !previous?.terminals.includes(terminal));
+    const removed = (previous?.terminals ?? []).filter(terminal => !terminals.includes(terminal));
+    const busyTerminal = added.some(terminal => {
+      const scope = terminalScope(current, terminal);
+      return scope.shift || scope.orders.some(pointInProgress);
+    });
+    if ((removed.length && current.storeShifts[id]) || busyTerminal) {
+      throw failure(409, 'Feche o caixa ativo antes de mover um computador.');
+    }
+    return { data: { ...current, stores: { ...current.stores,
+      [id]: { id, name, cities, terminals, pointId, deliveryOpen: previous?.deliveryOpen !== false } } } };
+  });
+  return { ok: true };
 }
 
 async function login(db, req, body) {
@@ -102,6 +153,7 @@ export default jsonHandler(async req => {
   if (req.method === 'GET') return list(db);
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   await limitAction(db, req, 'terminal-admin', { userId: admin.id, limit: 40 });
+  if (body.action === 'store-save') return saveStore(db, body);
   if (body.action === 'create') {
     const { name, email, password } = await terminalLoginCredentials(db, body.name, body.token);
     const { error } = await db.auth.admin.createUser({ email, password, email_confirm: true,

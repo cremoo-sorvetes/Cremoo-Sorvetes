@@ -8,7 +8,8 @@ import { Dialog, Empty, href, ItemChoices, useShop } from './ui';
 import { cloudRequest } from './cloud-client';
 
 export function DeliveryControl() {
-  const { deliveryOpen, reload, tell } = useShop();
+  const { data, operator, deliveryOpen, reload, tell } = useShop();
+  const storeId = data.settings.storeId;
   const [shown, setShown] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -16,12 +17,12 @@ export function DeliveryControl() {
 
   async function update(event) {
     event.preventDefault();
-    if (savingLock.current || deliveryOpen === null) return;
+    if (savingLock.current || deliveryOpen === null || operator && !storeId) return;
     savingLock.current = true;
     setSaving(true);
     setError('');
     try {
-      const { open } = await cloudRequest('/api/shop', { action: 'delivery-availability', open: !deliveryOpen });
+      const { open } = await cloudRequest('/api/shop', { action: 'delivery-availability', open: !deliveryOpen, storeId });
       await reload({ afterCurrent: true });
       setShown(false);
       tell(open ? 'Recebimento de pedidos aberto no delivery.' : 'Recebimento de pedidos fechado no delivery.');
@@ -34,14 +35,16 @@ export function DeliveryControl() {
   }
 
   return <>
-    <button className="button outline" type="button" aria-haspopup="dialog" disabled={deliveryOpen === null}
+    <button className="button outline" type="button" aria-haspopup="dialog" disabled={deliveryOpen === null || operator && !storeId}
       onClick={() => { setError(''); setShown(true); }}>
       <img src="/mooberry-32.png" width="20" height="20" alt="" />
-      {deliveryOpen === null ? 'Delivery' : deliveryOpen ? 'Delivery aberto' : 'Delivery fechado'}
+      {operator && !storeId ? 'Delivery sem loja' : deliveryOpen === null ? 'Delivery' : deliveryOpen ? 'Delivery aberto' : 'Delivery fechado'}
     </button>
     {shown && <Dialog title="Recebimento de delivery" close={() => setShown(false)}>
       <form onSubmit={update}>
-        <p>{deliveryOpen
+        {operator && <p>{data.settings.unit} · {data.settings.deliveryCities.map(({ city, state }) => city + '/' + state).join(' · ')}</p>}
+        <p>{operator ? deliveryOpen ? 'Novos pedidos ficarão pausados nessas cidades. Os pedidos já feitos continuarão disponíveis.'
+          : 'As cidades desta loja voltarão a receber pedidos.' : deliveryOpen
           ? 'Ao fechar, o app deixará de aceitar novos pedidos. Os pedidos já feitos continuarão disponíveis.'
           : 'Ao abrir, o cardápio será liberado e o app voltará a receber pedidos.'}</p>
         {error && <p className="error" role="alert">{error}</p>}
@@ -112,13 +115,14 @@ export function ProductExchange({ close }) {
   const [replacementKey, setReplacementKey] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const order = data.orders.find(item => item.id === orderId);
+  const posOrders = operator ? data.orders : data.orders.filter(item => !item.storeId);
+  const order = posOrders.find(item => item.id === orderId);
   const lines = order ? exchangeableLines(data, order) : [];
   const line = lines.find(item => item.index === lineIndex);
   const [replacement] = replacementKey ? posCartLines(data, { [replacementKey]: 1 }) : [];
   const amount = replacement && line ? replacement.price - line.credit : 0;
   const availableCash = cashBalance(data).expected;
-  const coupons = order ? [] : findCoupons(data.orders, query, new Date());
+  const coupons = order ? [] : findCoupons(posOrders, query, new Date());
   const replacementProducts = line && !replacement ? posProducts(data).filter(product =>
     product.active && availableStock(data, product) > 0 && searchText(`${product.name} ${product.sku ?? ''}`).includes(searchText(productQuery))
   ) : [];
