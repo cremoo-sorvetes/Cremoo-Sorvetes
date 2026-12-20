@@ -5,7 +5,7 @@
 .courier-metrics > div { display: grid; gap: 5px; padding: clamp(10px, 3vw, 20px); background: var(--header-bg); }
 .courier-metrics dt { display: flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 800; }
 .courier-metrics dt svg { color: #e567c6; }
-.courier-metrics dd { margin: 0; font: 800 clamp(1.32rem, 5vw, 2rem)/1.1 "Baloo 2", sans-serif; overflow-wrap: anywhere; }
+.courier-metrics dd { margin: 0; font: 800 clamp(1.32rem, 5vw, 2rem)/1.1 var(--ui-display-compact); overflow-wrap: anywhere; }
 .courier-section { display: grid; gap: 10px; min-width: 0; }
 .courier-section h2 { display: flex; align-items: center; gap: 8px; }
 .courier-section h2 small { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 50%; background: var(--pink); color: var(--brand-deep); font-size: .75rem; }

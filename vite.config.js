@@ -19,8 +19,11 @@ export default defineConfig(({ command, mode }) => {
     build: {
       sourcemap: false,
       rollupOptions: {
-        input: { app: 'index.html', cliqueaqui: 'cliqueaqui.html' },
-        output: { manualChunks: id => id.includes('/node_modules/@supabase/') ? 'supabase' : undefined }
+        input: { app: 'index.html', cliqueaqui: 'cliqueaqui.html', appearance: 'src/public-appearance.js' },
+        output: {
+          entryFileNames: chunk => chunk.name === 'appearance' ? 'ui-mode.js' : 'assets/[name]-[hash].js',
+          manualChunks: id => id.includes('/node_modules/@supabase/') ? 'supabase' : undefined
+        }
       }
     }
   };

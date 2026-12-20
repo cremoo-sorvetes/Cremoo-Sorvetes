@@ -15,6 +15,14 @@ import { notifyShopConfig, publishShopSignals, shopWriteSignals } from './shop-s
 import { pointInProgress } from '../src/point-methods.js';
 import { isOperator, requireTerminal } from './terminals.js';
 import { publicAreas } from './store-scope.js';
+import { appearanceMode } from '../src/appearance.js';
+
+export async function loadAppearance(db) {
+  const { data, error } = await db.from('cremoo_shop')
+    .select('mode:data->settings->>appearanceMode').eq('id', 1).single();
+  if (error) throw failure(503, 'Não foi possível consultar a aparência da loja.');
+  return appearanceMode(data.mode);
+}
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
 const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons', 'stores', 'storeShifts'];
@@ -126,7 +134,7 @@ export function customerShop(state, user, code) {
     customers: profile ? [profile] : [],
     myPartner: user ? partnerAccount(state, user.id) : null,
     settings: { name: settings.name, unit: settings.unit, fee: settings.fee, deliveryOpen: settings.deliveryOpen !== false,
-      deliveryAreas: publicAreas(state) }
+      appearanceMode: appearanceMode(settings.appearanceMode), deliveryAreas: publicAreas(state) }
   };
 }
 
@@ -140,7 +148,8 @@ export function updateAdminState(current, patch) {
     && current.orders.some(order => order.shiftId === current.shift.id && pointInProgress(order))) {
     throw failure(409, 'Concilie a cobrança da Point antes de fechar o caixa.');
   }
-  if (fields.settings) fields.settings = { ...fields.settings, deliveryOpen: current.settings.deliveryOpen !== false };
+  if (fields.settings) fields.settings = { ...fields.settings, deliveryOpen: current.settings.deliveryOpen !== false,
+    appearanceMode: appearanceMode(current.settings.appearanceMode) };
   if (Object.hasOwn(fields, 'products') && (!Array.isArray(fields.products) || fields.products.some(product =>
     !product || product.preparation != null && (typeof product.preparation !== 'string' || product.preparation.length > 600)))) {
     throw failure(400, 'Confira as instruções de preparo dos produtos.');

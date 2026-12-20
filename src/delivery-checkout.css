@@ -65,7 +65,7 @@
 .delivery-checkout-totals { margin: 0; display: grid; gap: 5px; }
 .delivery-checkout-totals dd { font-weight: 800; margin: 0; white-space: nowrap; }
 .delivery-checkout-totals .delivery-checkout-total { align-items: baseline; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--border); font-weight: 900; }
-.delivery-checkout-total dd { color: var(--brand-deep); font: 800 clamp(1.4rem, 2.8vw, 2rem)/1.12 "Baloo 2", sans-serif; }
+.delivery-checkout-total dd { color: var(--brand-deep); font: 800 clamp(1.4rem, 2.8vw, 2rem)/1.12 var(--ui-display-compact); }
 .delivery-checkout-timing { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 10px; background: var(--cream); color: var(--ink); font-size: .9rem; }
 .delivery-checkout-timing svg { margin-top: 2px; color: var(--brand-deep); }
 .delivery-checkout-cta { display: grid; gap: 7px; }

@@ -34,7 +34,7 @@ export const initialData = {
   session: null, deliveryAddress: null, posCustomerId: null,
   hiddenPosCollections: [],
   partners: {}, courierPayouts: [], stores: {}, storeShifts: {},
-  settings: { name: brandName, unit: '', operator: '', fee: 0, deliveryOpen: true },
+  settings: { name: brandName, unit: '', operator: '', fee: 0, deliveryOpen: true, appearanceMode: 'current' },
   shift: null
 };
 

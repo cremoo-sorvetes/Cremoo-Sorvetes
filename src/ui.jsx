@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { IceCream, Minus, Plus, X } from '@phosphor-icons/react';
 import { deliveryCartLines, initialData, money, posCartLines, quantity, registerOrder, subtotal } from './store';
 import { availableLineStock } from './recipe-stock.js';
@@ -12,6 +12,7 @@ import { paidAddonCollection } from './paid-addons';
 import { validCatalogSignal } from './shop-realtime';
 import { brandLogo, brandName, brandText } from './brand.js';
 import { desktopTerminal } from './terminal-client.js';
+import { appearanceMode } from './appearance';
 
 const Context = createContext(null);
 export const useShop = () => useContext(Context);
@@ -84,6 +85,8 @@ export function ShopProvider({ children, staff, directory }) {
   const userId = session?.user.id ?? null;
   const viewKey = (userId ?? '') + (staffView ? ':staff' : ':customer');
   const connection = realtime?.viewKey === viewKey ? realtime : null;
+  const mode = appearanceMode(data.settings.appearanceMode);
+  useLayoutEffect(() => { document.documentElement.dataset.uiMode = mode; }, [mode]);
 
   const subscribeShopChanges = useCallback((scope, listener) => {
     const listeners = subscribers.current.get(scope) ?? new Set();
@@ -166,6 +169,7 @@ export function ShopProvider({ children, staff, directory }) {
         setError('');
         apply({
           ...initialData,
+          settings: { ...initialData.settings, appearanceMode: current.current.settings.appearanceMode },
           cart: current.current.cart,
           deliveryAddress: previousUser ? null : current.current.deliveryAddress,
           session: userId

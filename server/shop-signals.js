@@ -1,4 +1,5 @@
 import { createECDH, createHmac, createPrivateKey, createPublicKey, randomUUID, sign } from 'node:crypto';
+import { appearanceMode } from '../src/appearance.js';
 
 export const catalogTopic = 'cremoo-catalog-v1';
 const secret = () => process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -61,6 +62,9 @@ export function notifyTerminals(db) {
 export function shopWriteSignals(before, after) {
   const scopes = ['shop'];
   const signals = [];
+  if (appearanceMode(before.settings.appearanceMode) !== appearanceMode(after.settings.appearanceMode)) {
+    signals.push(catalog('appearance'));
+  }
   const publicFields = ['products', 'addons', 'ingredients', 'hiddenPosCollections'];
   const couponsChanged = before.coupons !== after.coupons && snapshotChanged(before.coupons, after.coupons);
   if (couponsChanged || publicFields.some(key => before[key] !== after[key] && snapshotChanged(before[key], after[key]))

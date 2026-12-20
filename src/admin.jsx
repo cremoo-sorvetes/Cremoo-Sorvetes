@@ -21,6 +21,7 @@ import { FiscalInvoice } from './fiscal-settings';
 import { settingsSections } from './settings-sections';
 import { OptionPicker } from './option-picker';
 import { desktopTerminal, terminalPages } from './terminal-client.js';
+import { GlassSurface } from './glass-surface';
 import './stores.css';
 
 const DeliveryLive = lazy(() => import('./delivery-live').then(module => ({ default: module.DeliveryLive })));
@@ -45,6 +46,7 @@ export const adminLinks = [
 
 export function AdminShell({ page, children }) {
   const { data, signOut, tell } = useShop();
+  const glass = data.settings.appearanceMode === 'glass';
   const pendingDeliveries = data.orders.filter(isPendingDelivery).length;
   const pointOfSale = page === 'pos';
   const menuSection = ['menu', 'addons', 'pos-collections'].includes(page);
@@ -57,7 +59,10 @@ export function AdminShell({ page, children }) {
       <div className="row header-controls">
         <span className="operator"><small>{desktopTerminal ? data.settings.unit || 'PC sem loja vinculada'
           : pointOfSale ? 'Atendente' : 'Unidade: ' + data.settings.unit}</small><b>{data.settings.operator}</b></span>
-        <a className="button outline" href={href('cash')}><span className={data.shift ? 'dot open' : 'dot'} /> Caixa {data.shift ? 'aberto' : 'fechado'}</a>
+        <a className="button outline cash-status" data-glass-host={glass ? '' : undefined} href={href('cash')}>
+          {glass && <GlassSurface />}
+          <span className={data.shift ? 'dot open' : 'dot'} /> Caixa {data.shift ? 'aberto' : 'fechado'}
+        </a>
         <a className="icon outline" href={href('delivery-orders')} aria-label={`Pedidos de delivery aguardando preparo: ${pendingDeliveries}`}>
           <Bell size={20} />{pendingDeliveries > 0 && <sup aria-hidden="true">{pendingDeliveries}</sup>}
         </a>

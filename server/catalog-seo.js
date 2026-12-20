@@ -48,19 +48,19 @@ export function catalogSitemap(origin, entries) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/cardapio', ...entries.map(item => item.path)].map(path => `  <url><loc>${xml(origin + path)}</loc></url>`).join('\n')}\n</urlset>`;
 }
 
-function page({ title, description, canonical, origin, image, body, data, index = true }) {
+function page({ title, description, canonical, origin, image, body, data, index = true, mode = 'current' }) {
   const imageUrl = image || origin + '/art/mooberry/social.jpg';
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  return `<!doctype html><html lang="pt-BR" data-ui-mode="${mode}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title><meta name="description" content="${escape(description)}">
 ${canonical ? `<link rel="canonical" href="${escape(canonical)}"><meta property="og:url" content="${escape(canonical)}">` : ''}
 ${index ? '' : '<meta name="robots" content="noindex">'}
 <meta property="og:type" content="website"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta property="og:image" content="${escape(imageUrl)}">
-<meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/mooberry-32.png"><link rel="stylesheet" href="/catalogo.css">
+<meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/mooberry-32.png"><link rel="stylesheet" href="/catalogo.css"><script type="module" src="/ui-mode.js"></script>
 ${data ? `<script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>` : ''}</head>
 <body><header><div class="wrap"><a href="/cardapio"><img src="/art/mooberry/logo.png" width="144" height="48" alt="MooBerry"></a><a class="button secondary" href="${appPath}">Abrir delivery</a></div></header><main class="wrap">${body}</main></body></html>`;
 }
 
-export function catalogPage(origin, entries, city, brand) {
+export function catalogPage(origin, entries, city, brand, mode) {
   const place = locationLabel(city);
   const title = `Cardápio e delivery${place} | ${brand}`;
   const names = [...new Set(entries.map(item => item.category).filter(Boolean))].join(', ');
@@ -68,12 +68,12 @@ export function catalogPage(origin, entries, city, brand) {
   const cards = entries.map(item => `<article>
 ${item.image ? `<img src="${escape(item.image)}" alt="${escape(item.name)}" width="480" height="320" loading="lazy">` : ''}
 <div><small>${escape(item.category)}</small><h2><a href="${item.path}">${escape(item.name)}</a></h2><p>${escape(priceLabel(item))}</p></div></article>`).join('');
-  return page({ title, description, origin, canonical: origin + '/cardapio',
+  return page({ title, description, origin, canonical: origin + '/cardapio', mode,
     body: `<h1>Cardápio ${escape(brand)}</h1><p>${escape(description)}</p>${cards ? `<div class="products">${cards}</div>` : '<p>O cardápio está vazio no momento.</p>'}`,
     data: { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: entries.map((item, index) => ({ '@type': 'ListItem', position: index + 1, url: origin + item.path })) } });
 }
 
-export function productPage(origin, item, city, brand) {
+export function productPage(origin, item, city, brand, mode) {
   const canonical = origin + item.path;
   const available = item.offers.some(offer => offer.available);
   const place = locationLabel(city);
@@ -90,7 +90,7 @@ export function productPage(origin, item, city, brand) {
       lowPrice: (lowestPrice(item) / 100).toFixed(2),
       highPrice: (Math.max(...item.offers.map(offer => offer.price)) / 100).toFixed(2), offerCount: item.offers.length
     }) };
-  return page({ title, description, origin, canonical, image: item.image,
+  return page({ title, description, origin, canonical, image: item.image, mode,
     body: `<a href="/cardapio">Voltar ao cardápio</a><section class="product">${item.image ? `<img class="product-image" src="${escape(item.image)}" alt="${escape(item.name)}" width="480" height="320">` : ''}<div><small>${escape(item.category)}</small><h1>${escape(item.name)}</h1><p>${escape(item.description || `${item.type} do cardápio da ${brand}${place}.`)}</p><ul class="prices">${prices}</ul>${available ? `<a class="button" href="${openProduct}">Pedir no delivery</a>` : '<p>Indisponível no momento.</p>'}</div></section>`,
     data: { '@context': 'https://schema.org', '@type': 'Product', name: item.name, description, category: item.category,
       brand: { '@type': 'Brand', name: brand }, ...(item.image && { image: [item.image] }), offers } });

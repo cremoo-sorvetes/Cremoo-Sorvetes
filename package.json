@@ -12,6 +12,7 @@
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
     "@sparticuz/chromium": "158.0.0",
     "@supabase/supabase-js": "^2.120.0",

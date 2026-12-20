@@ -21,6 +21,7 @@ import { trackDelivery } from './delivery-activity';
 import { matchesCatalogSearch } from './catalog-discovery';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons';
 import { CartAddons, PaidAddonCards } from './paid-addon-shelf';
+import { GlassSurface } from './glass-surface';
 import './delivery-checkout.css';
 
 const FiscalInvoice = lazy(() => import('./fiscal-settings').then(module => ({ default: module.FiscalInvoice })));
@@ -108,6 +109,7 @@ function AddressDialog({ close }) {
 
 export function CustomerShell({ page, children }) {
   const { data, deliveryOpen, deliveryAddress, cartFeedback } = useShop();
+  const glass = data.settings.appearanceMode === 'glass';
   const coverage = deliveryCoverage(data.settings.deliveryAreas, deliveryAddress);
   const [addressOpen, setAddressOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -144,11 +146,15 @@ export function CustomerShell({ page, children }) {
         <nav className="customer-nav" aria-label="Loja">
           {links.map(([key, label, Icon]) => <a key={key} href={href(key)} aria-current={page === key ? 'page' : undefined}><Icon size={21} />{label}</a>)}
         </nav>
-        <button type="button" className="button outline bag" aria-label={`Sacola ${count}`} aria-haspopup="dialog" aria-expanded={cartOpen} aria-controls="cart-drawer" disabled={deliveryOpen === false} onClick={() => {
+        <button type="button" className="button outline bag" data-glass-host={glass ? '' : undefined} aria-label={`Sacola ${count}`} aria-haspopup="dialog" aria-expanded={cartOpen} aria-controls="cart-drawer" disabled={deliveryOpen === false} onClick={() => {
           if (drawer.current.open) return;
           drawer.current.showModal();
           setCartOpen(true);
-        }}><Bag size={24} key={added} className={added ? 'motion-bag-icon' : undefined} /><span>Sacola</span>{count > 0 && <b key={count} className="motion-count">{count}</b>}</button>
+        }}>
+          {glass && <GlassSurface />}
+          <Bag size={24} key={`bag-${added}`} className={added ? 'motion-bag-icon' : undefined} />
+          <span>Sacola</span>{count > 0 && <b key={`count-${count}`} className="motion-count">{count}</b>}
+        </button>
       </div>
     </header>}
     <main className="wrap shop-main page-motion" id="content">

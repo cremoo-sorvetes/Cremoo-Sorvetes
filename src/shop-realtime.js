@@ -4,7 +4,7 @@ export async function validCatalogSignal(topic, key, payload) {
   const { stamp, nonce, scope, signature } = payload ?? {};
   if (!globalThis.crypto?.subtle || !key || !Number.isSafeInteger(stamp) || Math.abs(Date.now() - stamp) > 60_000
     || typeof nonce !== 'string' || !/^[a-f0-9-]{36}$/.test(nonce)
-    || !['shop', 'pricing'].includes(scope)
+    || !['shop', 'pricing', 'appearance'].includes(scope)
     || typeof signature !== 'string' || !/^[a-zA-Z0-9+/]{86}==$/.test(signature)) return false;
   try {
     if (!publicKeyCache.has(key)) publicKeyCache.set(key, crypto.subtle.importKey('jwk', key,

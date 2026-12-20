@@ -4,7 +4,7 @@ import { deliveryAddressText, normalizeDeliveryAddress } from '../src/delivery-a
 import { failure } from '../server/cash-gateway.js';
 import { addonFiscalReady, fiscalConfig, scheduleFiscalOrder } from '../server/fiscal.js';
 import { fiscalCpf } from '../src/fiscal-fields.js';
-import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop, identity, isStaff, jsonHandler, loadShop, requireStaff, saveShop, updateAdminState, writeGateway } from '../server/cloud-store.js';
+import { changeShop, cloudDatabase, customerCodes, customerProfile, customerShop, identity, isStaff, jsonHandler, loadAppearance, loadShop, requireStaff, saveShop, updateAdminState, writeGateway } from '../server/cloud-store.js';
 import { couponCode, customerInsights, quoteCoupon } from '../server/promotions.js';
 import { limitAction } from '../server/request-limits.js';
 import { deliveryVisitId } from '../server/delivery-activity.js';
@@ -14,6 +14,7 @@ import { marketingPreferences } from '../src/marketing-preferences.js';
 import { canOperate, isOperator, requireOperator } from '../server/terminals.js';
 import { terminalOperation, terminalSale } from '../server/terminal-sales.js';
 import { resolveDeliveryStore, storeForTerminal, terminalScope } from '../server/store-scope.js';
+import { appearanceMode, appearanceModes } from '../src/appearance.js';
 
 async function customers(db, shop) {
   const profiles = [];
@@ -71,6 +72,9 @@ function deliveryItems(state, cart, fiscal) {
 export default jsonHandler(async req => {
   const db = cloudDatabase();
   if (req.method === 'GET') {
+    if (req.query.view === 'appearance') {
+      return { mode: await loadAppearance(db), realtime: shopRealtime(null, false) };
+    }
     const staff = req.query.view === 'staff';
     const user = await identity(db, req, staff);
     if (staff) requireOperator(user);
@@ -116,6 +120,15 @@ export default jsonHandler(async req => {
     return terminalOperation(db, user, body);
   }
   if (isOperator(user) && body.action !== 'delivery-availability') throw failure(403, 'Esta operação não está disponível no PDV Windows.');
+  if (body.action === 'appearance-mode') {
+    requireStaff(user);
+    if (!appearanceModes.includes(body.mode)) throw failure(400, 'Selecione um modo válido.');
+    await limitAction(db, req, 'appearance-mode', { userId: user.id, limit: 20 });
+    await changeShop(db, current => appearanceMode(current.settings.appearanceMode) === body.mode ? {} : {
+      data: { ...current, settings: { ...current.settings, appearanceMode: body.mode } }
+    });
+    return { mode: body.mode };
+  }
   if (body.action === 'profile-changed') {
     await limitAction(db, req, 'profile-changed', { userId: user.id, limit: 12 });
     await notifyProfile(db, user.id);

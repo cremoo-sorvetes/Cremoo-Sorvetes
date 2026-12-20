@@ -10,6 +10,8 @@ import { desktopTerminal, terminalPages } from './terminal-client.js';
 import './app.css';
 import './mooberry.css';
 import './motion.css';
+import '@fontsource-variable/geist';
+import './appearance.css';
 
 const route = (load, name) => lazy(() => load().then(module => ({ default: module[name] })));
 const loadCustomer = () => import('./customer');

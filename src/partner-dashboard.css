@@ -13,7 +13,7 @@
   background: linear-gradient(90deg, #310c43 41%, #310c43ed 49%, #310c4355 65%, transparent 78%);
 }
 .partner-hero-content { display: grid; gap: 20px; width: min(57%, 570px); padding: clamp(20px, 3.5vw, 38px); }
-.partner-hero h1 { margin: 0; color: var(--on-dark); font: 800 clamp(2rem, 5.3vw, 3.6rem)/.96 "Baloo 2", sans-serif; letter-spacing: -.03em; }
+.partner-hero h1 { margin: 0; color: var(--on-dark); font: 800 clamp(2rem, 5.3vw, 3.6rem)/.96 var(--ui-display-compact); letter-spacing: -.03em; }
 .partner-hero h1 span { display: block; color: #fa9bdb; }
 .partner-share {
   display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 10px; align-items: center;

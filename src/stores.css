@@ -8,7 +8,7 @@
 .stores-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 10px; margin: 0; }
 .stores-metrics > div { padding: 14px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .stores-metrics dt { color: var(--muted); font-weight: 700; font-size: .85rem; }
-.stores-metrics dd { margin: 4px 0; font: 800 clamp(1.28rem, 3vw, 2rem)/1.05 'Baloo 2', sans-serif; overflow-wrap: anywhere; }
+.stores-metrics dd { margin: 4px 0; font: 800 clamp(1.28rem, 3vw, 2rem)/1.05 var(--ui-display-compact); overflow-wrap: anywhere; }
 .stores-panel header, .stores-panel header > div, .stores-list li { display: flex; align-items: center; gap: 12px; }
 .stores-panel header, .stores-list li { flex-wrap: wrap; justify-content: space-between; }
 .stores-panel h2 { margin: 0; }

@@ -3,6 +3,7 @@ import { MercadoSettings } from './mercado-settings';
 import { FiscalSettings } from './fiscal-settings';
 import { IntegrationSettings } from './integration-settings';
 import { MarketingSettings } from './marketing-settings';
+import { AppearanceSettings } from './appearance-settings';
 import { settingsSections } from './settings-sections';
 import { href, useShop } from './ui';
 
@@ -54,7 +55,8 @@ const content = {
   settings: <StoreSettings />,
   'settings-gateways': <MercadoSettings />,
   'settings-fiscal': <FiscalSettings />,
-  'settings-marketing': <div className="marketing-admin"><IntegrationSettings /><MarketingSettings /></div>
+  'settings-marketing': <div className="marketing-admin"><IntegrationSettings /><MarketingSettings /></div>,
+  'settings-mode': <AppearanceSettings />
 };
 
 export default function Settings({ page }) {
