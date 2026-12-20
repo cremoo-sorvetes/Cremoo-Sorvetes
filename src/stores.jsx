@@ -14,6 +14,7 @@ export function Stores() {
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [connecting, setConnecting] = useState('');
   const refresh = async (active = () => true) => {
     try {
       const next = await cloudRequest(endpoint);
@@ -37,6 +38,22 @@ export function Stores() {
 
   const close = () => { if (!busy) { setDialog(null); setError(''); } };
   const open = value => { setError(''); setDialog(value); };
+  async function connectRemote(device) {
+    if (connecting) return;
+    setConnecting(device.id);
+    setError('');
+    try {
+      const { profile } = await cloudRequest(endpoint, { action: 'remote-profile', id: device.id });
+      const url = URL.createObjectURL(new Blob([profile], { type: 'application/octet-stream' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `MooBerry-${device.label.replace(/[^a-z0-9-]/gi, '-').slice(0, 60)}.rdp`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      tell('Abra o arquivo .rdp com a sua conta Windows de suporte.');
+    } catch (failure) { setError(failure.message); }
+    finally { setConnecting(''); }
+  }
   const closings = data?.closing ?? [];
   const differences = closings.map(item => item.counted - item.expected);
   return <div className="stores-page">
@@ -65,8 +82,12 @@ export function Stores() {
                 <small>{recent ? 'Online agora' : `Última conexão em ${date(device.seen)}`}</small>
                 {device.sales.count > 0 && <small>Hoje · {device.sales.count} vendas · {money(device.sales.amount)}</small>}</div>
               <div className="row actions">
-                {device.status === 'active' && <button className="button outline" onClick={() => open({ type: 'support', device })}>
-                  <Headset size={18} />{device.support ? 'Atualizar suporte' : 'Suporte remoto'}</button>}
+                {device.status === 'active' && <>
+                  {device.remoteHost && <button className="button primary" disabled={Boolean(connecting)} onClick={() => void connectRemote(device)}>
+                    <Headset size={18} aria-hidden="true" />{connecting === device.id ? 'Preparando…' : 'Conectar por RDP'}</button>}
+                  <button className="button outline" onClick={() => open({ type: 'support', device })}>
+                    {device.remoteHost ? 'Editar endereço remoto' : 'Configurar acesso remoto'}</button>
+                </>}
                 <button className="button outline" disabled={busy} onClick={() => open({ type: 'device', device })}>
                   {device.status === 'active' ? 'Bloquear' : 'Autorizar'}</button>
               </div>
@@ -85,7 +106,7 @@ export function Stores() {
         </li>)}</ul>}
       </section>
     </>}
-    {dialog && <Dialog title={{ create: 'Criar login do PDV', support: 'Suporte remoto', device: 'Acesso do computador',
+    {dialog && <Dialog title={{ create: 'Criar login do PDV', support: 'Área de Trabalho Remota', device: 'Acesso do computador',
       operator: 'Acesso do operador', password: 'Token do PDV' }[dialog.type]} close={close}>
       {error && <p className="error" role="alert">{error}</p>}
       {dialog.type === 'create' && <form onSubmit={event => {
@@ -106,11 +127,17 @@ export function Stores() {
       </form>}
       {dialog.type === 'support' && <form onSubmit={event => {
         event.preventDefault();
-        void save({ action: 'support', id: dialog.device.id, code: new FormData(event.currentTarget).get('code') }, 'Solicitação de suporte enviada.');
+        void save({ action: 'remote-config', id: dialog.device.id, host: new FormData(event.currentTarget).get('host').trim() },
+          'Acesso remoto atualizado.');
       }}>
-        <p>Abra a Assistência Rápida no seu Windows com <kbd>Win</kbd> + <kbd>Ctrl</kbd> + <kbd>Q</kbd>, selecione <b>Ajudar alguém</b> e informe o código gerado. A sessão começa após a autorização no computador da loja.</p>
-        <label>Código de suporte<input name="code" pattern="[A-Za-z0-9]{6}" maxLength={6} autoComplete="off" required /></label>
-        <button className="button primary" disabled={busy}>Enviar para {dialog.device.label}</button>
+        <p>Use o endereço de {dialog.device.label} na rede da empresa. O Windows do destino precisa estar preparado pelo TI para receber conexões RDP.</p>
+        <label>IP privado ou nome corporativo<input name="host" maxLength={253}
+          defaultValue={dialog.device.remoteHost ?? ''} autoComplete="off" required /></label>
+        <div className="row actions">
+          <button className="button primary" disabled={busy}>Salvar endereço</button>
+          {dialog.device.remoteHost && <button type="button" className="button outline" disabled={busy}
+            onClick={() => void save({ action: 'remote-config', id: dialog.device.id, host: '' }, 'Endereço remoto removido.')}>Remover endereço</button>}
+        </div>
       </form>}
       {dialog.type === 'device' && <button className="button primary" disabled={busy} onClick={() => void save(
         { action: 'device', id: dialog.device.id, status: dialog.device.status === 'active' ? 'blocked' : 'active' }, 'Acesso do computador atualizado.'

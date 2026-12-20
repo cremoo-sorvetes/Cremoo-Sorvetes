@@ -66,7 +66,6 @@ export function ShopProvider({ children, staff, directory }) {
   const [message, tell] = useState('');
   const [cartFeedback, setCartFeedback] = useState(null);
   const [realtime, setRealtime] = useState(null);
-  const [terminalSupport, setTerminalSupport] = useState(null);
   const current = useRef(data);
   const revision = useRef(0);
   const inFlight = useRef(0);
@@ -119,7 +118,6 @@ export function ShopProvider({ children, staff, directory }) {
         if (operator) {
           const registration = await cloudRequest('/api/terminals', { action: 'presence', label: desktopTerminal.label });
           if (before !== epoch.current || activeUser.current !== userId) return;
-          setTerminalSupport(registration.support ?? null);
           if (registration.status !== 'active') throw new Error(registration.status === 'blocked'
             ? 'Este computador foi bloqueado. Fale com o administrador.'
             : 'Este computador aguarda autorização em Lojas.');
@@ -164,7 +162,6 @@ export function ShopProvider({ children, staff, directory }) {
         epoch.current++;
         setLoaded(null);
         setError('');
-        setTerminalSupport(null);
         apply({
           ...initialData,
           cart: current.current.cart,
@@ -415,7 +412,7 @@ export function ShopProvider({ children, staff, directory }) {
   }
 
   return <Context.Provider value={{ data, setData, commitData, tell, changeCart, checkout, customer, deliveryAddress, saveAddress, cartFeedback,
-    admin, operator, terminalSupport, runTerminalOperation, signedIn: Boolean(session), authReady: !starting, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
+    admin, operator, runTerminalOperation, signedIn: Boolean(session), authReady: !starting, starting: starting || (Boolean(supabase) && !error && loaded !== viewKey),
     deliveryOpen, error, reload, flushCloud, updateProfile, saveMarketingPreferences, signOut, resetSession, subscribeShopChanges }}>
     {children}
     <div role="status" className={message ? 'toast visible' : 'toast'}>{message}</div>

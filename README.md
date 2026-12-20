@@ -69,7 +69,9 @@ O Cron da Vercel faz uma consulta leve ao banco uma vez por dia na implantação
 
 - Em **Lojas**, cadastre o nome do operador e um token de nove dígitos. Para operadores já cadastrados por e-mail, use **Definir token**. Depois do primeiro login no aplicativo Windows, autorize o computador no painel.
 - O PDV exige internet e usa o caixa, a Point e o delivery da unidade já configurada no MooBerry. Relatórios e fechamentos ficam disponíveis em ambos os painéis. O instalador usa o Microsoft Edge WebView2 Runtime.
-- Para prestar suporte, abra a Assistência Rápida com **Win + Ctrl + Q** e gere um código na opção **Ajudar alguém**. Envie o código pelo painel **Lojas**. O operador abre a Assistência Rápida, informa o código e autoriza o acesso.
+- O TI habilita a [Área de Trabalho Remota](https://learn.microsoft.com/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access) nos PCs corporativos com Windows Pro, Enterprise ou Education, mantém NLA ativa e concede acesso às contas Windows de suporte. O PC precisa estar ligado e acessível pela LAN ou VPN da empresa. O certificado do host deve ser confiável no computador de suporte e corresponder ao endereço configurado.
+- Em **Lojas → Computadores**, autorize o PC e use **Configurar acesso remoto**. Informe o IP privado ou o nome DNS do PC. Para aceitar nomes, configure `CREMOO_RDP_DNS_SUFFIX` na Vercel com o domínio corporativo permitido. **Conectar por RDP** baixa o perfil para abrir no cliente do Windows. O MooBerry registra quem gerou o perfil, e o Windows registra as sessões efetivamente abertas.
+- O suporte entra com a própria conta Windows, com as permissões concedidas pelo TI. O RDP pode bloquear a tela local ou interromper uma sessão do caixa, então combine a janela de manutenção. Remover o endereço em **Lojas** impede novos downloads pelo painel. Para revogar acesso remoto, o TI remove a permissão no Windows ou na rede corporativa.
 - Para recompilar o instalador no Windows, execute `./windows/build.ps1`.
 
 ## Comissões e saques via Pix

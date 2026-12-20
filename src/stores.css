@@ -9,11 +9,9 @@
 .stores-metrics > div { padding: 14px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
 .stores-metrics dt { color: var(--muted); font-weight: 700; font-size: .85rem; }
 .stores-metrics dd { margin: 4px 0; font: 800 clamp(1.28rem, 3vw, 2rem)/1.05 'Baloo 2', sans-serif; overflow-wrap: anywhere; }
-.stores-panel header, .stores-panel header > div, .stores-list li, .terminal-support { display: flex; align-items: center; gap: 12px; }
-.stores-panel header, .stores-list li, .terminal-support { flex-wrap: wrap; justify-content: space-between; }
+.stores-panel header, .stores-panel header > div, .stores-list li { display: flex; align-items: center; gap: 12px; }
+.stores-panel header, .stores-list li { flex-wrap: wrap; justify-content: space-between; }
 .stores-panel h2 { margin: 0; }
 .stores-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .stores-list li { padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .stores-list small { display: block; color: var(--muted); }
-.terminal-support { margin-bottom: 14px; background: var(--pink); }
-.terminal-support p { margin: 4px 0 0; }

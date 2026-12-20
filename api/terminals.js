@@ -1,16 +1,17 @@
-import { cloudDatabase, identity, jsonHandler, loadShop, requireStaff } from '../server/cloud-store.js';
+import { cloudDatabase, identity, jsonHandler, loadShop, requireStaff, writeGateway } from '../server/cloud-store.js';
 import { failure } from '../server/cash-gateway.js';
 import { isOperator, terminalCredentials, terminalPrefix, terminalRecord } from '../server/terminals.js';
 import { limitAction } from '../server/request-limits.js';
 import { cashDate } from '../src/cash-closing.js';
 import { notifyTerminals } from '../server/shop-signals.js';
 import { terminalLoginCredentials, terminalLoginName, validTerminalToken } from '../server/terminal-login.js';
+import { remoteHost, terminalRdpProfile } from '../server/terminal-remote.js';
 
 const idPattern = /^pos-terminal-[a-f0-9]{32}$/;
 const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const publicDevice = (id, record) => ({
   id, label: record.label, userId: record.userId, status: record.status, seen: record.seen,
-  support: record.support?.expires > Date.now() ? { expires: record.support.expires } : null
+  remoteHost: remoteHost(record.remoteHost)
 });
 
 async function presence(db, user, req) {
@@ -34,7 +35,7 @@ async function presence(db, user, req) {
       .eq('kind', 'config').eq('id', id).eq('data', JSON.stringify(previous));
     if (error) throw failure(503, 'Não foi possível atualizar o computador.');
   }
-  return { status: previous.status, support: previous.status === 'active' && previous.support?.expires > Date.now() ? previous.support : null };
+  return { status: previous.status };
 }
 
 async function list(db) {
@@ -136,10 +137,20 @@ export default jsonHandler(async req => {
   if (!previous) throw failure(404, 'Computador indisponível.');
   let next;
   if (body.action === 'device' && ['active', 'blocked'].includes(body.status)) next = { ...previous, status: body.status, support: null };
-  if (body.action === 'support' && previous.status === 'active' && /^[a-z0-9]{6}$/i.test(body.code ?? '')) {
-    next = { ...previous, support: { code: body.code.toUpperCase(), expires: Date.now() + 8 * 60_000 } };
+  if (body.action === 'remote-profile') {
+    const profile = terminalRdpProfile(previous.remoteHost);
+    if (previous.status !== 'active' || !profile) throw failure(409, 'Autorize o computador e configure o endereço remoto.');
+    await writeGateway(db, 'config', 'pos-rdp-audit-' + crypto.randomUUID(), {
+      terminalId: body.id, adminId: admin.id, host: previous.remoteHost, issuedAt: new Date().toISOString()
+    }, true);
+    return { profile };
   }
-  if (!next) throw failure(400, 'Confira a ação e o código da Assistência Rápida.');
+  if (body.action === 'remote-config' && previous.status === 'active') {
+    const host = body.host === '' ? null : remoteHost(body.host);
+    if (!host && body.host !== '') throw failure(400, 'Use um IP privado ou um nome do domínio corporativo configurado.');
+    next = { ...previous, remoteHost: host, support: null };
+  }
+  if (!next) throw failure(400, 'Ação indisponível para este computador.');
   const { data, error } = await db.from('cremoo_gateway').update({ data: next }).eq('kind', 'config').eq('id', body.id)
     .eq('data', JSON.stringify(previous)).select('id').maybeSingle();
   if (error || !data) throw failure(409, 'O registro mudou. Atualize e tente novamente.');

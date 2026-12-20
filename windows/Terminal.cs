@@ -52,27 +52,6 @@ internal sealed class TerminalWindow : Form
                             MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) == DialogResult.Retry)
                         view.CoreWebView2.Reload();
                 };
-                view.CoreWebView2.WebMessageReceived += (source, message) =>
-                {
-                    if (!IsStore(message.Source)) return;
-                    string action;
-                    try { action = message.TryGetWebMessageAsString(); }
-                    catch (ArgumentException) { return; }
-                    if (action == "quick-assist")
-                    {
-                        var quickAssist = Path.Combine(Environment.SystemDirectory, "QuickAssist.exe");
-                        try
-                        {
-                            if (File.Exists(quickAssist)) Process.Start(quickAssist);
-                            else Process.Start(new ProcessStartInfo("explorer.exe",
-                                @"shell:AppsFolder\MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe!App"));
-                        }
-                        catch (Exception)
-                        {
-                            MessageBox.Show("Abra a Assistência Rápida com Win + Ctrl + Q.", Text);
-                        }
-                    }
-                };
                 view.CoreWebView2.NewWindowRequested += OpenWindow;
                 var serializer = new JavaScriptSerializer();
                 var terminal = new { key = DeviceKey(), label = Environment.MachineName };
@@ -122,6 +101,7 @@ internal sealed class TerminalWindow : Form
         browser.Settings.AreDefaultContextMenusEnabled = false;
         browser.Settings.IsStatusBarEnabled = false;
         browser.Settings.AreHostObjectsAllowed = false;
+        browser.Settings.IsWebMessageEnabled = false;
     }
 
     private async void OpenWindow(object sender, CoreWebView2NewWindowRequestedEventArgs request)

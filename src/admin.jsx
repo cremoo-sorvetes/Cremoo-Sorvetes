@@ -44,7 +44,7 @@ export const adminLinks = [
 ];
 
 export function AdminShell({ page, children }) {
-  const { data, terminalSupport, signOut, tell } = useShop();
+  const { data, signOut, tell } = useShop();
   const pendingDeliveries = data.orders.filter(isPendingDelivery).length;
   const pointOfSale = page === 'pos';
   const menuSection = ['menu', 'addons', 'pos-collections'].includes(page);
@@ -80,13 +80,7 @@ export function AdminShell({ page, children }) {
       {desktopTerminal ? <button type="button" className="button outline back-shop" onClick={() => signOut().catch(error => tell(error.message))}>Sair do PDV</button>
         : <a className="back-shop" href={href('delivery')}><ArrowLeft size={18} /> Loja online</a>}
     </aside>
-    <div className="admin-body"><main className="admin-main page-motion" id="content">
-      {desktopTerminal && terminalSupport && <section className="panel terminal-support" aria-label="Suporte remoto">
-        <div><strong>Suporte solicitado pelo administrador</strong><p>Na Assistência Rápida, informe o código <b>{terminalSupport.code}</b> e autorize a sessão.</p></div>
-        <button type="button" className="button primary" onClick={() => window.chrome?.webview?.postMessage('quick-assist')}>Abrir Assistência Rápida</button>
-      </section>}
-      {children}
-    </main></div>
+    <div className="admin-body"><main className="admin-main page-motion" id="content">{children}</main></div>
   </div>;
 }
 
