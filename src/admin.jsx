@@ -21,7 +21,7 @@ import { FiscalInvoice } from './fiscal-settings';
 import { settingsSections } from './settings-sections';
 import { OptionPicker } from './option-picker';
 import { desktopTerminal, terminalPages } from './terminal-client.js';
-import { GlassSurface } from './glass-surface';
+import { AppearanceButton, AppearancePanel, AppearanceSearch, AppearanceTabs, useGlassWidgets } from './appearance-controls';
 import './stores.css';
 
 const DeliveryLive = lazy(() => import('./delivery-live').then(module => ({ default: module.DeliveryLive })));
@@ -46,7 +46,6 @@ export const adminLinks = [
 
 export function AdminShell({ page, children }) {
   const { data, signOut, tell } = useShop();
-  const glass = data.settings.appearanceMode === 'glass';
   const pendingDeliveries = data.orders.filter(isPendingDelivery).length;
   const pointOfSale = page === 'pos';
   const menuSection = ['menu', 'addons', 'pos-collections'].includes(page);
@@ -59,10 +58,9 @@ export function AdminShell({ page, children }) {
       <div className="row header-controls">
         <span className="operator"><small>{desktopTerminal ? data.settings.unit || 'PC sem loja vinculada'
           : pointOfSale ? 'Atendente' : 'Unidade: ' + data.settings.unit}</small><b>{data.settings.operator}</b></span>
-        <a className="button outline cash-status" data-glass-host={glass ? '' : undefined} href={href('cash')}>
-          {glass && <GlassSurface />}
+        <AppearanceButton as="a" className="button outline cash-status" href={href('cash')}>
           <span className={data.shift ? 'dot open' : 'dot'} /> Caixa {data.shift ? 'aberto' : 'fechado'}
-        </a>
+        </AppearanceButton>
         <a className="icon outline" href={href('delivery-orders')} aria-label={`Pedidos de delivery aguardando preparo: ${pendingDeliveries}`}>
           <Bell size={20} />{pendingDeliveries > 0 && <sup aria-hidden="true">{pendingDeliveries}</sup>}
         </a>
@@ -92,6 +90,7 @@ export function AdminShell({ page, children }) {
 
 export function Pos() {
   const { data, operator, setData, changeCart, checkout, tell, reload } = useShop();
+  const glass = useGlassWidgets();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Todos');
   const [discount, setDiscount] = useState(0);
@@ -124,6 +123,10 @@ export function Pos() {
   const pendingAddonRules = selectedCollection === paidAddonCollection && data.fiscalPdv
     && paidAddonProducts(data).some(item => item.active && !data.posFiscalAddonIds?.includes(item.id));
   const pointRequest = (action, id) => cloudRequest('/api/delivery-payment/' + action, { id });
+  const classicCollections = <div className="chips" role="group" aria-label="Coleções do PDV">
+    {collections.map(name => <button key={name} aria-pressed={selectedCollection === name}
+      onClick={() => setCategory(name === selectedCollection && !collections.includes('Todos') ? 'Todos' : name)}>{name}</button>)}
+  </div>;
   async function finishPoint(result) {
     const local = localPoint.current;
     if (local?.id === result.payment.id) localPoint.current = null;
@@ -149,21 +152,23 @@ export function Pos() {
         ? <><a href={href('cash')}>Caixa</a><a href={href('delivery-orders')}>Delivery</a><a href={href('reports')}>Relatórios</a></>
         : <><a href={href('finance')}><ArrowLeft size={16} /> Visão geral</a><a href={href('orders')}>Pedidos</a><a href={href('inventory')}>Estoque</a></>}</nav>
       <div className="row actions" role="group" aria-label="Operações do caixa">
-        <button className="button outline" onClick={() => setModal('withdrawal')}><Wallet size={19} /> Sangria</button>
+        <AppearanceButton className="button outline" onClick={() => setModal('withdrawal')}><Wallet size={19} /> Sangria</AppearanceButton>
         <DeliveryControl />
-        <button className="button outline" onClick={() => setModal('exchange')}><ArrowsLeftRight size={19} /> Troca de produto</button>
+        <AppearanceButton className="button outline" onClick={() => setModal('exchange')}><ArrowsLeftRight size={19} /> Troca de produto</AppearanceButton>
       </div>
     </div>
     <div className="split pos-layout">
-      <section><div className="pos-toolbar">{collections.length > 0 && <div className="chips" role="group" aria-label="Coleções do PDV">
-        {collections.map(name => <button key={name} aria-pressed={selectedCollection === name}
-          onClick={() => setCategory(name === selectedCollection && !collections.includes('Todos') ? 'Todos' : name)}>{name}</button>)}
-      </div>}
-        <form className="search" onSubmit={event => {
+      <section><div className="pos-toolbar">{collections.length > 0 && (glass
+        ? <AppearanceTabs aria-label="Coleções do PDV" options={collections.map(name => ({ value: name, label: name }))}
+          value={collections.includes(selectedCollection) ? selectedCollection : null} onValueChange={setCategory}
+          onValueReselect={collections.includes('Todos') ? undefined : () => setCategory('Todos')} fallback={classicCollections} />
+        : classicCollections)}
+        <AppearanceSearch icon={<MagnifyingGlass size={21} />} label="Buscar produto ou SKU" value={query}
+          onValueChange={setQuery} placeholder="Produto ou SKU" onSubmit={event => {
           event.preventDefault();
           const item = data.products.find(product => product.active && searchText(product.sku) === searchText(query));
           if (item) { addProduct(item); setQuery(''); }
-        }}><MagnifyingGlass size={21} /><input aria-label="Buscar produto ou SKU" value={query} onChange={event => setQuery(event.target.value)} placeholder="Produto ou SKU" /></form></div>
+        }} /></div>
         <div className="pos-grid">{products.map(item => {
           const stock = availableStock(data, item, items);
           const availability = stock || item.standaloneAddonId ? null : saleAvailability(data, item);
@@ -179,19 +184,19 @@ export function Pos() {
         {pendingAddonRules && <p className="notice">Adicionais com tributação pendente podem ser liberados em Configurações → Fiscal.</p>}
         {!products.length && <Empty>Nenhum produto corresponde à busca.</Empty>}
       </section>
-      <section className="panel pos-basket"><h2>Pedido Atual</h2><PosCustomer /><Basket cartKey="posCart" />
+      <AppearancePanel className="panel pos-basket" aria-label="Pedido atual"><h2>Pedido Atual</h2><PosCustomer /><Basket cartKey="posCart" />
         {!data.shift && <p className="notice">Caixa fechado. Você pode abrir o caixa ao seguir para o pagamento.</p>}
         <div className="pos-summary">
           {!items.length && <div className="row between total"><span>Subtotal</span><b>{money(base)}</b></div>}
           <div className="row between"><span>Desconto</span><b>{money(applied)}</b></div>
           <div className="row between total"><span>Total</span><strong>{money(base - applied)}</strong></div>
           <div className="row actions"><button className="button outline" disabled={!items.length} onClick={() => setModal('discount')}>Desconto</button><button className="button outline" disabled={!items.length} onClick={() => setModal('clear')}>Limpar pedido</button></div>
-          <button className="button primary full pos-pay" disabled={!items.length && !pendingPoint} onClick={() => {
+          <AppearanceButton className="button primary full pos-pay" disabled={!items.length && !pendingPoint} onClick={() => {
             if (pendingPoint) { setPointOrder(pendingPoint); setModal('point'); }
             else setModal('payment');
-          }}>{pendingPoint ? 'Consultar cobrança na Point' : 'Ir para pagamento'}</button>
+          }}>{pendingPoint ? 'Consultar cobrança na Point' : 'Ir para pagamento'}</AppearanceButton>
         </div>
-      </section>
+      </AppearancePanel>
     </div>
     {selectedProduct?.active && <ProductSelection product={selectedProduct} cartKey="posCart" close={() => setSelected(null)} />}
     {supply && <ProductSupply product={supply} close={() => setSupplyId(null)} />}

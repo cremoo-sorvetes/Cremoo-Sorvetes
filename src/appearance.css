@@ -13,6 +13,7 @@
     background: radial-gradient(ellipse at 76% 0%, var(--surface), transparent 52%),
       radial-gradient(ellipse at 50% 40%, var(--pink), transparent 59%), var(--cream);
   }
+  :root[data-ui-mode="glass"] .customer-shell { overflow-x: clip; }
   :root[data-ui-mode="glass"] :is(.admin-header, .shop-header, .sidebar) {
     background-image: linear-gradient(148deg, #ffffff10, transparent 52%, #00000015);
     box-shadow: inset 0 1px #ffffff25, 0 7px 22px #3b0d5b18;
@@ -36,6 +37,8 @@
   }
   :root[data-ui-mode="glass"] dialog:not(.delivery-curtain)::backdrop {
     background: #33123e69;
+  }
+  :root[data-ui-mode="glass"] dialog:not(.delivery-curtain, .cart-drawer)::backdrop {
     backdrop-filter: blur(6px);
   }
   :root[data-ui-mode="glass"] :is(.button, .quantity, .pos-links a, .chips button, .sidebar nav a) {
@@ -125,6 +128,106 @@
 .appearance-preview-glass .appearance-preview-panels i { border-radius: 10px; box-shadow: 0 2px 6px #40174e24; }
 .appearance-feedback { margin: 10px 0 0; }
 .appearance-feedback:empty { margin: 0; }
+
+:root[data-ui-mode="glass"] {
+  --glass-tint: #fffafd;
+}
+
+:root[data-ui-mode="glass"] .mooberry-glass-button {
+  --tw-ring-color: var(--brand);
+  white-space: normal;
+}
+:root[data-ui-mode="glass"] .mooberry-glass-button:is(.primary, .success) { background-image: none; }
+.mooberry-glass-button:focus-visible { outline: 3px solid var(--brand); }
+.mooberry-glass-button [data-glass-in] { align-items: center; }
+.mooberry-glass-button.bag [data-glass-in] > b { position: static; }
+.mooberry-glass-card { position: relative; isolation: isolate; }
+@media (min-width: 761px) {
+  .delivery-checkout-summary.mooberry-glass-card { position: sticky; }
+}
+
+.mooberry-glass-search { min-width: 0; }
+.catalog-search.mooberry-glass-search { padding: 0; background: transparent; }
+.pos-toolbar .mooberry-glass-search { flex: 0 1 205px; }
+.mooberry-search-loading { width: 100%; }
+.mooberry-glass-input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+}
+.catalog-search .mooberry-glass-input { background: var(--pink); }
+.mooberry-glass-input:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.mooberry-glass-input input {
+  border: 0;
+  min-height: 0;
+  background: transparent;
+  padding: 0;
+}
+.mooberry-glass-input input:focus-visible { outline: none; }
+.catalog-search .mooberry-glass-input > span:last-child { opacity: 1; }
+
+.mooberry-glass-select {
+  width: 100%;
+  min-width: 0;
+}
+.mooberry-glass-select [data-slot="select-label"] { color: var(--ink); font-size: inherit; font-weight: 800; }
+.mooberry-glass-select [role="combobox"] {
+  min-width: 0;
+  min-height: 46px;
+  gap: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+}
+.mooberry-glass-select [role="combobox"] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mooberry-glass-select [role="combobox"]:is(:focus-visible, [aria-expanded="true"]) { outline: 2px solid var(--brand); outline-offset: 2px; }
+[data-mooberry-select-popup] {
+  --glass-tint: #fffafd;
+  color: var(--ink) !important;
+}
+[data-mooberry-select-popup][data-glass-off] { background: var(--surface) !important; border-color: var(--border) !important; }
+[data-mooberry-select-popup] [role="option"] { min-height: 42px; height: auto; justify-content: space-between; gap: 12px; }
+[data-mooberry-select-popup] [role="option"]:is([data-highlighted], [data-selected]) { background: var(--pink); color: var(--brand-deep); }
+[data-mooberry-select-popup] [role="group"] { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
+[data-mooberry-select-popup] [data-slot="select-group-label"] { padding: 4px 14px; font-size: .82rem; font-weight: 800; color: var(--muted); }
+
+.mooberry-glass-tabs-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 4px;
+  scrollbar-width: thin;
+}
+.catalog-section > .mooberry-glass-tabs-scroll { margin: 14px 0 19px; }
+.catalog-section .mooberry-glass-tabs { min-width: 100%; }
+.catalog-section .mooberry-glass-tabs button { flex: 1; }
+.mooberry-glass-tabs {
+  background: var(--pink);
+  border: 1px solid var(--border);
+}
+.mooberry-glass-tabs button {
+  color: var(--ink);
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+}
+.mooberry-glass-tabs button:is([aria-checked="true"], [aria-pressed="true"], [data-selected]) {
+  color: var(--brand-deep);
+  font-weight: 800;
+}
+.mooberry-glass-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.mooberry-glass-tab-highlight { background: var(--surface); box-shadow: 0 2px 6px #40174e23; }
+.catalog-section .mooberry-glass-tabs svg { width: 22px; height: 22px; }
+.pos-toolbar .mooberry-glass-tabs button { padding-inline: 10px; min-height: 40px; }
+
+@media (max-width: 760px) {
+  .shop-header .bag.mooberry-glass-button > [data-glass-in] { display: inline-flex; }
+  .shop-header .bag.mooberry-glass-button > [data-glass-in]:has(b) { position: absolute; top: 0; right: 0; }
+  .pos-toolbar .mooberry-glass-search { grid-row: 1; }
+}
 
 @media (prefers-reduced-transparency: reduce) {
   :root[data-ui-mode="glass"] { --glass-surface: var(--surface); }

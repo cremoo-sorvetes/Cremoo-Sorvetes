@@ -5,6 +5,7 @@ import { externalMethods, methods, money } from './store';
 import { Dialog } from './ui';
 import { fiscalCpf } from './fiscal-fields';
 import { pointMethods } from './point-methods.js';
+import { AppearanceButton } from './appearance-controls';
 
 const internalCardMethods = ['Cartão de débito', 'Cartão de crédito'];
 const posMethods = methods.flatMap(method => method === 'Cartão' ? internalCardMethods : [method]);
@@ -65,7 +66,7 @@ export function PosPayment({ total, customer, close, confirm, fiscal }) {
         <small>{total >= 1000000 ? 'Informe o CPF do consumidor para esta venda.' : 'Preencha se o consumidor solicitar identificação.'}</small>
       </label>}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="button primary" disabled={saving || (mixed && !validSplit)}>{saving ? 'Processando…' : requiresTerminal ? 'Cobrar na Point' : 'Confirmar recebimento'}</button>
+      <AppearanceButton type="submit" className="button primary" disabled={saving || (mixed && !validSplit)}>{saving ? 'Processando…' : requiresTerminal ? 'Cobrar na Point' : 'Confirmar recebimento'}</AppearanceButton>
     </form>
   </Dialog>;
 }

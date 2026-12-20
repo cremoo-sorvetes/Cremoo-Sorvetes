@@ -4,6 +4,7 @@ import { FiscalSettings } from './fiscal-settings';
 import { IntegrationSettings } from './integration-settings';
 import { MarketingSettings } from './marketing-settings';
 import { AppearanceSettings } from './appearance-settings';
+import { AppearanceButton, AppearancePanel } from './appearance-controls';
 import { settingsSections } from './settings-sections';
 import { href, useShop } from './ui';
 
@@ -37,7 +38,7 @@ function StoreSettings() {
     } finally { setSaving(false); }
   }
 
-  return <section className="panel settings" aria-labelledby="store-settings-title">
+  return <AppearancePanel className="panel settings" aria-labelledby="store-settings-title">
     <h2 id="store-settings-title">Dados da loja</h2>
     <form onSubmit={save}>
       <label>Nome da loja<input name="name" value={values.name} onChange={update} disabled={saving} required /></label>
@@ -46,9 +47,9 @@ function StoreSettings() {
       <label>Taxa de entrega em reais<input name="fee" type="number" min="0" step="0.01" required value={values.fee} onChange={update} disabled={saving} />
         <small>Valor cobrado no delivery e repassado ao entregador vinculado quando a entrega for concluída.</small>
       </label>
-      <button className="button primary" disabled={saving}>Salvar dados da loja</button>
+      <AppearanceButton type="submit" className="button primary" disabled={saving}>Salvar dados da loja</AppearanceButton>
     </form>
-  </section>;
+  </AppearancePanel>;
 }
 
 const content = {

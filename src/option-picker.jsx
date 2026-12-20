@@ -1,7 +1,17 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CaretDown, Check } from '@phosphor-icons/react';
+import { AppearanceSelect, useGlassWidgets } from './appearance-controls';
 
-export function OptionPicker({ label, value, onChange, options, extraOptions = [], extraLabel, hideLabel = false, className = '', disabled = false }) {
+export function OptionPicker(props) {
+  const glass = useGlassWidgets();
+  const fallback = <ClassicOptionPicker {...props} />;
+  if (!glass) return fallback;
+  const { onChange, className = '', ...options } = props;
+  return <AppearanceSelect {...options} className={`option-picker mooberry-glass-select ${className}`} fallback={fallback}
+    onValueChange={value => { if (value !== null) onChange(value); }} />;
+}
+
+function ClassicOptionPicker({ label, value, onChange, options, extraOptions = [], extraLabel, hideLabel = false, className = '', disabled = false }) {
   const [open, setOpen] = useState(false);
   const pickerId = useId();
   const root = useRef(null);

@@ -21,7 +21,7 @@ import { trackDelivery } from './delivery-activity';
 import { matchesCatalogSearch } from './catalog-discovery';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons';
 import { CartAddons, PaidAddonCards } from './paid-addon-shelf';
-import { GlassSurface } from './glass-surface';
+import { AppearanceButton, AppearancePanel, AppearanceSearch, AppearanceTabs, useGlassWidgets } from './appearance-controls';
 import './delivery-checkout.css';
 
 const FiscalInvoice = lazy(() => import('./fiscal-settings').then(module => ({ default: module.FiscalInvoice })));
@@ -109,7 +109,6 @@ function AddressDialog({ close }) {
 
 export function CustomerShell({ page, children }) {
   const { data, deliveryOpen, deliveryAddress, cartFeedback } = useShop();
-  const glass = data.settings.appearanceMode === 'glass';
   const coverage = deliveryCoverage(data.settings.deliveryAreas, deliveryAddress);
   const [addressOpen, setAddressOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -146,15 +145,14 @@ export function CustomerShell({ page, children }) {
         <nav className="customer-nav" aria-label="Loja">
           {links.map(([key, label, Icon]) => <a key={key} href={href(key)} aria-current={page === key ? 'page' : undefined}><Icon size={21} />{label}</a>)}
         </nav>
-        <button type="button" className="button outline bag" data-glass-host={glass ? '' : undefined} aria-label={`Sacola ${count}`} aria-haspopup="dialog" aria-expanded={cartOpen} aria-controls="cart-drawer" disabled={deliveryOpen === false} onClick={() => {
+        <AppearanceButton className="button outline bag" aria-label={`Sacola ${count}`} aria-haspopup="dialog" aria-expanded={cartOpen} aria-controls="cart-drawer" disabled={deliveryOpen === false} onClick={() => {
           if (drawer.current.open) return;
           drawer.current.showModal();
           setCartOpen(true);
         }}>
-          {glass && <GlassSurface />}
           <Bag size={24} key={`bag-${added}`} className={added ? 'motion-bag-icon' : undefined} />
           <span>Sacola</span>{count > 0 && <b key={`count-${count}`} className="motion-count">{count}</b>}
-        </button>
+        </AppearanceButton>
       </div>
     </header>}
     <main className="wrap shop-main page-motion" id="content">
@@ -172,6 +170,7 @@ const categoryOrder = ['Potes', 'Picolés', 'Milkshakes', 'Sorvetes', 'Açaí', 
 
 export function Catalog({ searching }) {
   const { data, changeCart, tell, cartFeedback } = useShop();
+  const glass = useGlassWidgets();
   const initialFeedbackVersion = useRef(cartFeedback?.version ?? 0);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Todos');
@@ -214,18 +213,23 @@ export function Catalog({ searching }) {
     [highlights.length ? 'Cardápio completo' : 'Cardápio', regularProducts.filter(product => product.category !== 'Açaí')],
     ['Açaí', regularProducts.filter(product => product.category === 'Açaí')]
   ] : [[activeCategory === 'Todos' ? 'Resultados da busca' : activeCategory, regularProducts]];
+  const classicCategories = <div className="category-rail" aria-label="Categorias">{visibleCategories.map(name => (
+    <button key={name} aria-pressed={activeCategory === name}
+      onClick={() => setCategory(name === activeCategory && !visibleCategories.includes('Todos') ? 'Todos' : name)}>
+      <CollectionIcon name={name} />{name}
+    </button>
+  ))}</div>;
   return <section className="catalog-section">
     {searching && <h1>Buscar sabores</h1>}
-    <div className="search catalog-search">
-      <MagnifyingGlass size={23} /><input aria-label="Buscar no cardápio" autoFocus={searching} value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar na MooBerry…" />
-      <button className="icon" aria-label="Ordenar produtos" onClick={() => setSorting(true)}><Sliders size={23} /></button>
-    </div>
-    {visibleCategories.length > 0 && <div className="category-rail" aria-label="Categorias">{visibleCategories.map(name => (
-      <button key={name} aria-pressed={activeCategory === name}
-        onClick={() => setCategory(name === activeCategory && !visibleCategories.includes('Todos') ? 'Todos' : name)}>
-        <CollectionIcon name={name} />{name}
-      </button>
-    ))}</div>}
+    <AppearanceSearch className="catalog-search" icon={<MagnifyingGlass size={23} />} label="Buscar no cardápio"
+      autoFocus={searching} value={query} onValueChange={setQuery} placeholder="Buscar na MooBerry…">
+      <button type="button" className="icon" aria-label="Ordenar produtos" onClick={() => setSorting(true)}><Sliders size={23} /></button>
+    </AppearanceSearch>
+    {visibleCategories.length > 0 && (glass
+      ? <AppearanceTabs aria-label="Categorias" options={visibleCategories.map(name => ({ value: name, label: name, icon: <CollectionIcon name={name} /> }))}
+        value={visibleCategories.includes(activeCategory) ? activeCategory : null} onValueChange={setCategory}
+        onValueReselect={visibleCategories.includes('Todos') ? undefined : () => setCategory('Todos')} fallback={classicCategories} />
+      : classicCategories)}
     {groups.filter(([, items]) => items.length).map(([title, items, highlighted]) => <section className="catalog-group" key={title}>
       <h2>{title}</h2>
       <div className={`shop-grid${highlighted ? ' highlight-grid' : ''}`}>{items.map(product => <article id={'catalog-product-' + product.id} className="shop-product" key={product.id}>
@@ -445,11 +449,11 @@ function DeliveryCheckout() {
   const checkoutAction = <>
     {error && <p className="error" role="alert">{error}</p>}
     {coverageError && <p className="notice" role="status">{coverageError} Altere o endereço para continuar.</p>}
-    {customer ? <button className="button primary full delivery-checkout-pay" form={checkoutForm} type="submit" disabled={placing || checkingCoupon || Boolean(coverageError)}>
+    {customer ? <AppearanceButton className="button primary full delivery-checkout-pay" form={checkoutForm} type="submit" disabled={placing || checkingCoupon || Boolean(coverageError)}>
       {placing ? 'Abrindo o Mercado Pago…' : `Pagar ${money(total)} com ${method === 'Pix' ? 'Pix' : 'cartão'}`} <ArrowRight size={19} aria-hidden="true" />
-    </button> : <button type="button" className="button primary full delivery-checkout-pay" onClick={() => setAccountMode('login')}>
+    </AppearanceButton> : <AppearanceButton className="button primary full delivery-checkout-pay" onClick={() => setAccountMode('login')}>
       Entrar para pagar {money(total)} <ArrowRight size={19} aria-hidden="true" />
-    </button>}
+    </AppearanceButton>}
     <small className="delivery-checkout-security"><LockKey size={15} aria-hidden="true" /> Pagamento seguro pelo Mercado Pago</small>
   </>;
 
@@ -482,7 +486,7 @@ function DeliveryCheckout() {
         </label>}
       </form>
 
-      <section className="panel delivery-checkout-card delivery-checkout-summary" aria-labelledby="checkout-payment-title">
+      <AppearancePanel className="panel delivery-checkout-card delivery-checkout-summary" aria-labelledby="checkout-payment-title">
         <h2 id="checkout-payment-title">Pagamento</h2>
         <fieldset className="delivery-checkout-methods">
           <legend className="sr-only">Forma de pagamento</legend>
@@ -517,7 +521,7 @@ function DeliveryCheckout() {
         <div className="delivery-checkout-timing"><Clock size={19} aria-hidden="true" />
           <span>Confirme o pagamento para seu pedido entrar na fila de preparo. O link vale por {checkoutMinutes} minutos.</span></div>
         <div className="delivery-checkout-cta">{checkoutAction}</div>
-      </section>
+      </AppearancePanel>
     </div>
     {createPortal(<div className="delivery-checkout-mobile-cta">{checkoutAction}</div>, document.body)}
     {accountMode && !customer && <Dialog title={accountMode === 'signup' ? 'Crie sua conta' : 'Entre na sua conta'}
