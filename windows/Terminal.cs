@@ -60,8 +60,17 @@ internal sealed class TerminalWindow : Form
                     catch (ArgumentException) { return; }
                     if (action == "quick-assist")
                     {
-                        Process.Start(new ProcessStartInfo("explorer.exe",
-                            @"shell:AppsFolder\MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe!App"));
+                        var quickAssist = Path.Combine(Environment.SystemDirectory, "QuickAssist.exe");
+                        try
+                        {
+                            if (File.Exists(quickAssist)) Process.Start(quickAssist);
+                            else Process.Start(new ProcessStartInfo("explorer.exe",
+                                @"shell:AppsFolder\MicrosoftCorporationII.QuickAssist_8wekyb3d8bbwe!App"));
+                        }
+                        catch (Exception)
+                        {
+                            MessageBox.Show("Abra a Assistência Rápida com Win + Ctrl + Q.", Text);
+                        }
                     }
                 };
                 view.CoreWebView2.NewWindowRequested += OpenWindow;

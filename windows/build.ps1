@@ -31,7 +31,7 @@ try {
 
 $exe = Join-Path $payload 'MooBerry-PDV.exe'
 $references = @("/reference:$core", "/reference:$forms", '/reference:System.dll', '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', '/reference:System.Security.dll', '/reference:System.Web.Extensions.dll')
-& $compiler /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$exe" @references (Join-Path $PSScriptRoot 'Terminal.cs')
+& $compiler /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$exe" @references (Join-Path $PSScriptRoot 'Terminal.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar o PDV.' }
 
 $zip = Join-Path $work 'terminal.zip'
@@ -39,6 +39,6 @@ $contents = @($exe, (Join-Path $payload 'Microsoft.Web.WebView2.Core.dll'), (Joi
 Compress-Archive -LiteralPath $contents -DestinationPath $zip -Force
 $setup = Join-Path $downloads 'MooBerry-PDV-Setup-x64.exe'
 $references = @('/reference:System.dll', '/reference:System.Windows.Forms.dll', '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll')
-& $compiler /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$setup" "/resource:$zip,terminal.zip" @references (Join-Path $PSScriptRoot 'Setup.cs')
+& $compiler /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$setup" "/resource:$zip,terminal.zip" @references (Join-Path $PSScriptRoot 'Setup.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar o instalador.' }
 Get-Item -LiteralPath $setup | Select-Object FullName, Length
