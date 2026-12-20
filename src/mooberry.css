@@ -316,6 +316,8 @@
 .header-controls .button { border-radius: 24px; }
 .sidebar { grid-row: 2; background: var(--admin-sidebar-bg); color: var(--on-dark); padding-top: 14px; }
 .sidebar nav a, .back-shop { border-radius: 17px; }
+.sidebar button.back-shop { color: var(--ink); }
+.sidebar button.back-shop:focus-visible { outline-color: var(--on-dark); }
 .sidebar nav .admin-submenu-group { display: grid; gap: 2px; margin-left: 18px; padding-left: 9px; border-left: 1px solid #f6e6e045; }
 .sidebar nav .admin-submenu-group a { padding-inline: 10px; font-size: .9rem; min-height: 42px; }
 .sidebar nav .admin-submenu-group a[aria-current] { background: #f6e6e022; }
