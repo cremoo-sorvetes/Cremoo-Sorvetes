@@ -23,6 +23,7 @@ export async function terminalRecord(db, id) {
 
 export async function requireTerminal(db, req, user) {
   if (user.app_metadata.pos_enabled !== true) throw failure(403, 'Seu acesso ao PDV está suspenso.');
+  if (user.app_metadata.pos_token !== true) throw failure(403, 'O administrador precisa definir o token do operador em Lojas.');
   const { id, hash } = terminalCredentials(req);
   const device = await terminalRecord(db, id);
   if (!device || device.hash !== hash || device.status !== 'active') {

@@ -15,6 +15,7 @@ import { CollectionIcon } from './collection-icon';
 import { isPartnerCode } from './partner-program.js';
 import { fiscalCpf } from './fiscal-fields';
 import { Turnstile, turnstileSiteKey } from './turnstile.jsx';
+import { TerminalTokenField } from './terminal-token-field.jsx';
 import { trackDelivery } from './delivery-activity';
 import { matchesCatalogSearch } from './catalog-discovery';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons';
@@ -609,7 +610,7 @@ export function History() {
   </div>;
 }
 
-function AccountForm({ signup, recovery = false, onSuccess, defaults = {}, terminal = false }) {
+function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
   const { tell, resetSession } = useShop();
   const passwordId = useId();
   const [visible, setVisible] = useState(false);
@@ -765,7 +766,41 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {}, termi
       {error && <p role="alert" className="error">{error}</p>}
       {challenge}
       <button className="button primary" disabled={pending || captchaRequired && !captchaToken}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</button>
-      {!signup && !terminal && <a className="account-switch" href={href('recover')}>Esqueci minha senha</a>}
+      {!signup && <a className="account-switch" href={href('recover')}>Esqueci minha senha</a>}
+  </form>;
+}
+
+function TerminalLoginForm() {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const lock = useRef(false);
+
+  return <form onSubmit={async event => {
+    event.preventDefault();
+    if (lock.current || turnstileSiteKey && !captchaToken) return;
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    lock.current = true;
+    setPending(true);
+    setError('');
+    try {
+      const session = await cloudRequest('/api/terminals', { action: 'login', ...fields, captchaToken });
+      const { error: sessionError } = await supabase.auth.setSession(session);
+      if (sessionError) throw new Error('Não foi possível abrir a sessão do PDV. Tente novamente.');
+    } catch (failure) { setError(failure.message); }
+    finally {
+      lock.current = false;
+      setPending(false);
+      setCaptchaToken('');
+      setAttempt(value => value + 1);
+    }
+  }}>
+    <label>Nome do operador<input name="name" autoComplete="username" maxLength={100} disabled={pending} required /></label>
+    <TerminalTokenField masked disabled={pending} />
+    {error && <p className="error" role="alert">{error}</p>}
+    {turnstileSiteKey && <Turnstile onToken={setCaptchaToken} attempt={attempt} />}
+    <button className="button primary" disabled={pending || Boolean(turnstileSiteKey && !captchaToken)}>{pending ? 'Entrando…' : 'Entrar'}</button>
   </form>;
 }
 
@@ -781,7 +816,7 @@ export function Account({ signup, recovery = false, staff, terminal }) {
     <h1>{terminal ? 'Acesso ao PDV' : staff ? 'Acesso da equipe' : signup ? 'Crie sua conta' : 'Entre na sua conta'}</h1>
     <p className="account-subtitle">{terminal ? 'Use o login criado pelo administrador da loja.' : signup ? 'e aproveite as melhores delícias!' : 'Acesse seu perfil e acompanhe seus pedidos.'}</p>
     {staff && customer && <p className="notice">A conta atual não tem acesso à administração.</p>}
-    <AccountForm signup={signup} terminal={terminal} onSuccess={() => { if (!staff) go('profile'); }} />
+    {terminal ? <TerminalLoginForm /> : <AccountForm signup={signup} onSuccess={() => { if (!staff) go('profile'); }} />}
     {!staff && <p>{signup ? 'Já tem uma conta? ' : 'Ainda não tem conta? '}<a href={href(signup ? 'login' : 'signup')}>{signup ? 'Entrar' : 'Criar uma conta'}</a></p>}
     {terminal ? signedIn && <button className="button outline" onClick={() => signOut().catch(error => tell(error.message))}>Sair da conta atual</button>
       : <a className="account-back" href={href('delivery')}>Voltar ao cardápio</a>}

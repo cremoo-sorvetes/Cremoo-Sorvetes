@@ -3,6 +3,7 @@ import { Desktop, DownloadSimple, Headset, Plus, Storefront } from '@phosphor-ic
 import { cloudRequest } from './cloud-client';
 import { date, money } from './store';
 import { Dialog, Empty, href, useShop, useShopResource } from './ui';
+import { TerminalTokenField } from './terminal-token-field.jsx';
 
 const endpoint = '/api/terminals';
 const status = { active: 'Autorizado', pending: 'Aguardando autorização', blocked: 'Bloqueado' };
@@ -75,32 +76,33 @@ export function Stores() {
       <section className="panel stores-panel">
         <header><h2>Operadores</h2><button className="button primary" onClick={() => open({ type: 'create' })}><Plus size={19} /> Criar login</button></header>
         {!data.operators.length ? <Empty>Nenhum login criado para o PDV.</Empty> : <ul className="stores-list">{data.operators.map(operator => <li key={operator.id}>
-          <div><strong>{operator.name}</strong><small>{operator.email}</small><small>{operator.enabled ? 'Acesso ativo' : 'Acesso suspenso'}</small></div>
+          <div><strong>{operator.name}</strong><small>{operator.enabled ? 'Acesso ativo' : 'Acesso suspenso'}</small>
+            {!operator.hasToken && <small>Token pendente</small>}</div>
           <div className="row actions">
-            <button className="button outline" onClick={() => open({ type: 'password', operator })}>Redefinir senha</button>
+            <button className="button outline" onClick={() => open({ type: 'password', operator })}>{operator.hasToken ? 'Redefinir token' : 'Definir token'}</button>
             <button className="button outline" disabled={busy} onClick={() => open({ type: 'operator', operator })}>{operator.enabled ? 'Suspender acesso' : 'Reativar acesso'}</button>
           </div>
         </li>)}</ul>}
       </section>
     </>}
     {dialog && <Dialog title={{ create: 'Criar login do PDV', support: 'Suporte remoto', device: 'Acesso do computador',
-      operator: 'Acesso do operador', password: 'Redefinir senha do PDV' }[dialog.type]} close={close}>
+      operator: 'Acesso do operador', password: 'Token do PDV' }[dialog.type]} close={close}>
       {error && <p className="error" role="alert">{error}</p>}
       {dialog.type === 'create' && <form onSubmit={event => {
         event.preventDefault();
         void save({ action: 'create', ...Object.fromEntries(new FormData(event.currentTarget)) }, 'Login criado.');
       }}>
         <label>Nome do operador<input name="name" maxLength={100} required /></label>
-        <label>E-mail<input name="email" type="email" autoComplete="off" maxLength={254} required /></label>
-        <label>Senha inicial<input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={72} required /></label>
+        <TerminalTokenField />
         <button className="button primary" disabled={busy}>Criar login</button>
       </form>}
       {dialog.type === 'password' && <form onSubmit={event => {
         event.preventDefault();
-        void save({ action: 'password', id: dialog.operator.id, password: new FormData(event.currentTarget).get('password') }, 'Senha atualizada.');
+        void save({ action: 'password', id: dialog.operator.id, ...Object.fromEntries(new FormData(event.currentTarget)) }, 'Token atualizado.');
       }}>
-        <label>Nova senha de {dialog.operator.name}<input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={72} required /></label>
-        <button className="button primary" disabled={busy}>Salvar senha</button>
+        <label>Nome do operador<input name="name" defaultValue={dialog.operator.name} maxLength={100} required /></label>
+        <TerminalTokenField />
+        <button className="button primary" disabled={busy}>Salvar token</button>
       </form>}
       {dialog.type === 'support' && <form onSubmit={event => {
         event.preventDefault();

@@ -4,10 +4,10 @@ import { isOperator, terminalCredentials, terminalPrefix, terminalRecord } from 
 import { limitAction } from '../server/request-limits.js';
 import { cashDate } from '../src/cash-closing.js';
 import { notifyTerminals } from '../server/shop-signals.js';
+import { terminalLoginCredentials, terminalLoginName, validTerminalToken } from '../server/terminal-login.js';
 
 const idPattern = /^pos-terminal-[a-f0-9]{32}$/;
 const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
-const validPassword = password => typeof password === 'string' && password.length >= 10 && password.length <= 72;
 const publicDevice = (id, record) => ({
   id, label: record.label, userId: record.userId, status: record.status, seen: record.seen,
   support: record.support?.expires > Date.now() ? { expires: record.support.expires } : null
@@ -15,6 +15,7 @@ const publicDevice = (id, record) => ({
 
 async function presence(db, user, req) {
   if (!isOperator(user) || user.app_metadata.pos_enabled !== true) throw failure(403, 'Use uma conta de operador ativa.');
+  if (user.app_metadata.pos_token !== true) throw failure(403, 'Peça ao administrador para definir seu token de 9 dígitos em Lojas.');
   const { id, hash } = terminalCredentials(req);
   const previous = await terminalRecord(db, id);
   const table = db.from('cremoo_gateway');
@@ -42,7 +43,8 @@ async function list(db) {
     const { data, error } = await db.auth.admin.listUsers({ page, perPage: 100 });
     if (error) throw failure(503, 'Não foi possível consultar os operadores.');
     operators.push(...data.users.filter(isOperator).map(user => ({
-      id: user.id, name: user.user_metadata?.name, email: user.email, enabled: user.app_metadata.pos_enabled === true
+      id: user.id, name: user.user_metadata?.name, hasToken: user.app_metadata.pos_token === true,
+      enabled: user.app_metadata.pos_enabled === true
     })));
     if (!data.nextPage || data.users.length < 100) break;
   }
@@ -69,9 +71,30 @@ async function list(db) {
     salesCount: sales.length, salesTotal: sales.reduce((total, order) => total + order.total, 0) };
 }
 
+async function login(db, req, body) {
+  const { id, hash } = terminalCredentials(req);
+  const terminal = await terminalRecord(db, id);
+  if (terminal && (terminal.hash !== hash || terminal.status === 'blocked')) {
+    throw failure(403, 'Este computador não está autorizado. Fale com o administrador.');
+  }
+  await limitAction(db, req, 'terminal-login-device', { userId: id, limit: 8, ipLimit: 30, windowMs: 15 * 60_000 });
+  const { loginId, email, password } = await terminalLoginCredentials(db, body.name, body.token);
+  await limitAction(db, req, 'terminal-login-name', { userId: loginId, limit: 9, windowMs: 15 * 60_000 });
+  const options = typeof body.captchaToken === 'string' && body.captchaToken.length < 4096 ? { captchaToken: body.captchaToken } : undefined;
+  const { data, error } = await cloudDatabase().auth.signInWithPassword({ email, password, options });
+  if (error?.status === 429) throw failure(429, 'Muitas tentativas. Aguarde e tente novamente.');
+  if (error && (!error.status || error.status >= 500)) throw failure(503, 'O login do PDV está temporariamente indisponível.');
+  if (!data?.session || !isOperator(data.user) || data.user.app_metadata.pos_enabled !== true || data.user.app_metadata.pos_token !== true) {
+    throw failure(401, 'Confira o nome, o token e se o acesso está ativo.');
+  }
+  const { access_token, refresh_token } = data.session;
+  return { access_token, refresh_token };
+}
+
 export default jsonHandler(async req => {
   const db = cloudDatabase();
   const body = req.body ?? {};
+  if (req.method === 'POST' && body.action === 'login') return login(db, req, body);
   if (req.method === 'POST' && body.action === 'presence') return presence(db, await identity(db, req, true, true), req);
   const admin = await identity(db, req);
   requireStaff(admin);
@@ -79,14 +102,11 @@ export default jsonHandler(async req => {
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   await limitAction(db, req, 'terminal-admin', { userId: admin.id, limit: 40 });
   if (body.action === 'create') {
-    const email = clean(body.email, 254).toLowerCase();
-    const name = clean(body.name, 100);
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPassword(body.password)) {
-      throw failure(400, 'Informe nome, e-mail e uma senha de 10 a 72 caracteres.');
-    }
-    const { error } = await db.auth.admin.createUser({ email, password: body.password, email_confirm: true,
-      user_metadata: { name }, app_metadata: { cremoo_role: 'pos_operator', pos_enabled: true } });
-    if (error) throw failure(error.status < 500 ? 409 : 503, 'Confira se o e-mail já está cadastrado e se a senha atende aos requisitos.');
+    const { name, email, password } = await terminalLoginCredentials(db, body.name, body.token);
+    const { error } = await db.auth.admin.createUser({ email, password, email_confirm: true,
+      user_metadata: { name }, app_metadata: { cremoo_role: 'pos_operator', pos_enabled: true, pos_token: true } });
+    if (error?.code === 'email_exists' || error?.code === 'user_already_exists') throw failure(409, 'Já existe um operador com esse nome.');
+    if (error) throw failure(503, 'Não foi possível criar o login do PDV.');
     await notifyTerminals(db);
     return { ok: true };
   }
@@ -96,9 +116,17 @@ export default jsonHandler(async req => {
     if (!isOperator(data?.user)) throw failure(404, 'Operador indisponível.');
     const enabled = body.action === 'operator';
     if (enabled && typeof body.enabled !== 'boolean') throw failure(400, 'Operador inválido.');
-    if (!enabled && !validPassword(body.password)) throw failure(400, 'A senha precisa ter de 10 a 72 caracteres.');
-    const update = enabled ? { app_metadata: { ...data.user.app_metadata, pos_enabled: body.enabled } } : { password: body.password };
+    let update;
+    if (enabled) update = { app_metadata: { ...data.user.app_metadata, pos_enabled: body.enabled } };
+    else {
+      const name = terminalLoginName(body.name);
+      if (!name || !validTerminalToken(body.token)) throw failure(400, 'Informe o nome e um token de 9 dígitos.');
+      const { email, password } = await terminalLoginCredentials(db, name, body.token);
+      update = { email, password, email_confirm: true, user_metadata: { ...data.user.user_metadata, name },
+        app_metadata: { ...data.user.app_metadata, pos_token: true } };
+    }
     const { error } = await db.auth.admin.updateUserById(body.id, update);
+    if (error?.code === 'email_exists') throw failure(409, 'Já existe um operador com esse nome.');
     if (error) throw failure(503, 'Não foi possível atualizar o acesso.');
     await notifyTerminals(db);
     return { ok: true };
