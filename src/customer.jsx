@@ -76,10 +76,10 @@ function CartDrawer({ drawer, items, onClose }) {
       </header>
       <div className="cart-drawer-items"><Basket cartKey="cart" /><CartAddons items={items} /></div>
       <footer className="cart-drawer-actions">
-        {items.length > 0 && <a className="button primary" href={href('checkout')} onClick={() => drawer.current.close()}>Continuar para entrega <ArrowRight size={18} /></a>}
+        {items.length > 0 && <AppearanceButton as="a" className="button primary" href={href('checkout')} onClick={() => drawer.current.close()}>Continuar para entrega <ArrowRight size={18} /></AppearanceButton>}
         <div className="cart-drawer-secondary">
-          {items.length > 0 && <a className="button outline" href={href('cart')} onClick={() => drawer.current.close()}>Ver sacola completa</a>}
-          <button type="button" className="button outline" onClick={() => drawer.current.close()}>Continuar escolhendo</button>
+          {items.length > 0 && <AppearanceButton as="a" className="button outline" href={href('cart')} onClick={() => drawer.current.close()}>Ver sacola completa</AppearanceButton>}
+          <AppearanceButton className="button outline" onClick={() => drawer.current.close()}>Continuar escolhendo</AppearanceButton>
         </div>
       </footer>
     </div>
@@ -242,12 +242,12 @@ export function Catalog({ searching }) {
           {product.description && <p className={highlighted && hasProductOptions(product, data.addons) ? 'highlight-summary' : undefined}>{product.description}</p>}
           <div className="row between product-actions">
             <strong>{product.sizes?.length ? <small>Desde</small> : null}{money(startingPrice(product))}</strong>
-            <button className="button primary motion-press" disabled={!availableStock(data, product, basket)} onClick={() => addProduct(product)}>
+            <AppearanceButton className="button primary motion-press" disabled={!availableStock(data, product, basket)} onClick={() => addProduct(product)}>
               {cartFeedback?.key === 'cart' && cartFeedback.productId === product.id && cartFeedback.version > initialFeedbackVersion.current
                 ? <Plus key={cartFeedback.version} size={16} className="motion-added" />
                 : <Plus size={16} />}
               {availableStock(data, product) ? 'Adicionar' : 'Esgotado'}
-            </button>
+            </AppearanceButton>
           </div>
         </div>
       </article>)}</div>

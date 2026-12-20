@@ -138,10 +138,32 @@
   white-space: normal;
 }
 :root[data-ui-mode="glass"] .mooberry-glass-button:is(.primary, .success) { background-image: none; }
+:root[data-ui-mode="glass"] :is(.admin-main, .shop-main, dialog) .button:is(:disabled, [aria-disabled="true"]) {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--pink) 55%, var(--surface));
+  border-color: color-mix(in srgb, var(--muted) 42%, var(--surface));
+  opacity: 1;
+  box-shadow: none;
+}
+:root[data-ui-mode="glass"] .pos-basket .pos-pay:disabled {
+  color: #265936;
+  background: #deefe0;
+  border-color: #8eae93;
+}
 .mooberry-glass-button:focus-visible { outline: 3px solid var(--brand); }
+.mooberry-glass-button.motion-press:active:not(:disabled) { transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .mooberry-glass-button:not([data-glass-ready]) {
+    transition: scale 180ms var(--motion-spring), background-color 160ms, color 160ms;
+  }
+  .mooberry-glass-button:not([data-glass-ready]):active:not(:disabled, [aria-disabled="true"]) { scale: .96; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mooberry-glass-button:not([data-glass-ready]):hover:not(:active, :disabled, [aria-disabled="true"]) { scale: 1.035; }
+}
 .mooberry-glass-button [data-glass-in] { align-items: center; }
 .mooberry-glass-button.bag [data-glass-in] > b { position: static; }
-.mooberry-glass-card { position: relative; isolation: isolate; }
+.mooberry-glass-card { position: relative; isolation: isolate; color: var(--ink); }
 @media (min-width: 761px) {
   .delivery-checkout-summary.mooberry-glass-card { position: sticky; }
 }
@@ -163,11 +185,20 @@
 .mooberry-glass-input input {
   border: 0;
   min-height: 0;
+  color: var(--ink);
   background: transparent;
   padding: 0;
 }
+.mooberry-glass-input input::placeholder { color: var(--muted); opacity: 1; }
 .mooberry-glass-input input:focus-visible { outline: none; }
+.mooberry-glass-input > span:first-of-type { color: var(--muted); opacity: 1; }
 .catalog-search .mooberry-glass-input > span:last-child { opacity: 1; }
+.mooberry-glass-input [data-glass-drop] {
+  color: var(--brand-deep);
+  background: transparent;
+  border: 0;
+}
+.mooberry-glass-input [data-glass-drop][aria-hidden="true"] { visibility: hidden; }
 
 .mooberry-glass-select {
   width: 100%;

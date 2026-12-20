@@ -19,12 +19,16 @@ export function AppearanceButton({ children, as, className = '', type = 'button'
   const glassClass = `${className} mooberry-glass-button`;
   return <Suspense fallback={element}>
     {as === 'a'
-      ? <GlassButton asChild className="mooberry-glass-button" material="tinted" pull={false} tempo="quick">{element}</GlassButton>
-      : <GlassButton className={glassClass} material="tinted" pull={false} tempo="quick" type={type} {...props}>{children}</GlassButton>}
+      ? <GlassButton asChild className="mooberry-glass-button" material="tinted" tempo="quick">{element}</GlassButton>
+      : <GlassButton className={glassClass} material="tinted" tempo="quick" type={type} {...props}>{children}</GlassButton>}
   </Suspense>;
 }
 
-const cardOptics = { tintColor: '#fffafd', borderColor: '#e6d1e7', borderAlpha: 0.46, shadow: 0 };
+const cardTint = '#fffafd';
+const cardOptics = {
+  tintColor: cardTint, borderColor: '#e6d1e7', borderAlpha: 0.46, shadow: 0,
+  dark: { tintColor: cardTint }
+};
 
 export function AppearancePanel({ children, className, ...props }) {
   const glass = useGlassWidgets();

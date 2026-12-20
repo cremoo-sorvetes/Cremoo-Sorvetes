@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { MagnifyingGlass, UserPlus, X } from '@phosphor-icons/react';
 import { searchCustomers } from './store';
 import { Dialog, Empty, useShop } from './ui';
+import { AppearanceButton } from './appearance-controls';
 
 export function PosCustomer() {
   const { data, setData } = useShop();
@@ -20,9 +21,9 @@ export function PosCustomer() {
         <small>Cliente da venda</small>
         <strong>{customer?.name ?? 'Sem cliente vinculado'}</strong>
       </div>
-      <button type="button" className="button outline" onClick={() => { setQuery(''); setOpen(true); }}>
+      <AppearanceButton className="button outline" onClick={() => { setQuery(''); setOpen(true); }}>
         <UserPlus size={17} />{customer ? 'Trocar' : 'Vincular'}
-      </button>
+      </AppearanceButton>
     </div>
     {!!data.posCustomerId && <button type="button" className="button pos-unlink" onClick={() => linkCustomer(null)}><X size={15} /> Remover vínculo</button>}
 

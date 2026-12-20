@@ -190,7 +190,10 @@ export function Pos() {
           {!items.length && <div className="row between total"><span>Subtotal</span><b>{money(base)}</b></div>}
           <div className="row between"><span>Desconto</span><b>{money(applied)}</b></div>
           <div className="row between total"><span>Total</span><strong>{money(base - applied)}</strong></div>
-          <div className="row actions"><button className="button outline" disabled={!items.length} onClick={() => setModal('discount')}>Desconto</button><button className="button outline" disabled={!items.length} onClick={() => setModal('clear')}>Limpar pedido</button></div>
+          <div className="row actions">
+            <AppearanceButton className="button outline" disabled={!items.length} onClick={() => setModal('discount')}>Desconto</AppearanceButton>
+            <AppearanceButton className="button outline" disabled={!items.length} onClick={() => setModal('clear')}>Limpar pedido</AppearanceButton>
+          </div>
           <AppearanceButton className="button primary full pos-pay" disabled={!items.length && !pendingPoint} onClick={() => {
             if (pendingPoint) { setPointOrder(pendingPoint); setModal('point'); }
             else setModal('payment');

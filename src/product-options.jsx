@@ -8,6 +8,7 @@ import { photoTypes, resizePhoto } from './image-upload';
 import { cupVolume } from './cup-sizes.js';
 import { CupSizeIcon } from './cup-size-icon';
 import { RecipeFields, validRecipe } from './recipe-fields';
+import { AppearanceButton } from './appearance-controls';
 
 export function PhotoField({ label, photo, update }) {
   const revision = useRef(0);
@@ -190,7 +191,7 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
       <div className="row between total" aria-live="polite"><span>{sizes.length && !size ? 'A partir de' : 'Total do item'}</span><strong key={total} className="motion-count">{money(sizes.length && !size ? Math.min(...sizes.map(item => item.price)) : total)}</strong></div>
       <div className="row actions">
         {step === 'extras' && !!sizes.length && <button type="button" className="button outline" onClick={() => setStep('size')}>Voltar ao tamanho</button>}
-        <button className="button primary motion-press">{step === 'size' && hasOptions ? 'Escolher opções' : onChoose ? 'Usar na troca' : cartKey === 'cart' ? 'Adicionar à sacola' : 'Adicionar ao pedido'}</button>
+        <AppearanceButton type="submit" className="button primary motion-press">{step === 'size' && hasOptions ? 'Escolher opções' : onChoose ? 'Usar na troca' : cartKey === 'cart' ? 'Adicionar à sacola' : 'Adicionar ao pedido'}</AppearanceButton>
       </div>
     </form>
   </Dialog>;

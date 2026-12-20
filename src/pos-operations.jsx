@@ -6,6 +6,7 @@ import { ProductSelection } from './product-options';
 import { cartKeyFor, date, hasProductOptions, methods, money, posCartLines, posProducts, searchText, startingPrice } from './store';
 import { Dialog, Empty, href, ItemChoices, useShop } from './ui';
 import { cloudRequest } from './cloud-client';
+import { AppearanceButton } from './appearance-controls';
 
 export function DeliveryControl() {
   const { data, operator, deliveryOpen, reload, tell } = useShop();
@@ -35,11 +36,11 @@ export function DeliveryControl() {
   }
 
   return <>
-    <button className="button outline" type="button" aria-haspopup="dialog" disabled={deliveryOpen === null || operator && !storeId}
+    <AppearanceButton className="button outline" aria-haspopup="dialog" disabled={deliveryOpen === null || operator && !storeId}
       onClick={() => { setError(''); setShown(true); }}>
       <img src="/mooberry-32.png" width="20" height="20" alt="" />
       {operator && !storeId ? 'Delivery sem loja' : deliveryOpen === null ? 'Delivery' : deliveryOpen ? 'Delivery aberto' : 'Delivery fechado'}
-    </button>
+    </AppearanceButton>
     {shown && <Dialog title="Recebimento de delivery" close={() => setShown(false)}>
       <form onSubmit={update}>
         {operator && <p>{data.settings.unit} · {data.settings.deliveryCities.map(({ city, state }) => city + '/' + state).join(' · ')}</p>}
