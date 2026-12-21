@@ -129,6 +129,50 @@
 .appearance-feedback { margin: 10px 0 0; }
 .appearance-feedback:empty { margin: 0; }
 
+@media screen {
+  :root[data-ui-mode="glass"] :is(.customer-login, .customer-signup, .customer-recover) .shop-main {
+    display: grid;
+    align-content: center;
+    padding-block: clamp(20px, 5vh, 54px);
+  }
+  :root[data-ui-mode="glass"] :is(.customer-login, .customer-signup, .customer-recover) .account-panel {
+    width: 100%;
+    max-width: 540px;
+    margin: 0 auto;
+    padding: clamp(18px, 4.6vw, 34px);
+    border: 1px solid var(--border);
+  }
+  :root[data-ui-mode="glass"] :is(.customer-login, .customer-signup, .customer-recover) .account-panel .brand img {
+    max-width: 100%;
+    margin-bottom: 14px;
+  }
+  :root[data-ui-mode="glass"] :is(.customer-login, .customer-signup, .customer-recover) .account-panel form {
+    gap: 14px;
+  }
+  :root[data-ui-mode="glass"] :is(.customer-login, .customer-signup, .customer-recover) .account-password {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  :root[data-ui-mode="glass"] :is(.customer-login, .customer-signup, .customer-recover) .account-password .password-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin: 0;
+  }
+  :root[data-ui-mode="glass"] :is(.customer-login, .customer-signup, .customer-recover) .signup-marketing {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 9px;
+  }
+  :root[data-ui-mode="glass"] .customer-signup .signup-marketing input {
+    width: 18px;
+    min-height: 18px;
+    margin: 2px 0 0;
+    box-shadow: none;
+  }
+  :root[data-ui-mode="glass"] .customer-login .account-recovery-link { justify-self: center; }
+}
+
 :root[data-ui-mode="glass"] {
   --glass-tint: #fffafd;
 }

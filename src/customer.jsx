@@ -779,15 +779,25 @@ function AccountForm({ signup, recovery = false, onSuccess, defaults = {} }) {
       {signup && <label>Nome completo<input name="name" autoComplete="name" defaultValue={defaults.name} required /></label>}
       <label>E-mail<input name="email" type="email" autoComplete="email" required /></label>
       {signup && <label>Telefone com DDD<input name="phone" type="tel" autoComplete="tel" defaultValue={defaults.phone} required /></label>}
-      <label htmlFor={passwordId}>Senha</label><div className="password-row"><input id={passwordId} name="password" type={visible ? 'text' : 'password'} autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined} required /><button type="button" className="icon outline" aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setVisible(!visible)}>{visible ? <EyeSlash size={21} /> : <Eye size={21} />}</button></div>
-      {signup && <small>Use pelo menos 8 caracteres.</small>}
+      <div className="account-password">
+        <label htmlFor={passwordId}>Senha</label>
+        <div className="password-row">
+          <input id={passwordId} name="password" type={visible ? 'text' : 'password'}
+            autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined}
+            aria-describedby={signup ? passwordId + '-hint' : undefined} required />
+          <button type="button" className="icon outline" aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setVisible(!visible)}>
+            {visible ? <EyeSlash size={21} /> : <Eye size={21} />}
+          </button>
+        </div>
+        {signup && <small id={passwordId + '-hint'}>Use pelo menos 8 caracteres.</small>}
+      </div>
       {signup && <label className="check signup-marketing"><input name="marketing" type="checkbox" defaultChecked />
         Receber novidades da MooBerry por e-mail. Você pode mudar essa opção no perfil.
       </label>}
       {error && <p role="alert" className="error">{error}</p>}
       {challenge}
       <button className="button primary" disabled={pending || captchaRequired && !captchaToken}>{pending ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'}</button>
-      {!signup && <a className="account-switch" href={href('recover')}>Esqueci minha senha</a>}
+      {!signup && <a className="account-switch account-recovery-link" href={href('recover')}>Esqueci minha senha</a>}
   </form>;
 }
 

@@ -188,6 +188,7 @@
 .account-panel h1 { color: #a827bd; margin: 0; }
 .account-subtitle { font-size: clamp(1.05rem, 3vw, 1.35rem); margin: 4px 0 20px; }
 .account-panel form { text-align: left; gap: 10px; }
+.account-password { display: contents; }
 .account-panel input, .account-panel .password-row button { background: #fcf3fa; border: 1px solid #ae8fb9; border-radius: 13px; min-height: 49px; box-shadow: 0 3px 6px #3c164a16; }
 .account-panel form > .button { width: 100%; margin-top: 4px; min-height: 54px; border-radius: 99px; font-size: 1.12rem; }
 .account-panel form + p { margin-top: 16px; margin-bottom: 7px; }
