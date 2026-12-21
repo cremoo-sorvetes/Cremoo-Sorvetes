@@ -172,13 +172,13 @@ export function Pos() {
         }} /></div>
         <div className="pos-grid">{products.map(item => {
           const stock = availableStock(data, item, items);
-          const availability = stock || item.standaloneAddonId ? null : saleAvailability(data, item);
+          const availability = desktopTerminal || stock || item.standaloneAddonId ? null : saleAvailability(data, item);
           const configure = !desktopTerminal && availability && !availability.stock;
-          return <button key={item.id} className="pos-product motion-press" disabled={!stock && !configure}
+          return <button key={item.id} className="pos-product motion-press" disabled={!desktopTerminal && !stock && !configure}
             onClick={() => configure ? setSupplyId(item.id) : addProduct(item)}>
             <ProductPhoto photo={item.photo} /><b>{item.name}</b>
             <span>{item.sizes?.length ? 'Desde ' : ''}{money(startingPrice(item))}{Number.isFinite(stock) && stock > 0 ? ` · ${stock} un.` : ''}</span>
-            {!stock && <small className="pos-product-status">{configure ? `${availability.label} · Configurar`
+            {!stock && !desktopTerminal && <small className="pos-product-status">{configure ? `${availability.label} · Configurar`
               : availableStock(data, item) ? 'Limite no pedido' : 'Sem insumos'}</small>}
           </button>;
         })}</div>
@@ -186,7 +186,9 @@ export function Pos() {
         {!products.length && <Empty>Nenhum produto corresponde à busca.</Empty>}
       </section>
       <AppearancePanel className="panel pos-basket" aria-label="Pedido atual"><h2>Pedido Atual</h2><PosCustomer /><Basket cartKey="posCart" />
-        {needsStore ? <p className="notice">Vincule este computador a uma loja no painel administrativo para registrar vendas.</p>
+        {needsStore ? <p className="notice">{data.shift
+          ? 'Feche o caixa anterior para vincular este computador à loja do operador.'
+          : 'Vincule o login do operador a uma loja no painel administrativo para registrar vendas.'}</p>
           : !data.shift && <p className="notice">Caixa fechado. Você pode abrir o caixa ao seguir para o pagamento.</p>}
         <div className="pos-summary">
           {!items.length && <div className="row between total"><span>Subtotal</span><b>{money(base)}</b></div>}

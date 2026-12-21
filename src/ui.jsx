@@ -328,7 +328,8 @@ export function ShopProvider({ children, staff, directory }) {
     const existing = current.current;
     const resolve = cart => key === 'cart' ? deliveryCartLines(existing, cart) : posCartLines(existing, cart);
     const [line] = resolve({ [lineKey]: 1 });
-    if (change > 0 && (!line?.active || !line.valid || availableLineStock(existing, line, resolve(existing[key])) < change)) {
+    if (change > 0 && (!line?.active || !line.valid
+      || !(operator && key === 'posCart') && availableLineStock(existing, line, resolve(existing[key])) < change)) {
       tell('Item ou quantidade indisponível.');
       return false;
     }
@@ -468,7 +469,7 @@ export function Dialog({ title, close, children, wide, className = '' }) {
 }
 
 export function Basket({ cartKey }) {
-  const { data, changeCart } = useShop();
+  const { data, changeCart, operator } = useShop();
   const delivery = cartKey === 'cart';
   const lines = delivery ? deliveryCartLines(data) : posCartLines(data);
   if (!lines.length) return <Empty>Seu pedido está vazio.</Empty>;
@@ -483,7 +484,7 @@ export function Basket({ cartKey }) {
       <div className="quantity">
         <button className="icon" aria-label={`Diminuir ${item.name}`} onClick={() => changeCart(cartKey, item.key, -1)}><Minus /></button>
         <span key={item.qty} className="motion-count">{item.qty}</span>
-        <button className="icon" aria-label={`Aumentar ${item.name}`} disabled={!item.active || !item.valid || !availableLineStock(data, item, lines)} onClick={() => changeCart(cartKey, item.key, 1)}><Plus /></button>
+        <button className="icon" aria-label={`Aumentar ${item.name}`} disabled={!item.active || !item.valid || (delivery || !operator) && !availableLineStock(data, item, lines)} onClick={() => changeCart(cartKey, item.key, 1)}><Plus /></button>
       </div>
     </div>)}</div>
     <div className="row between total"><span>Subtotal · {quantity(lines)} un.</span><strong>{money(subtotal(lines))}</strong></div>

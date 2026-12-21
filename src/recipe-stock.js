@@ -37,12 +37,13 @@ function totalUses(entries) {
   return total;
 }
 
-export function stockPlan(data, lines) {
+export function stockPlan(data, lines, { allowShortage = false } = {}) {
   const entries = lines.map(line => ({ uses: usesForLine(data, line), qty: line.qty }));
   if (entries.some(entry => !entry.uses || !Number.isSafeInteger(entry.qty) || entry.qty < 1)) return null;
   for (const use of totalUses(entries).values()) {
     const item = data[use.kind].find(item => item.id === use.id);
-    if (!Number.isSafeInteger(use.qty) || use.qty > (item?.stock ?? 0)) return null;
+    if (!item || !Number.isSafeInteger(use.qty) || !Number.isSafeInteger(item.stock - use.qty)
+      || !allowShortage && use.qty > item.stock) return null;
   }
   return entries;
 }

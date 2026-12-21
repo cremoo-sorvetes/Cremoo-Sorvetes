@@ -55,14 +55,14 @@ export function exchangeableLines(data, order) {
   });
 }
 
-export function registerExchange(data, { orderId, lineIndex, replacementKey, method, restock = false }, now = new Date()) {
+export function registerExchange(data, { orderId, lineIndex, replacementKey, method, restock = false }, now = new Date(), { allowShortage = false } = {}) {
   if (!data.shift) return { error: 'Abra o caixa antes de registrar a troca.' };
   const order = data.orders.find(item => item.id === orderId && item.channel === 'PDV' && item.status === 'Concluído');
   if (!order) return { error: 'Cupom do PDV não encontrado.' };
   const line = exchangeableLines(data, order).find(item => item.index === lineIndex);
   if (!line?.remaining) return { error: 'Esta unidade já foi trocada.' };
   const [replacement] = posCartLines(data, { [replacementKey]: 1 });
-  const plan = replacement && stockPlan(data, [replacement]);
+  const plan = replacement && stockPlan(data, [replacement], { allowShortage });
   if (!replacement?.active || !replacement.valid || !plan) return { error: 'O produto escolhido está indisponível.' };
   const originalKey = line.item.key ?? cartKeyFor(line.item.id, line.item.sizeId, line.item.addonIds);
   if (replacementKey === originalKey) return { error: 'Escolha outro produto ou uma configuração diferente para a troca.' };

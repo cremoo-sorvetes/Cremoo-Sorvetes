@@ -4,6 +4,7 @@ import { cloudRequest } from './cloud-client';
 import { date, money } from './store';
 import { Dialog, Empty, useShop, useShopResource } from './ui';
 import { TerminalTokenField } from './terminal-token-field.jsx';
+import { OptionPicker } from './option-picker';
 import { lowStock, StoreEditor, StoreOverview, StoreStockForm } from './store-details';
 
 const endpoint = '/api/terminals';
@@ -56,6 +57,8 @@ export function Stores() {
     finally { setConnecting(''); }
   }
   const stores = data?.stores ?? [];
+  const storeChoices = [{ value: '', label: 'Selecione uma loja' }, ...stores.map(store => ({ value: store.id, label: store.name }))];
+  const storeNames = new Map(stores.map(store => [store.id, store.name]));
   const lowStores = stores.filter(store => store.inventory.some(lowStock));
   const linked = new Set(stores.flatMap(store => store.terminals));
   const unassigned = data?.devices.filter(device => !linked.has(device.id)) ?? [];
@@ -107,11 +110,15 @@ export function Stores() {
           : <Empty>Os computadores aparecem aqui após o primeiro login no PDV.</Empty>}
       </section>}
       <section className="panel stores-panel">
-        <header><h2>Operadores</h2><button className="button primary" onClick={() => open({ type: 'create' })}><Plus size={19} /> Criar login</button></header>
+        <header><h2>Operadores</h2><button className="button primary" disabled={!stores.length}
+          onClick={() => open({ type: 'create', storeId: stores.length === 1 ? stores[0].id : '' })}><Plus size={19} /> Criar login</button></header>
         {!data.operators.length ? <Empty>Nenhum login criado para o PDV.</Empty> : <ul className="stores-list">{data.operators.map(operator => <li key={operator.id}>
-          <div><strong>{operator.name}</strong><small>{operator.enabled ? 'Acesso ativo' : 'Acesso suspenso'}</small>
+          <div><strong>{operator.name}</strong><small>{operator.enabled ? 'Acesso ativo' : 'Acesso suspenso'}
+            {storeNames.has(operator.storeId) && ` · ${storeNames.get(operator.storeId)}`}</small>
             {!operator.hasToken && <small>Token pendente</small>}</div>
           <div className="row actions">
+            <button className="button outline" disabled={busy || !stores.length}
+              onClick={() => open({ type: 'operator-store', operator, storeId: operator.storeId ?? '' })}>Vincular loja</button>
             <button className="button outline" onClick={() => open({ type: 'password', operator })}>{operator.hasToken ? 'Redefinir token' : 'Definir token'}</button>
             <button className="button outline" disabled={busy} onClick={() => open({ type: 'operator', operator })}>{operator.enabled ? 'Suspender acesso' : 'Reativar acesso'}</button>
             <button className="button outline" disabled={busy} onClick={() => open({ type: 'operator-delete', operator })}>
@@ -121,17 +128,23 @@ export function Stores() {
       </section>
     </>}
     {dialog && <Dialog title={{ store: dialog.store ? 'Editar loja' : 'Cadastrar loja', stock: dialog.item?.name, create: 'Criar login do PDV', support: 'Área de Trabalho Remota', device: 'Acesso do computador',
-      operator: 'Acesso do operador', password: 'Token do PDV', 'device-delete': 'Apagar computador', 'operator-delete': 'Apagar login' }[dialog.type]} close={close}>
+      operator: 'Acesso do operador', password: 'Token do PDV', 'device-delete': 'Apagar computador', 'operator-delete': 'Apagar login', 'operator-store': 'Loja do operador' }[dialog.type]} close={close}>
       {error && <p className="error" role="alert">{error}</p>}
       {dialog.type === 'store' && <StoreEditor store={dialog.store} stores={stores} devices={data.devices} busy={busy} save={save} />}
       {dialog.type === 'stock' && <StoreStockForm store={dialog.store} item={dialog.item} busy={busy} save={save} />}
-      {dialog.type === 'create' && <form onSubmit={event => {
+      {['create', 'operator-store'].includes(dialog.type) && <form onSubmit={event => {
         event.preventDefault();
-        void save({ action: 'create', ...Object.fromEntries(new FormData(event.currentTarget)) }, 'Login criado.');
+        if (!dialog.storeId) return;
+        void save({ action: dialog.type, id: dialog.operator?.id, storeId: dialog.storeId,
+          ...Object.fromEntries(new FormData(event.currentTarget)) }, dialog.operator ? 'Loja do operador atualizada.' : 'Login criado.');
       }}>
-        <label>Nome do operador<input name="name" maxLength={100} required /></label>
-        <TerminalTokenField />
-        <button className="button primary" disabled={busy}>Criar login</button>
+        {dialog.operator ? <p>{dialog.operator.name}</p> : <>
+          <label>Nome do operador<input name="name" maxLength={100} required /></label>
+          <TerminalTokenField />
+        </>}
+        <OptionPicker label="Loja" value={dialog.storeId} options={storeChoices}
+          onChange={storeId => setDialog(current => ({ ...current, storeId }))} />
+        <button className="button primary" disabled={busy || !dialog.storeId}>{dialog.operator ? 'Salvar vínculo' : 'Criar login'}</button>
       </form>}
       {dialog.type === 'password' && <form onSubmit={event => {
         event.preventDefault();

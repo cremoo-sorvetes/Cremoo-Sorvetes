@@ -8,7 +8,7 @@ import { fiscalCpf } from '../src/fiscal-fields.js';
 import { cashDate, reconcileCash } from '../src/cash-closing.js';
 import { pointInProgress, pointMethods } from '../src/point-methods.js';
 import { registerExchange, registerWithdrawal } from '../src/pos-operations.js';
-import { orderInOperatorScope, terminalScope } from './store-scope.js';
+import { operatorTerminalScope, orderInOperatorScope } from './store-scope.js';
 import { commitStoreStock, storeStockView } from '../src/store-inventory.js';
 
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -38,7 +38,7 @@ export async function terminalSale(db, user, body) {
       }
       return { order: prior };
     }
-    const { id, store, shift } = terminalScope(current, user.terminal.id);
+    const { id, store, shift } = operatorTerminalScope(current, user);
     if (!store) throw failure(409, 'Vincule este computador a uma loja antes de registrar vendas.');
     if (shift?.id !== body.shiftId) throw failure(409, 'O caixa mudou. Confira antes de concluir a venda.');
     const posFiscalAddonIds = fiscal?.enabled && fiscal.pdv
@@ -65,7 +65,7 @@ export async function terminalSale(db, user, body) {
 export async function terminalOperation(db, user, body) {
   const result = await changeShop(db, current => {
     const now = new Date();
-    const scope = terminalScope(current, user.terminal.id);
+    const scope = operatorTerminalScope(current, user);
     const { shift, orders, cashOperations } = scope;
     const inventory = storeStockView(current, scope.store?.id);
     const local = { ...inventory, shift, orders, cashOperations };
@@ -99,7 +99,7 @@ export async function terminalOperation(db, user, body) {
     if (body.operation === 'withdrawal' && typeof body.reason === 'string' && body.reason.length <= 180) change = registerWithdrawal(local, body, now);
     if (body.operation === 'exchange' && typeof body.replacementKey === 'string' && body.replacementKey.length <= 2048 && typeof body.restock === 'boolean') {
       if (!scope.store) throw failure(409, 'Vincule este computador a uma loja antes de registrar trocas.');
-      change = registerExchange(local, body, now);
+      change = registerExchange(local, body, now, { allowShortage: true });
     }
     if (!change) throw failure(400, 'Operação inválida.');
     if (change.error) throw failure(409, change.error);

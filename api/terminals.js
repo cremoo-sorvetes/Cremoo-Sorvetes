@@ -7,6 +7,7 @@ import { notifyTerminals } from '../server/shop-signals.js';
 import { terminalLoginCredentials, terminalLoginName, validTerminalToken } from '../server/terminal-login.js';
 import { remoteHost, terminalRdpProfile } from '../server/terminal-remote.js';
 import { terminalScope } from '../server/store-scope.js';
+import { bindOperatorTerminal } from '../server/terminal-assignment.js';
 import { deliveryCityKey } from '../src/store-coverage.js';
 import { pointInProgress } from '../src/point-methods.js';
 import { storeDashboard } from '../server/store-dashboard.js';
@@ -50,6 +51,7 @@ async function presence(db, user, req) {
   }
   if (previous.status === 'removed') throw failure(403, 'Este computador foi removido do PDV. Saia da sessão e solicite uma nova autorização na tela de acesso.');
   if (previous.hash !== hash) throw failure(403, 'Não foi possível identificar este computador.');
+  if (previous.status !== 'blocked' && previous.userId !== user.id) await bindOperatorTerminal(db, user, { id });
   if (previous.status !== 'blocked' && (previous.userId !== user.id || Date.now() - Date.parse(previous.seen) > 8000)) {
     // Match the record read to avoid overwriting a concurrent approval, block or support request.
     const { error } = await db.from('cremoo_gateway').update({ data: { ...previous, userId: user.id, seen: new Date().toISOString() } })
@@ -67,7 +69,7 @@ async function list(db) {
     if (error) throw failure(503, 'Não foi possível consultar os operadores.');
     operators.push(...data.users.filter(isOperator).map(user => ({
       id: user.id, name: user.user_metadata?.name, hasToken: user.app_metadata.pos_token === true,
-      enabled: user.app_metadata.pos_enabled === true
+      enabled: user.app_metadata.pos_enabled === true, storeId: user.app_metadata.pos_store_id
     })));
     if (!data.nextPage || data.users.length < 100) break;
   }
@@ -225,6 +227,7 @@ async function login(db, req, body) {
     throw failure(401, 'Confira o nome, o token e se o acesso está ativo.');
   }
   if (!terminal || removed) await requestDeviceApproval(db, req, data.user.id, { id, hash }, terminal);
+  await bindOperatorTerminal(db, data.user, { id });
   const { access_token, refresh_token } = data.session;
   return { access_token, refresh_token };
 }
@@ -242,15 +245,17 @@ export default jsonHandler(async req => {
   if (body.action === 'store-save') return saveStore(db, body);
   if (body.action === 'store-stock') return changeStoreInventory(db, body);
   if (body.action === 'create') {
+    const { data } = await loadShop(db);
+    if (typeof body.storeId !== 'string' || !Object.hasOwn(data.stores, body.storeId)) throw failure(400, 'Selecione a loja do operador.');
     const { name, email, password } = await terminalLoginCredentials(db, body.name, body.token);
     const { error } = await db.auth.admin.createUser({ email, password, email_confirm: true,
-      user_metadata: { name }, app_metadata: { cremoo_role: 'pos_operator', pos_enabled: true, pos_token: true } });
+      user_metadata: { name }, app_metadata: { cremoo_role: 'pos_operator', pos_enabled: true, pos_token: true, pos_store_id: body.storeId } });
     if (error?.code === 'email_exists' || error?.code === 'user_already_exists') throw failure(409, 'Já existe um operador com esse nome.');
     if (error) throw failure(503, 'Não foi possível criar o login do PDV.');
     await notifyTerminals(db);
     return { ok: true };
   }
-  if (['operator', 'password', 'operator-delete'].includes(body.action)) {
+  if (['operator', 'password', 'operator-store', 'operator-delete'].includes(body.action)) {
     if (!/^[a-f0-9-]{36}$/.test(body.id)) throw failure(400, 'Operador inválido.');
     const { data, error: userError } = await db.auth.admin.getUserById(body.id);
     if (userError && userError.status !== 404) throw failure(503, 'Não foi possível consultar o operador.');
@@ -264,7 +269,11 @@ export default jsonHandler(async req => {
     const enabled = body.action === 'operator';
     if (enabled && typeof body.enabled !== 'boolean') throw failure(400, 'Operador inválido.');
     let update;
-    if (enabled) update = { app_metadata: { ...data.user.app_metadata, pos_enabled: body.enabled } };
+    if (body.action === 'operator-store') {
+      const { data: current } = await loadShop(db);
+      if (typeof body.storeId !== 'string' || !Object.hasOwn(current.stores, body.storeId)) throw failure(400, 'Selecione a loja do operador.');
+      update = { app_metadata: { ...data.user.app_metadata, pos_store_id: body.storeId } };
+    } else if (enabled) update = { app_metadata: { ...data.user.app_metadata, pos_enabled: body.enabled } };
     else {
       const name = terminalLoginName(body.name);
       if (!name || !validTerminalToken(body.token)) throw failure(400, 'Informe o nome e um token de 9 dígitos.');

@@ -125,7 +125,7 @@ export function ProductExchange({ close }) {
   const availableCash = cashBalance(data).expected;
   const coupons = order ? [] : findCoupons(posOrders, query, new Date());
   const replacementProducts = line && !replacement ? posProducts(data).filter(product =>
-    product.active && availableStock(data, product) > 0 && searchText(`${product.name} ${product.sku ?? ''}`).includes(searchText(productQuery))
+    product.active && (operator || availableStock(data, product) > 0) && searchText(`${product.name} ${product.sku ?? ''}`).includes(searchText(productQuery))
   ) : [];
 
   function resetReplacement() {

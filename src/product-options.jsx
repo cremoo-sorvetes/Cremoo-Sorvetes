@@ -105,7 +105,7 @@ export function Addons() {
 }
 
 export function ProductSelection({ product, cartKey, close, onChoose }) {
-  const { data, changeCart, tell } = useShop();
+  const { data, changeCart, tell, operator } = useShop();
   const sizes = product.sizes ?? [];
   const extras = availableAddons(product, data.addons);
   const [step, setStep] = useState(sizes.length ? 'size' : 'extras');
@@ -118,13 +118,14 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
   const standalone = extras.filter(item => !groups.some(group => group.addonIds.includes(item.id)));
   const hasOptions = Boolean(extras.length || groups.length);
   const held = onChoose || !cartKey ? [] : cartKey === 'cart' ? deliveryCartLines(data) : posCartLines(data);
+  const checkStock = !operator || cartKey === 'cart';
   const selectedIds = selected.map(item => item.id);
   const surcharge = addonSurcharge(product, selectedIds);
   const total = (size?.price ?? product.price) + selected.reduce((sum, item) => sum + item.price, surcharge);
   function submit(event) {
     event.preventDefault();
     if (sizes.length && !size) return setError('Selecione o tamanho do copo.');
-    if (!availableStock(data, product, held, size ?? null, selected)) return setError('Os insumos não são suficientes para esta combinação.');
+    if (checkStock && !availableStock(data, product, held, size ?? null, selected)) return setError('Os insumos não são suficientes para esta combinação.');
     if (step === 'size' && hasOptions) {
       setStep('extras');
       setError('');
@@ -153,7 +154,7 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
         const price = item.price + extraFee;
         return <label className="option-row" key={item.id}>
           <input type="checkbox" checked={addonIds.includes(item.id)}
-            disabled={!addonIds.includes(item.id) && ((group && count >= group.max) || !availableStock(data, product, held, size ?? null, [...selected, item]))}
+            disabled={!addonIds.includes(item.id) && ((group && count >= group.max) || checkStock && !availableStock(data, product, held, size ?? null, [...selected, item]))}
             onChange={event => {
               const checked = event.currentTarget.checked;
               setAddonIds(ids => checked ? [...ids, item.id] : ids.filter(id => id !== item.id));
@@ -177,7 +178,7 @@ export function ProductSelection({ product, cartKey, close, onChoose }) {
       {step === 'size' ? <fieldset key="size" className="option-group motion-step"><legend>Tamanho do copo <small>Obrigatório</small></legend>
         {sizes.map(item => <label className="option-row" key={item.id}>
           <input type="radio" name="cup-size" value={item.id} checked={item.id === sizeId}
-            disabled={!availableStock(data, product, held, item)} onChange={() => { setSizeId(item.id); setError(''); }} />
+            disabled={checkStock && !availableStock(data, product, held, item)} onChange={() => { setSizeId(item.id); setError(''); }} />
           {cupVolume(item) || !item.photo ? <CupSizeIcon volume={cupVolume(item)} /> : <ProductPhoto photo={item.photo} />}
           <span>{item.name}</span><b>{money(item.price)}</b>
         </label>)}

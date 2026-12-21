@@ -84,7 +84,7 @@ function StockTable({ rows, edit }) {
       <thead><tr>{['Mercadoria', 'Saldo', 'Mínimo', 'Custo médio', 'Ações'].map(label => <th key={label}>{label}</th>)}</tr></thead>
       <tbody>{filtered.map(item => <tr key={item.kind + ':' + item.id}>
         <td><strong>{item.name}</strong><small>{item.kind === 'ingredients' ? 'Insumo' : 'Item pronto'}</small></td>
-        <td>{quantity.format(item.stock)} {item.unit}{lowStock(item) && <small className="error">{item.stock ? 'Estoque baixo' : 'Sem saldo'}</small>}</td>
+        <td>{quantity.format(item.stock)} {item.unit}{lowStock(item) && <small className="error">{item.stock > 0 ? 'Estoque baixo' : item.stock < 0 ? 'Saldo a repor' : 'Sem saldo'}</small>}</td>
         <td>{quantity.format(item.minimum)} {item.unit}</td>
         <td>{item.unitCost == null ? '—' : money(item.unitCost)}</td>
         <td><button className="button outline" type="button" aria-label={`Ajustar estoque de ${item.name}`} onClick={() => edit(item)}>Ajustar</button></td>

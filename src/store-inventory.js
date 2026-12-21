@@ -1,7 +1,7 @@
 import { productStockMode } from './inventory-cost.js';
 
-export function storeStockView(data, storeId) {
-  if (!storeId || !Object.hasOwn(data.stores ?? {}, storeId)) return data;
+export function storeStockView(data, storeId, { empty = false } = {}) {
+  if (!empty && (!storeId || !Object.hasOwn(data.stores ?? {}, storeId))) return data;
   const inventory = data.storeInventory?.[storeId] ?? {};
   const overlay = (items, kind) => items.map(item => {
     const entries = inventory[kind] ?? {};

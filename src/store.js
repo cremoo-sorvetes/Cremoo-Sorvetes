@@ -102,9 +102,9 @@ export function registerOrder(data, { channel, items, method, payments, discount
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };
   const inventoryStoreId = storeId && Object.hasOwn(data.stores ?? {}, storeId) ? storeId : undefined;
   const inventory = storeStockView(data, inventoryStoreId);
-  const plan = stockPlan(inventory, items);
-  if (!items.length || !plan || items.some(item => !item.active)) return { error: 'Algum produto ou insumo está indisponível. Revise os itens e as quantidades.' };
   const pos = channel === 'PDV';
+  const plan = stockPlan(inventory, items, { allowShortage: pos && Boolean(inventoryStoreId) });
+  if (!items.length || !plan || items.some(item => !item.active)) return { error: 'Algum produto ou insumo está indisponível. Revise os itens e as quantidades.' };
   if (pos && !data.shift) return { error: 'Abra o caixa para registrar vendas.' };
   if (pos && !pointPayment && data.orders.some(order => order.shiftId === data.shift.id && pointInProgress(order))) {
     return { error: 'Concilie a cobrança da Point antes de registrar outra venda.' };

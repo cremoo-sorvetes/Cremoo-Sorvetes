@@ -13,7 +13,8 @@ import { notifyProfile, shopRealtime } from '../server/shop-signals.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 import { canOperate, isOperator, requireOperator } from '../server/terminals.js';
 import { terminalOperation, terminalSale } from '../server/terminal-sales.js';
-import { resolveDeliveryStore, storeForAddress, storeForTerminal, terminalScope } from '../server/store-scope.js';
+import { operatorTerminalScope, resolveDeliveryStore, storeForAddress, storeForOperator, storeForTerminal } from '../server/store-scope.js';
+import { bindOperatorTerminal } from '../server/terminal-assignment.js';
 import { appearanceMode, appearanceModes } from '../src/appearance.js';
 import { storeStockView } from '../src/store-inventory.js';
 
@@ -82,9 +83,14 @@ export default jsonHandler(async req => {
     const directory = staff && req.query.directory === '1';
     const provided = req.query.since;
     const known = !directory && typeof provided === 'string' && /^\d{1,9}$/.test(provided) ? Number(provided) : undefined;
-    const { revision, data, unchanged } = await loadShop(db, known);
+    const operator = staff && isOperator(user);
+    let { revision, data, unchanged } = await loadShop(db, known);
     if (unchanged) return { revision, unchanged: true };
     if (staff) {
+      if (operator && !storeForTerminal(data, user.terminal.id) && storeForOperator(data, user)) {
+        if ((await bindOperatorTerminal(db, user, user.terminal)).data) ({ revision, data } = await loadShop(db));
+      }
+      const scope = operator ? operatorTerminalScope(data, user) : null;
       if (directory) {
         const list = await customers(db, data);
         return { customers: isOperator(user) ? list.map(({ id, name, code }) => ({ id, name, code })) : list };
@@ -94,9 +100,8 @@ export default jsonHandler(async req => {
       const { partners, courierPayouts, coupons, suppliers, stores, storeShifts, storeInventory, ...operations } = data;
       const deliveryTeam = isOperator(user) && Object.fromEntries(Object.entries(partners)
         .filter(([, partner]) => partner.courier?.active).map(([id]) => [id, { courier: { active: true } }]));
-      const scope = isOperator(user) ? terminalScope(data, user.terminal.id) : null;
-      const inventory = scope?.store && storeStockView(data, scope.store.id);
-      const view = scope ? { ...operations, products: inventory?.products ?? [], ingredients: inventory?.ingredients ?? [],
+      const inventory = scope && storeStockView(data, scope.store?.id, { empty: !scope.store });
+      const view = scope ? { ...operations, products: inventory.products, ingredients: inventory.ingredients,
         orders: scope.orders, shift: scope.shift, shifts: scope.shifts,
         cashOperations: scope.cashOperations, cashMonths: {}, movements: [], partners: deliveryTeam,
         settings: { ...data.settings, operator: user.user_metadata.name, unit: scope.store?.name || '',
@@ -161,7 +166,7 @@ export default jsonHandler(async req => {
     await limitAction(db, req, 'delivery-availability', { userId: user.id, limit: 30 });
     await changeShop(db, current => {
       if (isOperator(user)) {
-        const store = storeForTerminal(current, user.terminal.id);
+        const { store } = operatorTerminalScope(current, user);
         if (!store) throw failure(409, 'Vincule este computador a uma loja em Lojas.');
         if (body.storeId !== store.id) throw failure(409, 'A loja deste computador mudou. Atualize e tente novamente.');
         if ((store.deliveryOpen !== false) === body.open) return {};

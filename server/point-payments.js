@@ -8,7 +8,7 @@ import { posCartLines, registerOrder, releaseOrderStock, subtotal } from '../src
 import { pointInProgress, pointMethods } from '../src/point-methods.js';
 import { limitAction } from './request-limits.js';
 import { mercadoConfig, mercadoNotification, mercadoPayment, mercadoReference, mpRequest, pointOrderPayload, uuidPattern } from './mercado-pago.js';
-import { orderInOperatorScope, terminalScope } from './store-scope.js';
+import { operatorTerminalScope, orderInOperatorScope } from './store-scope.js';
 
 function paymentResult(order) {
   return { payment: order.pointPayment, order };
@@ -37,7 +37,7 @@ async function reserve(db, body, config, user) {
       if (!orderInOperatorScope(current, user, existing)) throw failure(404, 'Cobrança indisponível.');
       return { order: existing };
     }
-    const scope = user.terminal ? terminalScope(current, user.terminal.id) : null;
+    const scope = user.terminal ? operatorTerminalScope(current, user) : null;
     const shift = scope ? scope.shift : current.shift;
     if (scope && scope.shift?.id !== body.shiftId) throw failure(409, 'O caixa mudou. Confira antes de iniciar a cobrança.');
     const terminalId = scope ? scope.store?.pointId : config.terminalId;

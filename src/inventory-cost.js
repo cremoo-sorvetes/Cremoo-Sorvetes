@@ -26,8 +26,9 @@ export function unpackStock(item) {
 export function receiveUnits(product, qty, unitCost) {
   const stock = product.stock + qty;
   if (!hasCost(unitCost)) return { ...product, stock };
+  const available = Math.max(0, product.stock);
   const previous = hasCost(product.unitCost) ? product.unitCost : unitCost;
-  return { ...product, stock, unitCost: (product.stock * previous + qty * unitCost) / stock };
+  return { ...product, stock, unitCost: (available * previous + qty * unitCost) / (available + qty) };
 }
 
 export function registerStockEntry(data, { productId, ingredientId, qty, format = 'unit', totalCost, supplierId, note }, now = new Date()) {
