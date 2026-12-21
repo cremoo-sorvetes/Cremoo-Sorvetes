@@ -11,10 +11,10 @@
 .stores-metrics dd { margin: 4px 0; font: 800 clamp(1.28rem, 3vw, 2rem)/1.05 var(--ui-display-compact); overflow-wrap: anywhere; }
 .store-directory { display: grid; gap: 8px; min-width: 0; }
 .store-directory-search { width: min(100%, 520px); }
-.panel.store-directory-card { padding: 0; min-width: 0; }
+.panel.store-directory-card { --store-inset: clamp(12px, 2vw, 20px); padding: 0; min-width: 0; }
 .store-directory-toggle {
   display: grid; grid-template-columns: minmax(135px, 1fr) minmax(160px, auto) minmax(92px, auto) auto;
-  align-items: center; gap: 8px 16px; width: 100%; padding: 10px 13px;
+  align-items: center; gap: 8px 16px; width: 100%; padding: 10px var(--store-inset);
   border: 0; border-radius: inherit; background: transparent; text-align: left;
 }
 .store-directory-toggle:hover { background: color-mix(in srgb, var(--pink) 50%, transparent); }
@@ -25,8 +25,7 @@
 .store-directory-indicators { display: flex; flex-wrap: wrap; gap: 4px; }
 .store-directory-sales { text-align: right; white-space: nowrap; }
 .store-directory-toggle[aria-expanded="true"] .store-directory-caret { transform: rotate(180deg); }
-.store-expanded { border-top: 1px solid var(--border); padding: clamp(10px, 2vw, 16px); }
-.store-expanded > .panel.store-overview { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.store-expanded { border-top: 1px solid var(--border); padding: 14px var(--store-inset) var(--store-inset); container-type: inline-size; }
 .store-directory-pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .86rem; }
 .store-access-actions > .button { min-height: 34px; padding: 5px 10px; font-size: .79rem; }
 .stores-list .store-device-row { row-gap: 7px; }
@@ -41,20 +40,34 @@
 .stores-list li { padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .stores-list small { display: block; color: var(--muted); }
 .store-terminal-list { display: grid; gap: 7px; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
-.store-overview { display: grid; gap: 15px; }
+.store-overview { display: grid; gap: clamp(13px, 2cqi, 18px); min-width: 0; }
+.store-overview .store-overview-toolbar { gap: 8px 14px; }
+.store-overview header > .button { min-height: 36px; padding: 5px 12px; font-size: .85rem; }
 .store-cities, .store-section h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
-.store-cities { color: var(--muted); overflow-wrap: anywhere; }
+.store-cities { color: var(--muted); overflow-wrap: anywhere; min-width: 0; flex: 1 1 200px; }
 .store-cities svg, .store-section h3 svg { color: var(--brand-deep); }
+.store-overview .stores-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.store-overview .stores-metrics > div { padding: 10px 12px; }
 .store-overview .stores-metrics dd { font-size: clamp(1.08rem, 2vw, 1.45rem); }
 .store-section { display: grid; gap: 9px; }
 .store-section > :is(p, .stores-list) { margin: 0; }
 .store-section > .stores-list li:last-child { padding-bottom: 3px; }
+.store-devices { display: grid; gap: 8px; }
+.store-overview .stores-list.store-devices > .store-device-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px;
+  padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px;
+}
+.store-devices .store-device-operator { grid-column: 1 / -1; padding: 8px 0 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; }
+.store-devices .store-access-actions { justify-content: end; gap: 6px; }
 .store-operation-grid, .store-stock-filters, .store-city-search, .store-city-choice { display: grid; gap: 10px; }
 .store-operation-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); align-items: start; }
 .store-details { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
 .store-details summary { cursor: pointer; font-weight: 750; }
 .store-details summary .badge { margin-inline-start: 5px; }
 .store-details[open] summary { margin-bottom: 11px; }
+.store-overview .store-details { padding-block: 9px; }
+.store-overview .store-details > summary { min-height: 28px; line-height: 28px; }
+.store-overview .store-details > summary .badge { padding-block: 0; line-height: 22px; }
 .store-details .stores-list { margin-top: 0; }
 .store-stock-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 180px); margin-bottom: 12px; }
 .store-details th, .store-details td { padding: 8px 11px; }
@@ -69,6 +82,19 @@
 @media (max-width: 920px) {
   .store-directory-toggle { grid-template-columns: minmax(0, 1fr) auto auto; gap: 3px 9px; }
   .store-directory-indicators { grid-column: 1 / -1; grid-row: 2; }
+}
+@container (max-width: 620px) {
+  .store-overview .store-operation-grid { grid-template-columns: minmax(0, 1fr); }
+  .store-overview .stores-list.store-devices > .store-device-row { grid-template-columns: minmax(0, 1fr); }
+  .store-devices .store-access-actions { justify-content: start; }
+  .store-devices .store-device-operator { display: grid; }
+  .store-overview .store-access-actions > .button, .store-overview header > .button { min-height: 44px; }
+}
+@container (max-width: 470px) {
+  .store-overview .stores-metrics { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .store-overview .stores-metrics > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 8px; }
+  .store-overview .stores-metrics dd { margin: 0; text-align: right; max-width: 45vw; }
+  .store-overview .stores-metrics small { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
   .store-stock-filters { grid-template-columns: 1fr; }

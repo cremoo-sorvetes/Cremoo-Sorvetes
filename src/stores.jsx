@@ -140,8 +140,8 @@ export function Stores() {
     const operator = operatorById.get(device.userId);
     const online = Date.now() - Date.parse(device.seen) < 30000 && device.status === 'active' && operator?.enabled;
     return <li key={device.id} className="store-device-row">
-      <div><strong>{device.label}</strong><small>{status[device.status]}</small>
-        <small>{online ? 'Online agora' : `Última conexão em ${date(device.seen)}`}</small>
+      <div className="store-device-info"><strong>{device.label}</strong>
+        <small>{status[device.status]} · {online ? 'Online agora' : `Última conexão em ${date(device.seen)}`}</small>
         {sales?.count > 0 && <small>Hoje · {sales.count} vendas · {money(sales.amount)}</small>}</div>
       <div className="row actions store-access-actions">
         {device.status === 'active' && <>
@@ -176,7 +176,7 @@ export function Stores() {
       <header><h3><Desktop size={19} aria-hidden="true" /> Computadores e operadores</h3>
         <button className="button outline" onClick={() => open({ type: 'create', storeId: detail.id })}><Plus size={16} /> Criar login</button>
       </header>
-      {machineRows.length ? <ul className="stores-list">{machineRows}</ul> : <p className="muted">Nenhum computador vinculado.</p>}
+      {machineRows.length ? <ul className="stores-list store-devices">{machineRows}</ul> : <p className="muted">Nenhum computador vinculado.</p>}
       {withoutMachine.length > 0 && <><small>Operadores sem computador nesta loja</small>
         <ul className="stores-list">{withoutMachine.map(operatorRow)}</ul></>}
     </div>;

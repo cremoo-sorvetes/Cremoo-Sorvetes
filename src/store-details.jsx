@@ -78,9 +78,9 @@ const cashVariation = difference => difference < 0 ? `Falta de ${money(-differen
 export function StoreOverview({ store, access, open }) {
   const low = store.inventory.filter(lowStock);
   const latest = store.closing[0];
-  return <section className="panel stores-panel store-overview" aria-label={store.name}>
-    <header>
-      <p className="store-cities"><MapPin size={18} aria-hidden="true" />{store.cities.map(({ city, state }) => `${city}/${state}`).join(' · ')}</p>
+  return <section className="stores-panel store-overview" aria-label={store.name}>
+    <header className="store-overview-toolbar">
+      <p className="store-cities"><MapPin size={18} aria-hidden="true" /><span>{store.cities.map(({ city, state }) => `${city}/${state}`).join(' · ')}</span></p>
       <button className="button outline" type="button" onClick={() => open({ type: 'store', store })}>Editar loja</button>
     </header>
     <dl className="stores-metrics">
