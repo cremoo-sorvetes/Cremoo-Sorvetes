@@ -3,7 +3,7 @@ import { CaretDown, Check } from '@phosphor-icons/react';
 import { AppearanceSelect, useGlassWidgets } from './appearance-controls';
 
 export function OptionPicker(props) {
-  const glass = useGlassWidgets();
+  const glass = useGlassWidgets() && typeof HTMLElement.prototype.showPopover === 'function';
   const fallback = <ClassicOptionPicker {...props} />;
   if (!glass) return fallback;
   const { onChange, className = '', ...options } = props;

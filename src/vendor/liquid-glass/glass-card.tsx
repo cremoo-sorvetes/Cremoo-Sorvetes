@@ -13,12 +13,16 @@
 // and stays still under the pointer: a card holds content, it is not a button. Size and
 // padding are yours, with classes. COPY VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
 
-import { useMemo, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 
-import { GlassLayer, type GlassMaterial, type GlassOptics } from './glass-layer'
+import type { GlassMaterial, GlassOptics } from './glass-layer'
+
+const GlassLayer = lazy(() => import('./glass-layer'))
 
 export type GlassCardProps = {
   children?: ReactNode
+  as?: 'div' | 'section'
+  enabled?: boolean
   /** Glass look. Default `clear`: frosts and bends what is behind. `tinted` takes the card's own background colour. */
   material?: GlassMaterial
   /** Clear glass: how much tint covers the backdrop (0–1). Default: 0.85 of white on a light page, 0.62 of a dark grey on a dark one; yours applies to both. */
@@ -78,7 +82,7 @@ const fallback: Record<GlassMaterial, string> = {
   tinted: '',
 }
 
-export function GlassCard({ children, material = 'clear', tint, blur = BLUR, live = false, optics, className = '', style, ...rest }: GlassCardProps) {
+export function GlassCard({ children, as: Host = 'div', enabled = true, material = 'clear', tint, blur = BLUR, live = false, optics, className = '', style, ...rest }: GlassCardProps) {
   // Rounded unless you bring your own corners: any `rounded-*` class replaces the default
   // (the stylesheet's order, not the class order, would otherwise decide which one wins).
   const corners = /(^|\s)!?rounded-/.test(className) ? '' : 'rounded-[28px]'
@@ -106,13 +110,16 @@ export function GlassCard({ children, material = 'clear', tint, blur = BLUR, liv
     [optics, tint],
   )
   return (
-    <div data-glass-host="" className={`${corners} ${fallback[material]} ${className}`} style={{ ...look, ...style }} {...rest}>
+    <Host data-glass-host={enabled ? '' : undefined} className={enabled ? `${corners} ${fallback[material]} ${className}` : className}
+      style={enabled ? { ...look, ...style } : style} {...rest}>
       {/* The glass layer must be the host's first child. */}
-      <GlassLayer material={material} tint={tint ?? TINT} blur={blur} live={live} swell={false} optics={glass} />
+      <Suspense fallback={null}>
+        {enabled && <GlassLayer material={material} tint={tint ?? TINT} blur={blur} live={live} swell={false} optics={glass} />}
+      </Suspense>
       {/* The drop shadow, under the glass: an outer box-shadow never paints inside its own box. */}
-      <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit]" style={{ zIndex: -2, boxShadow: SHADOW }} />
+      {enabled && <span aria-hidden style={{ position: 'absolute', inset: 0, borderRadius: 'inherit', pointerEvents: 'none', zIndex: -2, boxShadow: SHADOW }} />}
       {children}
-    </div>
+    </Host>
   )
 }
 

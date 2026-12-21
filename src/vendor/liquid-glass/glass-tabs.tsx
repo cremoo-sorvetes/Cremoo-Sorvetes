@@ -27,6 +27,7 @@ export type GlassTabsProps<T extends string> = {
   value: T | null
   onValueChange: (value: T) => void
   onValueReselect?: () => void
+  dragSelection?: boolean
   'aria-label': string
   /** Side by side (default) or stacked. */
   orientation?: 'horizontal' | 'vertical'
@@ -56,6 +57,7 @@ export function GlassTabs<T extends string>({
   value,
   onValueChange,
   onValueReselect,
+  dragSelection,
   orientation = 'horizontal',
   name,
   size = 'md',
@@ -77,7 +79,7 @@ export function GlassTabs<T extends string>({
       data-glass-host=""
       className={`relative isolate inline-flex ${vertical ? 'flex-col items-stretch' : 'items-center'} gap-1 ${corners} bg-black/[0.05] p-1 dark:bg-white/[0.08] ${className}`}
     >
-      <GlassLens value={value} orientation={orientation} />
+      <GlassLens value={value} orientation={orientation} dragSelection={dragSelection} />
       {options.map((o) => {
         const selected = o.value === value
         return (

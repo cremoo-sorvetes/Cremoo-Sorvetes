@@ -20,15 +20,19 @@
 // and @ui-sdk/react. COPY VERBATIM. MIT.
 
 import { Button } from '@ui-sdk/react/button'
-import { Children, cloneElement, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import { Children, cloneElement, lazy, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 
 import type { GlassTempo } from './engine'
-import { GlassLayer, GlassSwap, type GlassMaterial } from './glass-layer'
+import type { GlassMaterial } from './glass-layer'
+import { GlassSwap } from './glass-swap'
+
+const GlassLayer = lazy(() => import('./glass-layer'))
 
 export type GlassButtonSize = 'sm' | 'md' | 'lg' | 'xl'
 
 export type GlassButtonProps = {
   children?: ReactNode
+  enabled?: boolean
   /** Glass look. Default `clear`. */
   material?: GlassMaterial
   size?: GlassButtonSize
@@ -63,6 +67,7 @@ const fallback: Record<GlassMaterial, string> = {
 
 export function GlassButton({
   children,
+  enabled = true,
   material = 'clear',
   size = 'md',
   icon,
@@ -75,6 +80,7 @@ export function GlassButton({
   type = 'button',
   ...rest
 }: GlassButtonProps) {
+  if (asChild && !enabled) return Children.only(children)
   // A pill unless you bring your own corners: any `rounded-*` class replaces `rounded-full`
   // (the stylesheet's order, not the class order, would otherwise decide which one wins).
   const own = asChild ? `${(Children.only(children) as ReactElement<{ className?: string }>).props.className ?? ''} ${className}` : className
@@ -83,7 +89,7 @@ export function GlassButton({
   // The glass layer must be the host's first child.
   const content = (label: ReactNode) => (
     <>
-      <GlassLayer material={material} tint={tint} pull={pull} />
+      <Suspense fallback={null}><GlassLayer material={material} tint={tint} pull={pull} /></Suspense>
       {/* A label or an icon that changes comes in out of a blur, as in every glass button (GlassSwap). */}
       {icon && iconPosition === 'start' && <GlassSwap>{icon}</GlassSwap>}
       <GlassSwap>{label}</GlassSwap>
@@ -99,8 +105,9 @@ export function GlassButton({
     )
   }
   return (
-    <Button data-glass-host="" data-glass-tempo={tempo} type={type} className={`${classes} ${className}`} {...rest}>
-      {content(children)}
+    <Button data-glass-host={enabled ? '' : undefined} data-glass-tempo={enabled ? tempo : undefined} type={type}
+      className={enabled ? `${classes} ${className}` : className} {...rest}>
+      {enabled ? content(children) : children}
     </Button>
   )
 }

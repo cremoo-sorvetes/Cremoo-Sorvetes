@@ -80,6 +80,7 @@ export function GlassSelect({ label, options, extraOptions = [], extraLabel, hid
         data-glass-skip=""
         data-mooberry-select-popup=""
         sideOffset={12}
+        collisionPadding={10}
         className="rounded-3xl p-1.5 text-[15px] text-neutral-900 outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900"
       >
         <GlassPopupSurface popup={popup} />

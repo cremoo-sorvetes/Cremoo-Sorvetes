@@ -35,7 +35,7 @@
     border-radius: 20px;
     box-shadow: inset 0 1px 0 #fff, 0 12px 36px #40174e29;
   }
-  :root[data-ui-mode="glass"] dialog:not(.delivery-curtain)::backdrop {
+  :root[data-ui-mode="glass"] dialog:not(.delivery-curtain, .cart-drawer)::backdrop {
     background: #33123e69;
   }
   :root[data-ui-mode="glass"] dialog:not(.delivery-curtain, .cart-drawer)::backdrop {
@@ -214,30 +214,73 @@
   color: var(--ink);
 }
 .mooberry-glass-select [role="combobox"] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mooberry-glass-select [role="combobox"]:is(:focus-visible, [aria-expanded="true"]) { outline: 2px solid var(--brand); outline-offset: 2px; }
+.mooberry-glass-select [role="combobox"]:is(:focus-visible, [aria-expanded="true"]) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  box-shadow: none;
+}
 [data-mooberry-select-popup] {
   --glass-tint: #fffafd;
   color: var(--ink) !important;
 }
 [data-mooberry-select-popup][data-glass-off] { background: var(--surface) !important; border-color: var(--border) !important; }
+[data-mooberry-select-popup] [role="listbox"] {
+  max-block-size: min(18rem, max(44px, calc(var(--available-height, 55dvh) - 12px)));
+  overscroll-behavior-y: contain;
+}
 [data-mooberry-select-popup] [role="option"] { min-height: 42px; height: auto; justify-content: space-between; gap: 12px; }
 [data-mooberry-select-popup] [role="option"]:is([data-highlighted], [data-selected]) { background: var(--pink); color: var(--brand-deep); }
 [data-mooberry-select-popup] [role="group"] { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
 [data-mooberry-select-popup] [data-slot="select-group-label"] { padding: 4px 14px; font-size: .82rem; font-weight: 800; color: var(--muted); }
 
-.mooberry-glass-tabs-scroll {
+.mooberry-glass-tab-rail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
-  padding: 4px;
-  scrollbar-width: thin;
 }
-.catalog-section > .mooberry-glass-tabs-scroll { margin: 14px 0 19px; }
-.catalog-section .mooberry-glass-tabs { min-width: 100%; }
+.mooberry-glass-tabs-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  touch-action: pan-x pan-y pinch-zoom;
+  border: 1px solid var(--border);
+  border-radius: 27px;
+  background: var(--pink);
+  scrollbar-width: none;
+}
+.mooberry-glass-tabs-scroll::-webkit-scrollbar { display: none; }
+.mooberry-tab-arrow {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--brand-deep);
+}
+.mooberry-tab-arrow:not([aria-disabled="true"]):hover { background: var(--pink); }
+.mooberry-tab-arrow[aria-disabled="true"] { color: var(--muted); opacity: .55; cursor: default; }
+@media (hover: none) and (pointer: coarse) {
+  .mooberry-tab-arrow { display: none; }
+  .mooberry-glass-tabs-scroll {
+    --rail-start: #000;
+    --rail-end: #000;
+    mask-image: linear-gradient(to right, var(--rail-start), #000 14px, #000 calc(100% - 14px), var(--rail-end));
+  }
+  .mooberry-glass-tabs-scroll[data-scroll-before] { --rail-start: transparent; }
+  .mooberry-glass-tabs-scroll[data-scroll-after] { --rail-end: transparent; }
+}
+.catalog-section > .mooberry-glass-tab-rail { margin: 14px 0 19px; }
 .catalog-section .mooberry-glass-tabs button { flex: 1; }
 .mooberry-glass-tabs {
+  width: max-content;
+  min-width: 100%;
+  overflow: clip;
   background: var(--pink);
-  border: 1px solid var(--border);
 }
 .mooberry-glass-tabs button {
   color: var(--ink);
@@ -249,7 +292,11 @@
   color: var(--brand-deep);
   font-weight: 800;
 }
-.mooberry-glass-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.mooberry-glass-tabs button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  box-shadow: none;
+}
 .mooberry-glass-tab-highlight { background: var(--surface); box-shadow: 0 2px 6px #40174e23; }
 .catalog-section .mooberry-glass-tabs svg { width: 22px; height: 22px; }
 .pos-toolbar .mooberry-glass-tabs button { padding-inline: 10px; min-height: 40px; }

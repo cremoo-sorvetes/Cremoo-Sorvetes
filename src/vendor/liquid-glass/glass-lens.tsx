@@ -162,9 +162,10 @@ export type GlassLensProps = {
   /** Drag axis. Omit to follow `aria-orientation` / `data-orientation` on the container, or the options' layout. */
   orientation?: 'horizontal' | 'vertical'
   disabled?: boolean
+  dragSelection?: boolean
 }
 
-export function GlassLens({ value, orientation, disabled = false }: GlassLensProps) {
+export function GlassLens({ value, orientation, disabled = false, dragSelection = true }: GlassLensProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const syncRef = useRef<((slide: boolean) => void) | null>(null)
 
@@ -247,7 +248,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         const attr = root.getAttribute('aria-orientation') ?? root.getAttribute('data-orientation')
         vertical = attr === 'vertical' || attr === 'horizontal' ? attr === 'vertical' : isColumn(options())
       }
-      root.style.touchAction = vertical ? 'pan-x' : 'pan-y'
+      if (dragSelection) root.style.touchAction = vertical ? 'pan-x' : 'pan-y'
     }
     const clampGoal = (x: number, y: number, all: ReturnType<typeof options>, near: ReturnType<typeof options>[number], r: number | null): Box => {
       if (vertical) {
@@ -575,7 +576,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     }
     const onDown = (e: PointerEvent) => {
       byKey = false
-      if (e.button !== 0 || finger !== -1 || reduced.matches || !target || !view.visible) return
+      if (!dragSelection || e.button !== 0 || finger !== -1 || reduced.matches || !target || !view.visible) return
       const option = e.target instanceof Element ? e.target.closest('[role="radio"], [role="tab"]') : null
       if (!option) return
       clearTimeout(holdTimer)
@@ -643,7 +644,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling
     }
-  }, [disabled, orientation])
+  }, [disabled, dragSelection, orientation])
 
   useEffect(() => {
     syncRef.current?.(true)
