@@ -8,17 +8,23 @@ import { packageUnits } from './inventory-cost';
 import { OptionPicker } from './option-picker';
 import { Empty } from './ui';
 
-const states = Object.keys(municipalities).map(state => ({ value: state, label: state }));
+const states = [{ value: 'all', label: 'Todas' }, ...Object.keys(municipalities).map(state => ({ value: state, label: state }))];
+const municipalitySearch = value => searchText(value.replace(/[/-]/g, ' ')).replace(/\s+/g, ' ');
+const municipalityOptions = Object.entries(municipalities).flatMap(([state, names]) => names.map(city => ({
+  city, state, value: deliveryCityKey({ city, state }), label: `${city}/${state}`, search: municipalitySearch(`${city} ${state}`)
+}))).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
 const quantity = new Intl.NumberFormat('pt-BR');
 
 export function StoreEditor({ store, stores, devices, save, busy }) {
   const [cities, setCities] = useState(store?.cities ?? []);
-  const [state, setState] = useState(cities[0]?.state ?? 'GO');
+  const [state, setState] = useState('all');
   const [query, setQuery] = useState('');
   const [city, setCity] = useState('');
   const assigned = new Set([...cities, ...stores.filter(item => item.id !== store?.id).flatMap(item => item.cities)].map(deliveryCityKey));
-  const found = municipalities[state].filter(name => searchText(name).includes(searchText(query))
-    && !assigned.has(deliveryCityKey({ city: name, state }))).slice(0, 30);
+  const term = municipalitySearch(query);
+  const found = municipalityOptions.filter(option => (state === 'all' || option.state === state)
+    && option.search.includes(term) && !assigned.has(option.value)).slice(0, 30);
+  const selected = found.find(option => option.value === city);
 
   return <form onSubmit={event => {
     event.preventDefault();
@@ -30,16 +36,16 @@ export function StoreEditor({ store, stores, devices, save, busy }) {
     <fieldset className="store-terminal-list">
       <legend>Cidades atendidas</legend>
       <div className="store-city-search">
-        <OptionPicker label="UF" value={state} options={states} onChange={value => { setState(value); setQuery(''); setCity(''); }} />
+        <OptionPicker label="UF" value={state} options={states} onChange={value => { setState(value); setCity(''); }} />
         <label>Buscar município<input value={query} onChange={event => { setQuery(event.target.value); setCity(''); }} /></label>
       </div>
       <div className="store-city-choice">
-        <OptionPicker label="Município" value={city} options={[
+        <OptionPicker label="Município" value={selected?.value ?? ''} options={[
           { value: '', label: found.length ? 'Selecione um município' : 'Nenhum município disponível' },
-          ...found.map(name => ({ value: name, label: name }))
+          ...found
         ]} onChange={setCity} />
-        <button className="button outline" type="button" disabled={!city || cities.length >= 40 || busy} onClick={() => {
-          setCities(previous => [...previous, { city, state }]);
+        <button className="button outline" type="button" disabled={!selected || cities.length >= 40 || busy} onClick={() => {
+          setCities(previous => [...previous, { city: selected.city, state: selected.state }]);
           setCity('');
           setQuery('');
         }}><Plus size={17} /> Incluir</button>
