@@ -150,7 +150,7 @@ export function Pos() {
   return <><h1 className="sr-only">PDV / Vendas</h1>
     <div className="row between pos-controls">
       <nav className="pos-links row" aria-label="Navegação do PDV">{desktopTerminal
-        ? <><a href={href('cash')}>Caixa</a><a href={href('delivery-orders')}>Delivery</a><a href={href('reports')}>Relatórios</a></>
+        ? <><a href={href('cash')}>Caixa</a><a href={href('delivery-orders')}>Delivery</a><a href={href('inventory')}>Estoque</a><a href={href('reports')}>Relatórios</a></>
         : <><a href={href('finance')}><ArrowLeft size={16} /> Visão geral</a><a href={href('orders')}>Pedidos</a><a href={href('inventory')}>Estoque</a></>}</nav>
       <div className="row actions" role="group" aria-label="Operações do caixa">
         <AppearanceButton className="button outline" onClick={() => setModal('withdrawal')}><Wallet size={19} /> Sangria</AppearanceButton>

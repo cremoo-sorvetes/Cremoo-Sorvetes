@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Desktop, MapPin, Package, Plus, X } from '@phosphor-icons/react';
 import municipalities from './brazilian-municipalities.json';
 import { date, money, searchText } from './store';
+import { lowStock } from './store-inventory';
+import { StoreStockTable } from './store-stock-table';
 import { deliveryCityKey } from './store-coverage';
 import { parseCash } from './cash-closing';
 import { packageUnits } from './inventory-cost';
@@ -68,32 +70,6 @@ export function StoreEditor({ store, stores, devices, save, busy }) {
   </form>;
 }
 
-function StockTable({ rows, edit }) {
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
-  const filtered = rows.filter(item => searchText(item.name).includes(searchText(query))
-    && (filter === 'all' || filter === 'low' && lowStock(item) || filter === 'present' && item.stock > 0));
-  return <>
-    <div className="store-stock-filters">
-      <label>Buscar mercadoria<input value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <OptionPicker label="Saldo" value={filter} onChange={setFilter} options={[
-        { value: 'all', label: 'Todos os itens' }, { value: 'present', label: 'Em estoque' }, { value: 'low', label: 'Reposição' }
-      ]} />
-    </div>
-    {!filtered.length ? <Empty>Nenhuma mercadoria neste filtro.</Empty> : <div className="table-wrap"><table>
-      <thead><tr>{['Mercadoria', 'Saldo', 'Mínimo', 'Custo médio', 'Ações'].map(label => <th key={label}>{label}</th>)}</tr></thead>
-      <tbody>{filtered.map(item => <tr key={item.kind + ':' + item.id}>
-        <td><strong>{item.name}</strong><small>{item.kind === 'ingredients' ? 'Insumo' : 'Item pronto'}</small></td>
-        <td>{quantity.format(item.stock)} {item.unit}{lowStock(item) && <small className="error">{item.stock > 0 ? 'Estoque baixo' : item.stock < 0 ? 'Saldo a repor' : 'Sem saldo'}</small>}</td>
-        <td>{quantity.format(item.minimum)} {item.unit}</td>
-        <td>{item.unitCost == null ? '—' : money(item.unitCost)}</td>
-        <td><button className="button outline" type="button" aria-label={`Ajustar estoque de ${item.name}`} onClick={() => edit(item)}>Ajustar</button></td>
-      </tr>)}</tbody>
-    </table></div>}
-  </>;
-}
-
-export const lowStock = item => item.tracked && item.stock <= item.minimum;
 const closingDifference = item => item.counted - item.expected;
 const cashVariation = difference => difference < 0 ? `Falta de ${money(-difference)}` : difference > 0
   ? `Sobra de ${money(difference)}` : 'Sem diferença';
@@ -125,7 +101,7 @@ export function StoreOverview({ store, devices, deviceRow, open }) {
         {low.length > 6 && ` · e mais ${low.length - 6}`}</p>}
       {!store.inventory.some(item => item.tracked) && <p className="muted">Registre as entradas desta loja para acompanhar seus saldos.</p>}
       <details className="store-details"><summary>Consultar mercadorias e saldos</summary>
-        <StockTable rows={store.inventory} edit={item => open({ type: 'stock', store, item })} />
+        <StoreStockTable rows={store.inventory} edit={item => open({ type: 'stock', store, item })} />
       </details>
     </div>
     <div className="store-operation-grid">

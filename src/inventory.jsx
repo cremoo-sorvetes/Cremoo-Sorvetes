@@ -5,9 +5,20 @@ import { parseCash } from './cash-closing.js';
 import { hasCost, productStockMode, registerStockEntry } from './inventory-cost.js';
 import { Dialog, Empty, href, ProductPhoto, useShop } from './ui';
 import { IngredientInventory } from './ingredient-inventory';
+import { stockRows } from './store-inventory';
+import { StoreStockTable } from './store-stock-table';
 
 export function Inventory({ alerts = false }) {
+  const { data, operator } = useShop();
   const [units, setUnits] = useState(false);
+  if (operator) return <>
+    <div className="section-heading">
+      <div><h1>Estoque da loja</h1>{data.settings.storeId && <p className="muted">{data.settings.unit}</p>}</div>
+    </div>
+    {data.settings.storeId
+      ? <StoreStockTable key={data.settings.storeId} rows={stockRows(data)} />
+      : <Empty>Vincule o login do operador a uma loja no painel administrativo para consultar o estoque da unidade.</Empty>}
+  </>;
   return <>
     <div className="chips" role="group" aria-label="Tipo de estoque">
       <button type="button" aria-pressed={!units} onClick={() => setUnits(false)}>Insumos</button>

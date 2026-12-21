@@ -5,7 +5,8 @@ import { date, money } from './store';
 import { Dialog, Empty, useShop, useShopResource } from './ui';
 import { TerminalTokenField } from './terminal-token-field.jsx';
 import { OptionPicker } from './option-picker';
-import { lowStock, StoreEditor, StoreOverview, StoreStockForm } from './store-details';
+import { StoreEditor, StoreOverview, StoreStockForm } from './store-details';
+import { lowStock } from './store-inventory';
 
 const endpoint = '/api/terminals';
 const status = { active: 'Autorizado', pending: 'Aguardando autorização', blocked: 'Bloqueado' };

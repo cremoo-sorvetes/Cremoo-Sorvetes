@@ -8,7 +8,8 @@ export function storeStockView(data, storeId, { empty = false } = {}) {
     const balance = Object.hasOwn(entries, item.id) ? entries[item.id] : undefined;
     return {
       ...item, ...(kind === 'products' && { stockMode: productStockMode(item) }),
-      stock: balance?.stock ?? 0, unitCost: balance?.unitCost, minimum: balance?.minimum ?? 0
+      stock: balance?.stock ?? 0, unitCost: balance?.unitCost, minimum: balance?.minimum ?? 0,
+      stockTracked: Boolean(balance)
     };
   });
   return { ...data, products: overlay(data.products, 'products'), ingredients: overlay(data.ingredients, 'ingredients') };
@@ -35,12 +36,16 @@ export function commitStoreStock(data, previous, next, storeId) {
 }
 
 export function storeInventoryRows(data, storeId) {
-  const inventory = data.storeInventory?.[storeId] ?? {};
-  const state = storeStockView(data, storeId);
+  return stockRows(storeStockView(data, storeId));
+}
+
+export const lowStock = item => item.tracked && item.stock <= item.minimum;
+
+export function stockRows(state) {
   return ['ingredients', 'products'].flatMap(kind => state[kind]
     .filter(item => kind === 'ingredients' || productStockMode(item) === 'unit' && (!item.archivedAt || item.stock > 0))
-    .map(({ id, name, stock, minimum, unit, unitCost, unitsPerPack, packsPerBox }) => ({
+    .map(({ id, name, stock, minimum, unit, unitCost, unitsPerPack, packsPerBox, stockTracked }) => ({
       kind, id, name, stock, minimum, unit: unit ?? 'un.', unitCost, unitsPerPack, packsPerBox,
-      tracked: Object.hasOwn(inventory[kind] ?? {}, id)
+      tracked: Boolean(stockTracked)
     })));
 }
