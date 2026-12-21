@@ -844,7 +844,7 @@ export function Account({ signup, recovery = false, staff, terminal }) {
     <h1>Recupere seu acesso</h1>
     <AccountForm recovery onSuccess={() => go('profile')} />
   </section>;
-  return <section className="account-panel">
+  return <section className={terminal ? 'account-panel terminal-access' : 'account-panel'}>
     <Brand settings={data.settings} />
     <h1>{terminal ? 'Acesso ao PDV' : staff ? 'Acesso da equipe' : signup ? 'Crie sua conta' : 'Entre na sua conta'}</h1>
     <p className="account-subtitle">{terminal ? 'Use o login criado pelo administrador da loja.' : signup ? 'e aproveite as melhores delícias!' : 'Acesse seu perfil e acompanhe seus pedidos.'}</p>

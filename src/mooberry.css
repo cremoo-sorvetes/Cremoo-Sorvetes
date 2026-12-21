@@ -194,6 +194,33 @@
 .account-panel form + p { margin-top: 16px; margin-bottom: 7px; }
 .account-panel a { font-weight: 900; }
 .account-back { font-size: .89rem; }
+.terminal-entry:has(> .terminal-access) {
+  display: grid;
+  align-content: center;
+  width: min(100% - 32px, 468px);
+  min-block-size: 100dvh;
+  margin: 0 auto;
+  padding-block: clamp(16px, 4vh, 36px);
+}
+.terminal-entry > .terminal-access {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(18px, 4vw, 32px);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--soft-shadow);
+}
+.terminal-access .brand { display: block; width: fit-content; max-width: 100%; margin: 0 auto 16px; }
+.terminal-access .brand img { width: 192px; max-width: 100%; margin: 0; }
+.terminal-access h1 { font-size: clamp(1.6rem, 4vw, 2.1rem); color: var(--brand-deep); }
+.terminal-access .account-subtitle { margin: 8px 0 22px; font-size: .95rem; color: var(--muted); }
+.terminal-access form { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.terminal-access form > label { font-size: .9rem; }
+.terminal-access input { min-height: 46px; font-size: 1rem; }
+.terminal-access form > .button { min-height: 46px; font-size: 1rem; }
+.terminal-access > .button { margin-top: 14px; }
 .checkout-account-dialog { background: var(--cream, #fbf1fa); }
 .checkout-account-dialog header h2 { color: var(--brand-deep); }
 .checkout-account-dialog .account-panel { margin: 0; padding: 0; }
