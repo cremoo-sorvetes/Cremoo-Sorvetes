@@ -128,7 +128,7 @@ export function ShopProvider({ children, staff, directory }) {
           if (before !== epoch.current || activeUser.current !== userId) return;
           if (registration.status !== 'active') throw new Error(registration.status === 'blocked'
             ? 'Este computador foi bloqueado. Fale com o administrador.'
-            : 'Este computador aguarda autorização em Lojas.');
+            : 'Solicitação enviada. O administrador pode autorizar este computador em Lojas, na lista Computadores sem loja.');
         }
         const next = await cloudRequest('/api/shop' + (search.size ? '?' + search : ''));
         if (before !== epoch.current || inFlight.current || (appliedView.current === viewKey && next.revision < revision.current)) return;

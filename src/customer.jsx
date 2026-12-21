@@ -15,6 +15,7 @@ import { CollectionIcon } from './collection-icon';
 import { isPartnerCode } from './partner-program.js';
 import { fiscalCpf } from './fiscal-fields';
 import { Turnstile, turnstileSiteKey } from './turnstile.jsx';
+import { desktopTerminal } from './terminal-client.js';
 import { TerminalTokenField } from './terminal-token-field.jsx';
 import { coverageMessage, deliveryCoverage } from './store-coverage.js';
 import { trackDelivery } from './delivery-activity';
@@ -808,6 +809,7 @@ function TerminalLoginForm() {
   const [error, setError] = useState('');
   const [captchaToken, setCaptchaToken] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [requestApproval, setRequestApproval] = useState(false);
   const lock = useRef(false);
 
   return <form onSubmit={async event => {
@@ -818,7 +820,13 @@ function TerminalLoginForm() {
     setPending(true);
     setError('');
     try {
-      const session = await cloudRequest('/api/terminals', { action: 'login', ...fields, captchaToken });
+      const session = await cloudRequest('/api/terminals', {
+        action: 'login', ...fields, captchaToken, requestApproval, label: desktopTerminal?.label
+      });
+      if (session.status === 'approval-required') {
+        setRequestApproval(true);
+        return;
+      }
       const { error: sessionError } = await supabase.auth.setSession(session);
       if (sessionError) throw new Error('Não foi possível abrir a sessão do PDV. Tente novamente.');
     } catch (failure) { setError(failure.message); }
@@ -831,9 +839,12 @@ function TerminalLoginForm() {
   }}>
     <label>Nome do operador<input name="name" autoComplete="username" maxLength={100} disabled={pending} required /></label>
     <TerminalTokenField masked disabled={pending} />
+    {requestApproval && <p className="notice" role="status">Este computador foi removido do PDV. Envie uma nova solicitação para o administrador autorizar em Lojas.</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {turnstileSiteKey && <Turnstile onToken={setCaptchaToken} attempt={attempt} />}
-    <button className="button primary" disabled={pending || Boolean(turnstileSiteKey && !captchaToken)}>{pending ? 'Entrando…' : 'Entrar'}</button>
+    <button className="button primary" disabled={pending || Boolean(turnstileSiteKey && !captchaToken)}>
+      {pending ? 'Aguarde…' : requestApproval ? 'Solicitar nova autorização' : 'Entrar'}
+    </button>
   </form>;
 }
 

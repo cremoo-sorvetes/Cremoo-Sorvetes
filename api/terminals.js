@@ -21,25 +21,38 @@ const publicDevice = (id, record) => ({
   remoteHost: remoteHost(record.remoteHost)
 });
 
+async function requestDeviceApproval(db, req, userId, { id, hash }, previous) {
+  await limitAction(db, req, 'terminal-enroll', { userId, limit: 5, ipLimit: 20 });
+  const label = clean(req.body.label, 65) || 'Computador Windows';
+  const pending = { hash, userId, label, status: 'pending', seen: new Date().toISOString() };
+  const table = db.from('cremoo_gateway');
+  if (previous) {
+    const { data, error } = await table.update({ data: pending }).eq('kind', 'config').eq('id', id)
+      .eq('data', JSON.stringify(previous)).select('id').maybeSingle();
+    if (error) throw failure(503, 'Não foi possível solicitar autorização.');
+    if (!data) throw failure(409, 'O cadastro deste computador mudou. Tente entrar novamente.');
+  } else {
+    const { error } = await table.insert({ kind: 'config', id, data: pending });
+    if (error?.code === '23505') throw failure(409, 'O computador acabou de ser cadastrado. Tente entrar novamente.');
+    if (error) throw failure(503, 'Não foi possível registrar o computador.');
+  }
+  await notifyTerminals(db);
+}
+
 async function presence(db, user, req) {
   if (!isOperator(user) || user.app_metadata.pos_enabled !== true) throw failure(403, 'Use uma conta de operador ativa.');
   if (user.app_metadata.pos_token !== true) throw failure(403, 'Peça ao administrador para definir seu token de 9 dígitos em Lojas.');
   const { id, hash } = terminalCredentials(req);
   const previous = await terminalRecord(db, id);
-  const table = db.from('cremoo_gateway');
   if (!previous) {
-    await limitAction(db, req, 'terminal-enroll', { userId: user.id, limit: 5, ipLimit: 20 });
-    const label = clean(req.body.label, 65) || 'Computador Windows';
-    const { error } = await table.insert({ kind: 'config', id, data: { hash, userId: user.id, label, status: 'pending', seen: new Date().toISOString() } });
-    if (error && error.code !== '23505') throw failure(503, 'Não foi possível registrar o computador.');
-    if (!error) await notifyTerminals(db);
+    await requestDeviceApproval(db, req, user.id, { id, hash });
     return { status: 'pending' };
   }
-  if (previous.status === 'removed') throw failure(403, 'Este computador foi removido do PDV. Fale com o administrador.');
+  if (previous.status === 'removed') throw failure(403, 'Este computador foi removido do PDV. Saia da sessão e solicite uma nova autorização na tela de acesso.');
   if (previous.hash !== hash) throw failure(403, 'Não foi possível identificar este computador.');
   if (previous.status !== 'blocked' && (previous.userId !== user.id || Date.now() - Date.parse(previous.seen) > 8000)) {
     // Match the record read to avoid overwriting a concurrent approval, block or support request.
-    const { error } = await table.update({ data: { ...previous, userId: user.id, seen: new Date().toISOString() } })
+    const { error } = await db.from('cremoo_gateway').update({ data: { ...previous, userId: user.id, seen: new Date().toISOString() } })
       .eq('kind', 'config').eq('id', id).eq('data', JSON.stringify(previous));
     if (error) throw failure(503, 'Não foi possível atualizar o computador.');
     if (previous.userId !== user.id || Date.now() - Date.parse(previous.seen) >= 30000) await notifyTerminals(db);
@@ -178,7 +191,7 @@ async function removeDevice(db, id, previous) {
     if (shift || orders.some(pointInProgress)) throw failure(409, 'Encerre o caixa e os pagamentos pendentes antes de apagar.');
 
     // Retain the device ID so a running installation cannot enroll itself again.
-    const { data, error } = await db.from('cremoo_gateway').update({ data: { status: 'removed' } })
+    const { data, error } = await db.from('cremoo_gateway').update({ data: { status: 'removed', hash: previous.hash } })
       .eq('kind', 'config').eq('id', id).eq('data', JSON.stringify(previous)).select('id').maybeSingle();
     if (error || !data) throw failure(409, 'O registro mudou. Tente apagar novamente.');
   }
@@ -193,9 +206,14 @@ async function removeDevice(db, id, previous) {
 async function login(db, req, body) {
   const { id, hash } = terminalCredentials(req);
   const terminal = await terminalRecord(db, id);
-  if (terminal && (terminal.hash !== hash || terminal.status === 'blocked')) {
-    throw failure(403, 'Este computador não está autorizado. Fale com o administrador.');
+  if (terminal?.status === 'blocked') {
+    throw failure(403, 'Este computador está bloqueado. O administrador pode revisar o acesso em Lojas.');
   }
+  const removed = terminal?.status === 'removed';
+  if (terminal && (!removed || terminal.hash) && terminal.hash !== hash) {
+    throw failure(403, 'Não foi possível identificar este computador. Fale com o administrador.');
+  }
+  if (removed && body.requestApproval !== true) return { status: 'approval-required' };
   await limitAction(db, req, 'terminal-login-device', { userId: id, limit: 8, ipLimit: 30, windowMs: 15 * 60_000 });
   const { loginId, email, password } = await terminalLoginCredentials(db, body.name, body.token);
   await limitAction(db, req, 'terminal-login-name', { userId: loginId, limit: 9, windowMs: 15 * 60_000 });
@@ -206,6 +224,7 @@ async function login(db, req, body) {
   if (!data?.session || !isOperator(data.user) || data.user.app_metadata.pos_enabled !== true || data.user.app_metadata.pos_token !== true) {
     throw failure(401, 'Confira o nome, o token e se o acesso está ativo.');
   }
+  if (!terminal || removed) await requestDeviceApproval(db, req, data.user.id, { id, hash }, terminal);
   const { access_token, refresh_token } = data.session;
   return { access_token, refresh_token };
 }
