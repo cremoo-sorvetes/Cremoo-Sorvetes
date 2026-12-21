@@ -346,7 +346,8 @@ function DeliveryCheckout() {
     couponLock.current = true;
     setCheckingCoupon(true);
     try {
-      const result = await cloudRequest('/api/shop', { action: 'coupon', code: applied.code, cart: data.cart });
+      const result = await cloudRequest('/api/shop', { action: 'coupon', code: applied.code, cart: data.cart,
+        deliveryAddress: normalizeDeliveryAddress(destinationDraft) });
       if (active()) setCoupon(previous => previous === applied ? { ...result, signature: cartSignature } : previous);
     } catch (failure) {
       if (active()) {
@@ -381,7 +382,8 @@ function DeliveryCheckout() {
     setCoupon(null);
     setCheckingCoupon(true);
     try {
-      const result = await cloudRequest('/api/shop', { action: 'coupon', code: couponInput, cart: data.cart });
+      const result = await cloudRequest('/api/shop', { action: 'coupon', code: couponInput, cart: data.cart,
+        deliveryAddress: normalizeDeliveryAddress(destinationDraft) });
       setCoupon({ ...result, signature: cartSignature });
     } catch (failure) { setCouponMessage(failure.message); }
     finally { couponLock.current = false; setCheckingCoupon(false); }

@@ -9,6 +9,10 @@ import { remoteHost, terminalRdpProfile } from '../server/terminal-remote.js';
 import { terminalScope } from '../server/store-scope.js';
 import { deliveryCityKey } from '../src/store-coverage.js';
 import { pointInProgress } from '../src/point-methods.js';
+import { storeDashboard } from '../server/store-dashboard.js';
+import { commitStoreStock, storeStockView } from '../src/store-inventory.js';
+import { productStockMode, registerStockEntry } from '../src/inventory-cost.js';
+import { applyStockUses } from '../src/recipe-stock.js';
 
 const idPattern = /^pos-terminal-[a-f0-9]{32}$/;
 const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -37,6 +41,7 @@ async function presence(db, user, req) {
     const { error } = await table.update({ data: { ...previous, userId: user.id, seen: new Date().toISOString() } })
       .eq('kind', 'config').eq('id', id).eq('data', JSON.stringify(previous));
     if (error) throw failure(503, 'Não foi possível atualizar o computador.');
+    if (previous.userId !== user.id || Date.now() - Date.parse(previous.seen) >= 30000) await notifyTerminals(db);
   }
   return { status: previous.status };
 }
@@ -64,19 +69,58 @@ async function list(db) {
   const terminalSales = new Map();
   for (const order of sales) {
     if (!order.terminalId) continue;
-    const totals = terminalSales.get(order.terminalId) ?? { count: 0, amount: 0 };
+    const key = (order.storeId ?? '') + ':' + order.terminalId;
+    const totals = terminalSales.get(key) ?? { count: 0, amount: 0 };
     totals.count++;
     totals.amount += order.total;
-    terminalSales.set(order.terminalId, totals);
+    terminalSales.set(key, totals);
   }
-  const stores = Object.values(shop.data.stores).map(store => ({
-    ...store, shift: shop.data.storeShifts[store.id] ?? null,
-    sales: sales.filter(order => order.storeId === store.id).reduce((sum, order) => sum + order.total, 0)
-  }));
+  const stores = Object.values(shop.data.stores).map(store => storeDashboard(shop.data, store, today));
+  const deviceStores = new Map(stores.flatMap(store => store.terminals.map(id => [id, store.id])));
   return { operators, stores, devices: data.map(row => ({
-    ...publicDevice(row.id, row.data), sales: terminalSales.get(row.id) ?? { count: 0, amount: 0 }
+    ...publicDevice(row.id, row.data), sales: terminalSales.get((deviceStores.get(row.id) ?? row.id) + ':' + row.id)
+      ?? { count: 0, amount: 0 }
   })), unit: settings.unit, shift, closing,
     salesCount: sales.length, salesTotal: sales.reduce((total, order) => total + order.total, 0) };
+}
+
+async function changeStoreInventory(db, body) {
+  const { storeId, kind, id, operation, qty } = body;
+  if (!['ingredients', 'products'].includes(kind) || typeof id !== 'string' || typeof storeId !== 'string'
+    || !['receive', 'transfer', 'withdraw', 'minimum'].includes(operation) || !Number.isSafeInteger(qty) || qty < 0
+    || (operation !== 'minimum' && qty === 0)) throw failure(400, 'Confira os dados do estoque.');
+  await changeShop(db, current => {
+    if (!Object.hasOwn(current.stores, storeId)) throw failure(404, 'Loja indisponível.');
+    const local = storeStockView(current, storeId);
+    const item = local[kind].find(entry => entry.id === id);
+    if (!item || (kind === 'products' && (item.archivedAt || productStockMode(item) !== 'unit'))) {
+      throw failure(404, 'Item indisponível no estoque.');
+    }
+    if (operation === 'transfer') {
+      const source = current[kind].find(entry => entry.id === id);
+      if (qty > source.stock || !Number.isSafeInteger(item.stock + qty)) throw failure(409, 'Confira o saldo disponível no estoque geral.');
+      const uses = [{ uses: [{ kind, id, qty, unitCost: source.unitCost }], qty: 1 }];
+      const now = new Date().toISOString();
+      const base = { ...current, ...applyStockUses(current, uses, -1, `Transferência para ${current.stores[storeId].name}`, now) };
+      const branch = storeStockView(base, storeId);
+      const received = applyStockUses(branch, uses, 1, 'Transferência do estoque geral', now);
+      return { data: { ...base, ...commitStoreStock(base, branch, received, storeId) } };
+    }
+    let next;
+    if (operation === 'receive') {
+      const result = registerStockEntry(local, { [kind === 'ingredients' ? 'ingredientId' : 'productId']: id,
+        qty, format: body.format, totalCost: body.totalCost, note: clean(body.note, 180) });
+      if (result.error) throw failure(400, result.error);
+      next = result.data;
+    } else if (operation === 'withdraw') {
+      const note = clean(body.note, 180);
+      if (!note || qty > item.stock) throw failure(409, 'Informe o motivo e uma quantidade dentro do saldo da loja.');
+      next = applyStockUses(local, [{ uses: [{ kind, id, qty }], qty: 1 }],
+        -1, `Baixa manual · ${note}`, new Date().toISOString());
+    } else next = { ...local, [kind]: local[kind].map(entry => entry === item ? { ...item, minimum: qty } : entry) };
+    return { data: { ...current, ...commitStoreStock(current, local, next, storeId) } };
+  });
+  return { ok: true };
 }
 
 async function saveStore(db, body) {
@@ -154,6 +198,7 @@ export default jsonHandler(async req => {
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   await limitAction(db, req, 'terminal-admin', { userId: admin.id, limit: 40 });
   if (body.action === 'store-save') return saveStore(db, body);
+  if (body.action === 'store-stock') return changeStoreInventory(db, body);
   if (body.action === 'create') {
     const { name, email, password } = await terminalLoginCredentials(db, body.name, body.token);
     const { error } = await db.auth.admin.createUser({ email, password, email_confirm: true,

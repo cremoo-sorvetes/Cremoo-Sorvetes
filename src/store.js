@@ -5,6 +5,7 @@ import { orderReferral } from './partner-program.js';
 import { pointInProgress, pointMethods } from './point-methods.js';
 import { brandName } from './brand.js';
 import { paidAddonCollection, paidAddonProducts } from './paid-addons.js';
+import { commitStoreStock, storeStockView } from './store-inventory.js';
 
 export const categories = ['Sorvetes', 'Açaí', 'Potes', 'Milkshakes', 'Picolés', 'Bebidas'];
 export const posCollections = ['Todos', 'Favoritos', ...categories, paidAddonCollection];
@@ -33,7 +34,7 @@ export const initialData = {
   orders: [], shifts: [], cashMonths: {}, movements: [], cashOperations: [], suppliers: [], customers: [], addons: [], cart: {}, posCart: {},
   session: null, deliveryAddress: null, posCustomerId: null,
   hiddenPosCollections: [],
-  partners: {}, courierPayouts: [], stores: {}, storeShifts: {},
+  partners: {}, courierPayouts: [], stores: {}, storeShifts: {}, storeInventory: {},
   settings: { name: brandName, unit: '', operator: '', fee: 0, deliveryOpen: true, appearanceMode: 'current' },
   shift: null
 };
@@ -99,7 +100,9 @@ export function posCartLines(data, cart = data.posCart) {
 
 export function registerOrder(data, { channel, items, method, payments, discount = 0, fee = 0, address = '', deliveryAddress, customerId = null, contact = null, onlineId, referralCode, fiscalCpf, couponCode, visitId, pointPayment, storeId }) {
   if (items.some(item => item.valid === false)) return { error: 'Uma personalização mudou. Remova o item e escolha as opções novamente.' };
-  const plan = stockPlan(data, items);
+  const inventoryStoreId = storeId && Object.hasOwn(data.stores ?? {}, storeId) ? storeId : undefined;
+  const inventory = storeStockView(data, inventoryStoreId);
+  const plan = stockPlan(inventory, items);
   if (!items.length || !plan || items.some(item => !item.active)) return { error: 'Algum produto ou insumo está indisponível. Revise os itens e as quantidades.' };
   const pos = channel === 'PDV';
   if (pos && !data.shift) return { error: 'Abra o caixa para registrar vendas.' };
@@ -126,6 +129,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
   const order = {
     id, created, channel, method, address, customerId, contact, fee, discount,
     ...(storeId && { storeId }),
+    ...(inventoryStoreId && { inventoryStoreId }),
     ...(couponCode && { couponCode }),
     ...(deliveryAddress && { deliveryAddress }),
     ...(fiscalCpf && { fiscalCpf }),
@@ -149,7 +153,7 @@ export function registerOrder(data, { channel, items, method, payments, discount
   return {
     order,
     data: {
-      ...data, ...applyStockUses(data, plan, -1, `Pedido #${id}`, created), orders: [order, ...data.orders],
+      ...data, ...commitStoreStock(data, inventory, applyStockUses(inventory, plan, -1, `Pedido #${id}`, created), inventoryStoreId), orders: [order, ...data.orders],
       ...(pos ? { posCart: {}, posCustomerId: null } : { cart: {} })
     }
   };
@@ -163,8 +167,14 @@ export function applyOnlinePayment(data, id, payment) {
   const status = release ? 'Cancelado' : payment.state === 'paid' ? 'Recebido' : order.status;
   const orders = data.orders.map(item => item === order ? { ...item, status, onlinePayment: { ...payment, id } } : item);
   if (!release) return { ...data, orders };
+  return { ...data, orders, ...releaseOrderStock(data, order) };
+}
+
+export function releaseOrderStock(data, order) {
   const entries = order.items.map(item => ({ uses: lastStockUses(item), qty: item.qty }));
-  return { ...data, orders, ...applyStockUses(data, entries, 1, `Reserva liberada · Pedido #${order.id}`, new Date().toISOString()) };
+  const inventory = storeStockView(data, order.inventoryStoreId);
+  const updated = applyStockUses(inventory, entries, 1, `Reserva liberada · Pedido #${order.id}`, new Date().toISOString());
+  return commitStoreStock(data, inventory, updated, order.inventoryStoreId);
 }
 
 export function exportCsv(filename, rows) {

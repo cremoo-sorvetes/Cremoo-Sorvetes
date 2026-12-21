@@ -114,6 +114,11 @@ export function ShopProvider({ children, staff, directory }) {
     const replaced = requests.current.get(viewKey);
     if (replaced?.epoch === before && replaced.kind === 'full') return replaced.task;
     const search = new URLSearchParams(staffView ? { view: 'staff', compact: '1' } : {});
+    const guestAddress = !staffView && !userId && current.current.deliveryAddress;
+    if (guestAddress?.city && guestAddress.state) {
+      search.set('city', guestAddress.city);
+      search.set('uf', guestAddress.state);
+    }
     if (conditional && appliedView.current === viewKey) search.set('since', revision.current);
     const record = { epoch: before, kind };
     record.task = (async () => {
@@ -400,7 +405,10 @@ export function ShopProvider({ children, staff, directory }) {
     const deliveryAddress = normalizeDeliveryAddress(value);
     if (!deliveryAddress) throw new Error('Confira a rua, o número, o bairro, a cidade, a UF e o CEP informado.');
     if (session) await updateProfile({ address: deliveryAddressText(deliveryAddress), deliveryAddress });
-    else setData(previous => ({ ...previous, deliveryAddress }));
+    else {
+      setData(previous => ({ ...previous, deliveryAddress }));
+      await reload({ afterCurrent: true, background: true });
+    }
   }
   async function signOut() {
     await signOutFromDevice();

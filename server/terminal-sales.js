@@ -9,6 +9,7 @@ import { cashDate, reconcileCash } from '../src/cash-closing.js';
 import { pointInProgress, pointMethods } from '../src/point-methods.js';
 import { registerExchange, registerWithdrawal } from '../src/pos-operations.js';
 import { orderInOperatorScope, terminalScope } from './store-scope.js';
+import { commitStoreStock, storeStockView } from '../src/store-inventory.js';
 
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const validMoney = amount => Number.isSafeInteger(amount) && amount >= 0 && amount <= 9_999_999_999;
@@ -37,7 +38,8 @@ export async function terminalSale(db, user, body) {
       }
       return { order: prior };
     }
-    const { id, shift } = terminalScope(current, user.terminal.id);
+    const { id, store, shift } = terminalScope(current, user.terminal.id);
+    if (!store) throw failure(409, 'Vincule este computador a uma loja antes de registrar vendas.');
     if (shift?.id !== body.shiftId) throw failure(409, 'O caixa mudou. Confira antes de concluir a venda.');
     const posFiscalAddonIds = fiscal?.enabled && fiscal.pdv
       ? paidAddonProducts(current).filter(item => addonFiscalReady(fiscal, item.id)).map(item => item.id) : undefined;
@@ -65,8 +67,10 @@ export async function terminalOperation(db, user, body) {
     const now = new Date();
     const scope = terminalScope(current, user.terminal.id);
     const { shift, orders, cashOperations } = scope;
-    const local = { ...current, shift, orders, cashOperations };
+    const inventory = storeStockView(current, scope.store?.id);
+    const local = { ...inventory, shift, orders, cashOperations };
     if (body.operation === 'open') {
+      if (!scope.store) throw failure(409, 'Vincule este computador a uma loja antes de abrir o caixa.');
       if (body.storeId !== scope.id || shift || !validMoney(body.opening)) throw failure(409, 'Confira a loja, o fundo e o estado do caixa.');
       const opening = { ...actor(user), storeId: scope.id, id: crypto.randomUUID(), opening: body.opening, created: now.toISOString() };
       return { data: { ...current, storeShifts: { ...current.storeShifts, [scope.id]: opening } } };
@@ -94,13 +98,17 @@ export async function terminalOperation(db, user, body) {
     let change;
     if (body.operation === 'withdrawal' && typeof body.reason === 'string' && body.reason.length <= 180) change = registerWithdrawal(local, body, now);
     if (body.operation === 'exchange' && typeof body.replacementKey === 'string' && body.replacementKey.length <= 2048 && typeof body.restock === 'boolean') {
+      if (!scope.store) throw failure(409, 'Vincule este computador a uma loja antes de registrar trocas.');
       change = registerExchange(local, body, now);
     }
     if (!change) throw failure(400, 'Operação inválida.');
     if (change.error) throw failure(409, change.error);
     Object.assign(change.operation, actor(user), { id: body.id, storeId: scope.id });
-    return { operation: change.operation, data: { ...current, products: change.data.products, ingredients: change.data.ingredients,
-      movements: change.data.movements, cashOperations: [change.operation, ...current.cashOperations] } };
+    const stock = body.operation === 'exchange' ? commitStoreStock(current, inventory, {
+      products: change.data.products, ingredients: change.data.ingredients, movements: change.data.movements
+    }, scope.store?.id) : {};
+    return { operation: change.operation, data: { ...current, ...stock,
+      cashOperations: [change.operation, ...current.cashOperations] } };
   });
   return { record: result.record, operation: result.operation };
 }

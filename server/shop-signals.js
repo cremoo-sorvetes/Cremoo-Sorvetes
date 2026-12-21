@@ -65,7 +65,7 @@ export function shopWriteSignals(before, after) {
   if (appearanceMode(before.settings.appearanceMode) !== appearanceMode(after.settings.appearanceMode)) {
     signals.push(catalog('appearance'));
   }
-  const publicFields = ['products', 'addons', 'ingredients', 'hiddenPosCollections'];
+  const publicFields = ['products', 'addons', 'ingredients', 'hiddenPosCollections', 'storeInventory'];
   const couponsChanged = before.coupons !== after.coupons && snapshotChanged(before.coupons, after.coupons);
   if (couponsChanged || publicFields.some(key => before[key] !== after[key] && snapshotChanged(before[key], after[key]))
     || (before.stores !== after.stores && snapshotChanged(before.stores, after.stores))

@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { Desktop, DownloadSimple, Headset, Plus, Storefront } from '@phosphor-icons/react';
 import { cloudRequest } from './cloud-client';
 import { date, money } from './store';
-import { Dialog, Empty, href, useShop, useShopResource } from './ui';
+import { Dialog, Empty, useShop, useShopResource } from './ui';
 import { TerminalTokenField } from './terminal-token-field.jsx';
+import { lowStock, StoreEditor, StoreOverview, StoreStockForm } from './store-details';
 
 const endpoint = '/api/terminals';
 const status = { active: 'Autorizado', pending: 'Aguardando autorização', blocked: 'Bloqueado' };
@@ -54,59 +55,55 @@ export function Stores() {
     } catch (failure) { setError(failure.message); }
     finally { setConnecting(''); }
   }
-  const closings = data?.closing ?? [];
-  const differences = closings.map(item => item.counted - item.expected);
+  const stores = data?.stores ?? [];
+  const lowStores = stores.filter(store => store.inventory.some(lowStock));
+  const linked = new Set(stores.flatMap(store => store.terminals));
+  const unassigned = data?.devices.filter(device => !linked.has(device.id)) ?? [];
+  function deviceRow(device) {
+    const operator = data.operators.find(item => item.id === device.userId);
+    const online = Date.now() - Date.parse(device.seen) < 30000 && device.status === 'active' && operator?.enabled;
+    return <li key={device.id}>
+      <div><strong>{device.label}</strong><small>{operator?.name ?? 'Operador indisponível'} · {status[device.status]}</small>
+        <small>{online ? 'Online agora' : `Última conexão em ${date(device.seen)}`}</small>
+        {device.sales?.count > 0 && <small>Hoje · {device.sales.count} vendas · {money(device.sales.amount)}</small>}</div>
+      <div className="row actions">
+        {device.status === 'active' && <>
+          {device.remoteHost && <button className="button primary" disabled={Boolean(connecting)} onClick={() => void connectRemote(device)}>
+            <Headset size={18} aria-hidden="true" />{connecting === device.id ? 'Preparando…' : 'Conectar por RDP'}</button>}
+          <button className="button outline" onClick={() => open({ type: 'support', device })}>
+            {device.remoteHost ? 'Editar endereço remoto' : 'Configurar acesso remoto'}</button>
+        </>}
+        <button className="button outline" disabled={busy} onClick={() => open({ type: 'device', device })}>
+          {device.status === 'active' ? 'Bloquear' : 'Autorizar'}</button>
+      </div>
+    </li>;
+  }
   return <div className="stores-page">
     <header className="stores-hero">
-      <div><Storefront size={26} aria-hidden="true" /><h1>Lojas</h1>{data?.unit && <p>{data.unit}</p>}</div>
-      <a className="button outline" href="/downloads/MooBerry-PDV-Setup-x64.exe" download><DownloadSimple size={19} aria-hidden="true" /> Baixar PDV Windows</a>
+      <div><Storefront size={26} aria-hidden="true" /><h1>Lojas</h1></div>
+      <div className="row actions">
+        <a className="button outline" href="/downloads/MooBerry-PDV-Setup-x64.exe" download><DownloadSimple size={19} aria-hidden="true" /> Baixar PDV Windows</a>
+        {data && <button className="button primary" onClick={() => open({ type: 'store' })}><Plus size={19} aria-hidden="true" /> Cadastrar loja</button>}
+      </div>
     </header>
     {error && !dialog && <p className="error" role="alert">{error}</p>}
     {!data && !error && <p role="status">Carregando operação da loja…</p>}
     {data && <>
-      <dl className="stores-metrics">
-        <div><dt>Vendas de hoje</dt><dd>{money(data.salesTotal)}</dd><small>{data.salesCount} vendas no PDV</small></div>
-        <div><dt>Caixa</dt><dd>{data.shift ? 'Aberto' : 'Fechado'}</dd><small>{data.shift ? date(data.shift.created) : closings[0] ? date(closings[0].closed) : 'Sem fechamento hoje'}</small></div>
-        <div><dt>Sobras de hoje</dt><dd>{money(differences.reduce((sum, delta) => sum + Math.max(0, delta), 0))}</dd></div>
-        <div><dt>Faltas de hoje</dt><dd>{money(differences.reduce((sum, delta) => sum + Math.max(0, -delta), 0))}</dd></div>
-      </dl>
-      <div className="row actions"><a href={href('reports')} className="button outline">Relatórios de vendas</a><a href={href('cash')} className="button outline">Aberturas e fechamentos</a></div>
-      <section className="panel stores-panel">
-        <header><h2>Lojas e cidades atendidas</h2><button className="button primary" onClick={() => open({ type: 'store' })}>
-          <Plus size={19} aria-hidden="true" /> Cadastrar loja</button></header>
-        {!data.stores?.length ? <Empty>Cadastre a loja para definir quais cidades ela atende e vincular os computadores.</Empty>
-          : <ul className="stores-list">{data.stores.map(store => <li key={store.id}>
-            <div><strong>{store.name}</strong>
-              <small>{store.cities.map(({ city, state }) => city + '/' + state).join(' · ')}</small>
-              <small>{store.terminals.length} PCs · {store.deliveryOpen ? 'Delivery aberto' : 'Delivery fechado'}
-                {' · '}{store.shift ? 'Caixa aberto' : 'Caixa fechado'} · {money(store.sales)} hoje</small></div>
-            <button className="button outline" onClick={() => open({ type: 'store', store })}>Editar loja</button>
-          </li>)}</ul>}
-      </section>
-      <section className="panel stores-panel">
-        <header><div><Desktop size={22} aria-hidden="true" /><h2>Computadores</h2></div></header>
-        {!data.devices.length ? <Empty>Instale o PDV e entre com um login de operador. O computador aparecerá aqui para autorização.</Empty>
-          : <ul className="stores-list">{data.devices.map(device => {
-            const operator = data.operators.find(item => item.id === device.userId);
-            const recent = Date.now() - Date.parse(device.seen) < 30000 && device.status === 'active' && operator?.enabled;
-            return <li key={device.id}>
-              <div><strong>{device.label}</strong><small>{data.stores?.find(store => store.terminals.includes(device.id))?.name ?? 'Sem loja vinculada'}
-                {' · '}{operator?.name ?? 'Operador indisponível'} · {status[device.status]}</small>
-                <small>{recent ? 'Online agora' : `Última conexão em ${date(device.seen)}`}</small>
-                {device.sales.count > 0 && <small>Hoje · {device.sales.count} vendas · {money(device.sales.amount)}</small>}</div>
-              <div className="row actions">
-                {device.status === 'active' && <>
-                  {device.remoteHost && <button className="button primary" disabled={Boolean(connecting)} onClick={() => void connectRemote(device)}>
-                    <Headset size={18} aria-hidden="true" />{connecting === device.id ? 'Preparando…' : 'Conectar por RDP'}</button>}
-                  <button className="button outline" onClick={() => open({ type: 'support', device })}>
-                    {device.remoteHost ? 'Editar endereço remoto' : 'Configurar acesso remoto'}</button>
-                </>}
-                <button className="button outline" disabled={busy} onClick={() => open({ type: 'device', device })}>
-                  {device.status === 'active' ? 'Bloquear' : 'Autorizar'}</button>
-              </div>
-            </li>;
-          })}</ul>}
-      </section>
+      {stores.length ? <>
+        <dl className="stores-metrics">
+          <div><dt>Lojas cadastradas</dt><dd>{stores.length}</dd></div>
+          <div><dt>Caixas abertos</dt><dd>{stores.filter(store => store.shift).length}</dd></div>
+          <div><dt>Vendas das lojas hoje</dt><dd>{money(stores.reduce((sum, store) => sum + store.sales, 0))}</dd></div>
+          <div><dt>Lojas com reposição</dt><dd>{lowStores.length}</dd>{!!lowStores.length && <small>{lowStores.map(store => store.name).join(' · ')}</small>}</div>
+        </dl>
+        {stores.map(store => <StoreOverview key={store.id} store={store} open={open} deviceRow={deviceRow}
+          devices={data.devices.filter(device => store.terminals.includes(device.id))} />)}
+      </> : <Empty>Cadastre a primeira loja para vincular os computadores e definir as cidades atendidas.</Empty>}
+      {(unassigned.length > 0 || !data.devices.length) && <section className="panel stores-panel">
+        <header><div><Desktop size={22} aria-hidden="true" /><h2>Computadores sem loja</h2></div></header>
+        {unassigned.length ? <ul className="stores-list">{unassigned.map(deviceRow)}</ul>
+          : <Empty>Os computadores aparecem aqui após o primeiro login no PDV.</Empty>}
+      </section>}
       <section className="panel stores-panel">
         <header><h2>Operadores</h2><button className="button primary" onClick={() => open({ type: 'create' })}><Plus size={19} /> Criar login</button></header>
         {!data.operators.length ? <Empty>Nenhum login criado para o PDV.</Empty> : <ul className="stores-list">{data.operators.map(operator => <li key={operator.id}>
@@ -119,35 +116,11 @@ export function Stores() {
         </li>)}</ul>}
       </section>
     </>}
-    {dialog && <Dialog title={{ store: dialog.store ? 'Editar loja' : 'Cadastrar loja', create: 'Criar login do PDV', support: 'Área de Trabalho Remota', device: 'Acesso do computador',
+    {dialog && <Dialog title={{ store: dialog.store ? 'Editar loja' : 'Cadastrar loja', stock: dialog.item?.name, create: 'Criar login do PDV', support: 'Área de Trabalho Remota', device: 'Acesso do computador',
       operator: 'Acesso do operador', password: 'Token do PDV' }[dialog.type]} close={close}>
       {error && <p className="error" role="alert">{error}</p>}
-      {dialog.type === 'store' && <form onSubmit={event => {
-        event.preventDefault();
-        const fields = new FormData(event.currentTarget);
-        const cities = fields.get('cities').trim().split(/\r?\n/).filter(line => line.trim()).map(line => {
-          const [city, state, extra] = line.split('/');
-          return { city, state: extra === undefined ? state : '' };
-        });
-        void save({ action: 'store-save', id: dialog.store?.id, name: fields.get('name'),
-          pointId: fields.get('point'), cities, terminals: fields.getAll('terminals') }, 'Loja atualizada.');
-      }}>
-        <label>Nome da loja<input name="name" defaultValue={dialog.store?.name} maxLength={80} required /></label>
-        <label>Cidades atendidas<textarea name="cities" rows={4} placeholder="Aragarças/GO"
-          defaultValue={dialog.store?.cities.map(({ city, state }) => city + '/' + state).join('\n')} required />
-          <small>Uma cidade por linha, no formato Cidade/UF.</small>
-        </label>
-        <label>ID da Point da loja<input name="point" defaultValue={dialog.store?.pointId} maxLength={100} />
-          <small>Preencha se a loja cobrar pela Point integrada.</small></label>
-        <fieldset className="store-terminal-list"><legend>Computadores desta loja</legend>
-          {!data.devices.length && <small>Os computadores aparecem após o primeiro login no PDV.</small>}
-          {data.devices.filter(device => !data.stores?.some(store => store.id !== dialog.store?.id && store.terminals.includes(device.id)))
-            .map(device => <label className="check" key={device.id}>
-              <input type="checkbox" name="terminals" value={device.id} defaultChecked={dialog.store?.terminals.includes(device.id)} /> {device.label}
-            </label>)}
-        </fieldset>
-        <button className="button primary" disabled={busy}>Salvar loja</button>
-      </form>}
+      {dialog.type === 'store' && <StoreEditor store={dialog.store} stores={stores} devices={data.devices} busy={busy} save={save} />}
+      {dialog.type === 'stock' && <StoreStockForm store={dialog.store} item={dialog.item} busy={busy} save={save} />}
       {dialog.type === 'create' && <form onSubmit={event => {
         event.preventDefault();
         void save({ action: 'create', ...Object.fromEntries(new FormData(event.currentTarget)) }, 'Login criado.');

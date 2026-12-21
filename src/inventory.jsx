@@ -113,8 +113,8 @@ function UnitInventory({ alerts }) {
         </div></td>
       </tr>)}</tbody></table>
       <div className="row between pagination"><span>{start + 1}–{Math.min(start + 8, products.length)} de {products.length}</span><div className="row"><button className="button outline" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Anterior</button><button className="button outline" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Próxima</button></div></div></div>}
-    {!alerts && <section className="panel"><h2>Movimentações recentes</h2>{!data.movements.length && <Empty>As entradas e saídas registradas aparecem aqui.</Empty>}
-      {data.movements.filter(item => !item.ingredientId).slice(0, 8).map(item => <div className="row between total" key={item.id}><div><b>{item.product}</b><small>{item.note} · {date(item.created)}</small>
+    {!alerts && <section className="panel"><h2>Movimentações recentes</h2>{!data.movements.some(item => !item.storeId && !item.ingredientId) && <Empty>As entradas e saídas registradas aparecem aqui.</Empty>}
+      {data.movements.filter(item => !item.storeId && !item.ingredientId).slice(0, 8).map(item => <div className="row between total" key={item.id}><div><b>{item.product}</b><small>{item.note} · {date(item.created)}</small>
         {hasCost(item.totalCost) && <small>{money(item.totalCost)} no lote · {money(item.unitCost)}/un.</small>}</div><b>{item.qty > 0 ? '+' : ''}{item.qty} un.</b></div>)}</section>}
     {modal?.type === 'minimum' && <Dialog title="Definir estoque mínimo" close={close}><form onSubmit={updateMinimum}>
       <p>{edited.name} · {edited.stock} un. em estoque</p>

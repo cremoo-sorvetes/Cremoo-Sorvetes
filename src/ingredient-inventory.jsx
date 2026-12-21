@@ -20,7 +20,7 @@ export function IngredientInventory({ alerts }) {
     && searchText(`${item.name} ${item.sku ?? ''}`).includes(searchText(query)));
   const target = data.ingredients.find(item => item.id === entryId);
   const perPackaging = packageUnits(target, entryFormat);
-  const movements = data.movements.filter(movement => movement.ingredientId);
+  const movements = data.movements.filter(movement => movement.ingredientId && !movement.storeId);
 
   function open(type, item) {
     setDialog({ type, item });

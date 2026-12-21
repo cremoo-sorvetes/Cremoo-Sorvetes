@@ -16,3 +16,33 @@
 .stores-list li { padding: 12px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .stores-list small { display: block; color: var(--muted); }
 .store-terminal-list { display: grid; gap: 7px; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+.store-overview { display: grid; gap: 15px; }
+.store-overview > header > div { flex-wrap: wrap; }
+.store-cities, .store-section h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.store-cities { color: var(--muted); overflow-wrap: anywhere; }
+.store-cities svg, .store-section h3 svg { color: var(--brand-deep); }
+.store-overview .stores-metrics dd { font-size: clamp(1.08rem, 2vw, 1.45rem); }
+.store-section { display: grid; gap: 9px; }
+.store-section > :is(p, .stores-list) { margin: 0; }
+.store-section > .stores-list li:last-child { padding-bottom: 3px; }
+.store-operation-grid, .store-stock-filters, .store-city-search, .store-city-choice { display: grid; gap: 10px; }
+.store-operation-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); align-items: start; }
+.store-details { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.store-details summary { cursor: pointer; font-weight: 750; }
+.store-details summary .badge { margin-inline-start: 5px; }
+.store-details[open] summary { margin-bottom: 11px; }
+.store-details .stores-list { margin-top: 0; }
+.store-stock-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 180px); margin-bottom: 12px; }
+.store-details th, .store-details td { padding: 8px 11px; }
+.store-details .table-wrap { max-height: 380px; overflow: auto; }
+.store-details .table-wrap th { position: sticky; top: 0; z-index: 1; }
+.store-city-search { grid-template-columns: minmax(82px, 1fr) minmax(0, 3fr); }
+.store-city-choice { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.store-city-choice > button { margin-bottom: 1px; }
+.stores-city-tags { display: flex; flex-wrap: wrap; gap: 7px; padding: 0; margin: 2px 0 0; list-style: none; }
+.stores-city-tags li { display: inline-flex; align-items: center; padding: 0 4px 0 9px; gap: 3px; background: var(--pink); border-radius: 999px; }
+.store-city-remove { border: 0; border-radius: 50%; background: transparent; color: var(--brand-deep); width: 33px; height: 33px; display: grid; place-items: center; }
+@media (max-width: 560px) {
+  .store-stock-filters { grid-template-columns: 1fr; }
+  .stores-hero > .actions { align-items: stretch; }
+}

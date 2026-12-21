@@ -4,9 +4,8 @@ import { canOperate, requireOperator } from './terminals.js';
 import { addonFiscalReady, fiscalConfig, scheduleFiscalOrder } from './fiscal.js';
 import { fiscalCpf } from '../src/fiscal-fields.js';
 import { paidAddonProducts } from '../src/paid-addons.js';
-import { posCartLines, registerOrder, subtotal } from '../src/store.js';
+import { posCartLines, registerOrder, releaseOrderStock, subtotal } from '../src/store.js';
 import { pointInProgress, pointMethods } from '../src/point-methods.js';
-import { applyStockUses, lastStockUses } from '../src/recipe-stock.js';
 import { limitAction } from './request-limits.js';
 import { mercadoConfig, mercadoNotification, mercadoPayment, mercadoReference, mpRequest, pointOrderPayload, uuidPattern } from './mercado-pago.js';
 import { orderInOperatorScope, terminalScope } from './store-scope.js';
@@ -77,8 +76,7 @@ async function complete(db, order, result) {
     const release = ['failed', 'expired', 'cancelled'].includes(payment.state);
     const updated = { ...latest, pointPayment: payment,
       status: payment.state === 'paid' ? 'Concluído' : release ? 'Cancelado' : latest.status };
-    const stock = release ? applyStockUses(current, latest.items.map(item => ({ uses: lastStockUses(item), qty: item.qty })),
-      1, `Reserva liberada · Pedido #${latest.id}`, new Date().toISOString()) : {};
+    const stock = release ? releaseOrderStock(current, latest) : {};
     if (JSON.stringify(latest.pointPayment) === JSON.stringify(payment)) return { order: latest };
     return { data: { ...current, ...stock, orders: current.orders.map(item => item === latest ? updated : item) }, order: updated };
   });

@@ -90,6 +90,7 @@ export function AdminShell({ page, children }) {
 
 export function Pos() {
   const { data, operator, setData, changeCart, checkout, tell, reload } = useShop();
+  const needsStore = operator && !data.settings.storeId;
   const glass = useGlassWidgets();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Todos');
@@ -185,7 +186,8 @@ export function Pos() {
         {!products.length && <Empty>Nenhum produto corresponde à busca.</Empty>}
       </section>
       <AppearancePanel className="panel pos-basket" aria-label="Pedido atual"><h2>Pedido Atual</h2><PosCustomer /><Basket cartKey="posCart" />
-        {!data.shift && <p className="notice">Caixa fechado. Você pode abrir o caixa ao seguir para o pagamento.</p>}
+        {needsStore ? <p className="notice">Vincule este computador a uma loja no painel administrativo para registrar vendas.</p>
+          : !data.shift && <p className="notice">Caixa fechado. Você pode abrir o caixa ao seguir para o pagamento.</p>}
         <div className="pos-summary">
           {!items.length && <div className="row between total"><span>Subtotal</span><b>{money(base)}</b></div>}
           <div className="row between"><span>Desconto</span><b>{money(applied)}</b></div>
@@ -194,7 +196,7 @@ export function Pos() {
             <AppearanceButton className="button outline" disabled={!items.length} onClick={() => setModal('discount')}>Desconto</AppearanceButton>
             <AppearanceButton className="button outline" disabled={!items.length} onClick={() => setModal('clear')}>Limpar pedido</AppearanceButton>
           </div>
-          <AppearanceButton className="button primary full pos-pay" disabled={!items.length && !pendingPoint} onClick={() => {
+          <AppearanceButton className="button primary full pos-pay" disabled={!pendingPoint && (needsStore || !items.length)} onClick={() => {
             if (pendingPoint) { setPointOrder(pendingPoint); setModal('point'); }
             else setModal('payment');
           }}>{pendingPoint ? 'Consultar cobrança na Point' : 'Ir para pagamento'}</AppearanceButton>

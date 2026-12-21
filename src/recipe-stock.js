@@ -9,7 +9,8 @@ export function productRecipe(product, size) {
 function usesForItem(data, product, size, addons) {
   const recipe = productRecipe(product, size);
   const assembled = productStockMode(product) === 'recipe';
-  const uses = assembled ? [] : [{ kind: 'products', id: product.id, qty: 1, unitCost: product.unitCost }];
+  const uses = assembled ? [] : [{ kind: 'products', id: product.id, qty: 1,
+    unitCost: data.products.find(item => item.id === product.id)?.unitCost }];
   for (const { ingredientId, qty } of [...(assembled ? recipe : []), ...addons.flatMap(addon => addon.recipe ?? [])]) {
     const ingredient = data.ingredients?.find(item => item.id === ingredientId);
     if (!ingredient || !Number.isSafeInteger(qty) || qty < 1) return null;
@@ -73,7 +74,7 @@ export function applyStockUses(data, entries, direction, note, created) {
     else ingredients = updated;
     movements.push({
       id: crypto.randomUUID(), product: item.name, qty, unit: item.unit ?? 'un.', note, created,
-      ...(use.kind === 'ingredients' && { ingredientId: use.id })
+      ...(use.kind === 'ingredients' ? { ingredientId: use.id } : { productId: use.id })
     });
   }
   return { products, ingredients, movements: [...movements, ...data.movements] };

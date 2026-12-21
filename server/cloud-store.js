@@ -14,8 +14,9 @@ import { paidAddonProducts } from '../src/paid-addons.js';
 import { notifyShopConfig, publishShopSignals, shopWriteSignals } from './shop-signals.js';
 import { pointInProgress } from '../src/point-methods.js';
 import { isOperator, requireTerminal } from './terminals.js';
-import { publicAreas } from './store-scope.js';
+import { publicAreas, storeForAddress } from './store-scope.js';
 import { appearanceMode } from '../src/appearance.js';
+import { storeStockView } from '../src/store-inventory.js';
 
 export async function loadAppearance(db) {
   const { data, error } = await db.from('cremoo_shop')
@@ -25,7 +26,7 @@ export async function loadAppearance(db) {
 }
 
 const adminFields = ['products', 'ingredients', 'addons', 'orders', 'shift', 'shifts', 'cashMonths', 'movements', 'cashOperations', 'suppliers', 'settings', 'hiddenPosCollections'];
-const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons', 'stores', 'storeShifts'];
+const storedFields = [...adminFields, 'partners', 'courierPayouts', 'coupons', 'stores', 'storeShifts', 'storeInventory'];
 
 export function cloudDatabase(env = process.env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw failure(503, 'A conexão com o banco da loja ainda não foi configurada.');
@@ -102,9 +103,16 @@ export function customerProfile(user, code, includeDeliveryAddress = false) {
   };
 }
 
-export function customerShop(state, user, code) {
+export function customerShop(state, user, code, requestedCity) {
   const profile = customerProfile(user, code, true);
   const settings = state.settings;
+  const selected = storeForAddress(state, requestedCity ?? profile?.deliveryAddress);
+  const stores = selected ? [selected] : Object.values(state.stores ?? {});
+  const openStores = selected ? stores : stores.filter(store => store.deliveryOpen !== false);
+  const inventories = (openStores.length ? openStores : stores).map(store => storeStockView(state, store.id));
+  if (!inventories.length) inventories.push(state);
+  const available = (product, size) => Math.max(...inventories.map(inventory => availableStock(inventory, product, [], size)));
+  const addonAvailable = addon => addon.recipe?.length ? Math.max(...inventories.map(inventory => availableAddonStock(inventory, addon))) : undefined;
   const publicAddons = state.addons.filter(addon => addon.active);
   const publicAddonIds = new Set(publicAddons.map(addon => addon.id));
   return {
@@ -112,20 +120,20 @@ export function customerShop(state, user, code) {
     hiddenPosCollections: state.hiddenPosCollections ?? [],
     products: state.products.filter(item => item.active).map(({ unitCost, minimum, recipe, sizes, preparation, ingredientIds, catalogReview, ...item }) => {
       const product = { ...item, unitCost, recipe, sizes };
-      const stock = availableStock(state, product);
+      const stock = available(product);
       return {
         ...item, stockMode: productStockMode(product), stock: stock === Infinity ? null : stock,
         ...(sizes && { sizes: sizes.map(({ recipe, ...size }) => {
-          const stock = availableStock(state, product, [], { ...size, recipe });
+          const stock = available(product, { ...size, recipe });
           return { ...size, stock: stock === Infinity ? null : stock };
         }) })
       };
     }),
-    addons: publicAddons.map(({ recipe, ingredientIds, ...addon }) => ({ ...addon, stock: availableAddonStock(state, { recipe }) })),
+    addons: publicAddons.map(({ recipe, ingredientIds, ...addon }) => ({ ...addon, stock: addonAvailable({ recipe }) })),
     paidAddons: paidAddonProducts(state).filter(item => publicAddonIds.has(item.standaloneAddonId))
       .map(({ photo, recipe, stock, ...item }) => item),
     orders: user ? state.orders.filter(order => order.channel === 'Delivery' && order.customerId === user.id)
-      .map(({ items, referral, courier, fiscalCpf, visitId, ...order }) => ({
+      .map(({ items, referral, courier, fiscalCpf, visitId, inventoryStoreId, ...order }) => ({
         ...order,
         ...(courier && courier.userId !== user.id && order.status === deliveryOnRoute && paidDelivery(order)
           && { deliveryCode: courierCode(order, 'delivery') }),

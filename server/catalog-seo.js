@@ -1,6 +1,7 @@
 import { productSlug, productType } from '../src/catalog-discovery.js';
 import { availableStock } from '../src/recipe-stock.js';
 import { money } from '../src/store.js';
+import { storeStockView } from '../src/store-inventory.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const xml = value => escape(value).replaceAll('&#39;', '&apos;');
@@ -27,6 +28,8 @@ function imageFor(value, origin, path) {
 }
 
 export function seoCatalog(shop, origin) {
+  const stores = Object.values(shop.stores ?? {});
+  const inventories = stores.length ? stores.filter(store => store.deliveryOpen !== false).map(store => storeStockView(shop, store.id)) : [shop];
   return shop.products.flatMap(product => {
     if (product.active !== true || !clean(product.name) || shop.hiddenPosCollections?.includes(product.category)) return [];
     const slug = productSlug(product);
@@ -35,7 +38,8 @@ export function seoCatalog(shop, origin) {
     const sizes = product.sizes?.length ? product.sizes : [null];
     const offers = sizes.flatMap(size => {
       const price = size?.price ?? product.price;
-      return Number.isSafeInteger(price) && price > 0 ? [{ name: clean(size?.name), price, available: availableStock(shop, product, [], size) > 0 }] : [];
+      const available = shop.settings?.deliveryOpen !== false && inventories.some(inventory => availableStock(inventory, product, [], size) > 0);
+      return Number.isSafeInteger(price) && price > 0 ? [{ name: clean(size?.name), price, available }] : [];
     });
     if (!offers.length) return [];
     return [{ slug, id: String(product.id), path, name: clean(product.name), description: clean(product.description),

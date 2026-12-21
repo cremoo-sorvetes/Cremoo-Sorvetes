@@ -13,8 +13,9 @@ import { notifyProfile, shopRealtime } from '../server/shop-signals.js';
 import { marketingPreferences } from '../src/marketing-preferences.js';
 import { canOperate, isOperator, requireOperator } from '../server/terminals.js';
 import { terminalOperation, terminalSale } from '../server/terminal-sales.js';
-import { resolveDeliveryStore, storeForTerminal, terminalScope } from '../server/store-scope.js';
+import { resolveDeliveryStore, storeForAddress, storeForTerminal, terminalScope } from '../server/store-scope.js';
 import { appearanceMode, appearanceModes } from '../src/appearance.js';
+import { storeStockView } from '../src/store-inventory.js';
 
 async function customers(db, shop) {
   const profiles = [];
@@ -90,11 +91,13 @@ export default jsonHandler(async req => {
       }
       const compact = req.query.compact === '1';
       const [profiles, fiscal] = await Promise.all([compact ? null : customers(db, data), fiscalConfig(db)]);
-      const { partners, courierPayouts, coupons, suppliers, stores, storeShifts, ...operations } = data;
+      const { partners, courierPayouts, coupons, suppliers, stores, storeShifts, storeInventory, ...operations } = data;
       const deliveryTeam = isOperator(user) && Object.fromEntries(Object.entries(partners)
         .filter(([, partner]) => partner.courier?.active).map(([id]) => [id, { courier: { active: true } }]));
       const scope = isOperator(user) ? terminalScope(data, user.terminal.id) : null;
-      const view = scope ? { ...operations, orders: scope.orders, shift: scope.shift, shifts: scope.shifts,
+      const inventory = scope?.store && storeStockView(data, scope.store.id);
+      const view = scope ? { ...operations, products: inventory?.products ?? [], ingredients: inventory?.ingredients ?? [],
+        orders: scope.orders, shift: scope.shift, shifts: scope.shifts,
         cashOperations: scope.cashOperations, cashMonths: {}, movements: [], partners: deliveryTeam,
         settings: { ...data.settings, operator: user.user_metadata.name, unit: scope.store?.name || '',
           cashScopeId: scope.id, storeId: scope.store?.id, deliveryCities: scope.store?.cities ?? [],
@@ -103,7 +106,9 @@ export default jsonHandler(async req => {
         posFiscalAddonIds: fiscalAddonIds(data, fiscal, 'pdv') } };
     }
     const [codes, fiscal] = await Promise.all([customerCodes(db, user ? [user.id] : []), fiscalConfig(db)]);
-    const view = customerShop(data, user, codes.get(user?.id));
+    const requestedCity = typeof req.query.city === 'string' && req.query.city.length <= 70
+      ? { city: req.query.city, state: req.query.uf } : undefined;
+    const view = customerShop(data, user, codes.get(user?.id), requestedCity);
     if (fiscal?.enabled && fiscal.delivery) {
       view.settings.fiscalDelivery = { city: fiscal.city };
       view.fiscalAddonIds = fiscalAddonIds(data, fiscal);
@@ -146,7 +151,9 @@ export default jsonHandler(async req => {
   if (body.action === 'coupon') {
     await limitAction(db, req, 'coupon', { userId: user.id, limit: 12, ipLimit: 60 });
     const [{ data }, fiscal] = await Promise.all([loadShop(db), fiscalConfig(db)]);
-    return quoteCoupon(data, user.id, body.code, subtotal(deliveryItems(data, body.cart, fiscal)), data.settings.fee);
+    const address = normalizeDeliveryAddress(body.deliveryAddress) ?? normalizeDeliveryAddress(user.user_metadata?.deliveryAddress);
+    const store = storeForAddress(data, address);
+    return quoteCoupon(data, user.id, body.code, subtotal(deliveryItems(storeStockView(data, store?.id), body.cart, fiscal)), data.settings.fee);
   }
   if (body.action === 'delivery-availability') {
     requireOperator(user);
@@ -210,7 +217,7 @@ export default jsonHandler(async req => {
     if (current.orders.filter(order => order.customerId === user.id && awaitingDeliveryPayment(order)).length >= 3) {
       throw failure(409, 'Você já tem três pedidos aguardando pagamento. Acompanhe ou cancele um deles no histórico.');
     }
-    const items = deliveryItems(current, cart, fiscal);
+    const items = deliveryItems(storeStockView(current, store?.id), cart, fiscal);
     const base = subtotal(items);
     const coupon = couponCode(body.coupon) ? quoteCoupon(current, user.id, body.coupon, base, current.settings.fee) : null;
     if (coupon && coupon.discount !== body.couponDiscount) throw failure(409, 'O desconto mudou. Aplique novamente o cupom para conferir o total.');

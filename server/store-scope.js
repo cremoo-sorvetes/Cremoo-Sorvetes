@@ -22,12 +22,17 @@ export function publicAreas(state) {
   return Object.values(state.stores ?? {}).flatMap(store => store.cities.map(city => ({ ...city, open: store.deliveryOpen !== false })));
 }
 
+export function storeForAddress(state, address) {
+  const key = deliveryCityKey(address);
+  return key ? Object.values(state.stores ?? {}).find(store => store.cities.some(city => deliveryCityKey(city) === key)) : undefined;
+}
+
 export function resolveDeliveryStore(state, address) {
   if (state.settings.deliveryOpen === false) throw failure(409, 'O delivery está fechado. Sua sacola foi mantida.');
   const stores = Object.values(state.stores ?? {});
   if (!stores.length) return null;
   const key = deliveryCityKey(address);
-  const store = key && stores.find(item => item.cities.some(city => deliveryCityKey(city) === key));
+  const store = storeForAddress(state, address);
   if (!key) throw failure(400, 'Informe a cidade e a UF do endereço de entrega.');
   if (!store) throw failure(409, coverageMessage.unserved);
   if (store.deliveryOpen === false) throw failure(409, coverageMessage.closed);
