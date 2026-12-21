@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Desktop, MapPin, Package, Plus, X } from '@phosphor-icons/react';
+import { MapPin, Package, Plus, X } from '@phosphor-icons/react';
 import municipalities from './brazilian-municipalities.json';
 import { date, money, searchText } from './store';
 import { lowStock } from './store-inventory';
@@ -23,6 +23,8 @@ export function StoreEditor({ store, stores, devices, save, busy }) {
   const [query, setQuery] = useState('');
   const [city, setCity] = useState('');
   const assigned = new Set([...cities, ...stores.filter(item => item.id !== store?.id).flatMap(item => item.cities)].map(deliveryCityKey));
+  const assignedDevices = new Set(stores.filter(item => item.id !== store?.id).flatMap(item => item.terminals));
+  const availableDevices = devices.filter(device => !assignedDevices.has(device.id));
   const term = municipalitySearch(query);
   const found = municipalityOptions.filter(option => (state === 'all' || option.state === state)
     && option.search.includes(term) && !assigned.has(option.value)).slice(0, 30);
@@ -60,9 +62,8 @@ export function StoreEditor({ store, stores, devices, save, busy }) {
     <label>ID da Point da loja<input name="point" defaultValue={store?.pointId} maxLength={100} />
       <small>Preencha se a loja cobrar pela Point integrada.</small></label>
     <fieldset className="store-terminal-list"><legend>Computadores desta loja</legend>
-      {!devices.length && <small>Os computadores aparecem após o primeiro login no PDV.</small>}
-      {devices.filter(device => !stores.some(item => item.id !== store?.id && item.terminals.includes(device.id)))
-        .map(device => <label className="check" key={device.id}>
+      {!availableDevices.length && <small>Nenhum computador disponível para vincular.</small>}
+      {availableDevices.map(device => <label className="check" key={device.id}>
           <input type="checkbox" name="terminals" value={device.id} defaultChecked={store?.terminals.includes(device.id)} />{device.label}
         </label>)}
     </fieldset>
@@ -74,15 +75,14 @@ const closingDifference = item => item.counted - item.expected;
 const cashVariation = difference => difference < 0 ? `Falta de ${money(-difference)}` : difference > 0
   ? `Sobra de ${money(difference)}` : 'Sem diferença';
 
-export function StoreOverview({ store, devices, deviceRow, open }) {
+export function StoreOverview({ store, access, open }) {
   const low = store.inventory.filter(lowStock);
   const latest = store.closing[0];
   return <section className="panel stores-panel store-overview" aria-label={store.name}>
     <header>
-      <div><h2>{store.name}</h2><span className={store.deliveryOpen ? 'badge good' : 'badge warn'}>{store.deliveryOpen ? 'Delivery aberto' : 'Delivery fechado'}</span></div>
+      <p className="store-cities"><MapPin size={18} aria-hidden="true" />{store.cities.map(({ city, state }) => `${city}/${state}`).join(' · ')}</p>
       <button className="button outline" type="button" onClick={() => open({ type: 'store', store })}>Editar loja</button>
     </header>
-    <p className="store-cities"><MapPin size={18} aria-hidden="true" />{store.cities.map(({ city, state }) => `${city}/${state}`).join(' · ')}</p>
     <dl className="stores-metrics">
       <div><dt>Vendas de hoje</dt><dd>{money(store.sales)}</dd><small>{store.salesCount} pedidos pagos</small></div>
       <div><dt>Caixa {store.shift ? 'aberto' : 'fechado'}</dt><dd>{store.shift ? money(store.expected) : latest ? money(latest.counted) : '—'}</dd>
@@ -90,10 +90,7 @@ export function StoreOverview({ store, devices, deviceRow, open }) {
       <div><dt>Último fechamento</dt><dd>{latest ? cashVariation(closingDifference(latest)) : '—'}</dd>
         <small>Sobras do mês {money(store.month.cashOver)} · Faltas {money(store.month.cashShort)}</small></div>
     </dl>
-    <div className="store-section">
-      <h3><Desktop size={19} aria-hidden="true" /> Computadores</h3>
-      {devices.length ? <ul className="stores-list">{devices.map(deviceRow)}</ul> : <Empty>Nenhum computador vinculado a esta loja.</Empty>}
-    </div>
+    {access}
     <div className="store-section">
       <h3><Package size={19} aria-hidden="true" /> Estoque da loja</h3>
       {!!low.length && <p className="notice"><strong>{low.length} {low.length === 1 ? 'item precisa' : 'itens precisam'} de reposição.</strong>{' '}

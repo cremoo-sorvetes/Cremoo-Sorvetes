@@ -67,8 +67,10 @@ export function shopWriteSignals(before, after) {
   }
   const publicFields = ['products', 'addons', 'ingredients', 'hiddenPosCollections', 'storeInventory'];
   const couponsChanged = before.coupons !== after.coupons && snapshotChanged(before.coupons, after.coupons);
+  const storesChanged = before.stores !== after.stores && snapshotChanged(before.stores, after.stores);
+  if (storesChanged) scopes.push('terminals');
   if (couponsChanged || publicFields.some(key => before[key] !== after[key] && snapshotChanged(before[key], after[key]))
-    || (before.stores !== after.stores && snapshotChanged(before.stores, after.stores))
+    || storesChanged
     || ['name', 'unit', 'fee', 'deliveryOpen'].some(key => before.settings[key] !== after.settings[key])) signals.push(catalog(couponsChanged ? 'pricing' : 'shop'));
   const affected = new Set();
   if (before.orders !== after.orders && snapshotChanged(before.orders, after.orders)) {

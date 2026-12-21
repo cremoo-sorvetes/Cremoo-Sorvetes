@@ -6,11 +6,11 @@ import { cashDate } from '../src/cash-closing.js';
 import { notifyTerminals } from '../server/shop-signals.js';
 import { terminalLoginCredentials, terminalLoginName, validTerminalToken } from '../server/terminal-login.js';
 import { remoteHost, terminalRdpProfile } from '../server/terminal-remote.js';
-import { terminalScope } from '../server/store-scope.js';
+import { storeForOperator, terminalScope } from '../server/store-scope.js';
 import { bindOperatorTerminal } from '../server/terminal-assignment.js';
 import { deliveryCityKey } from '../src/store-coverage.js';
 import { pointInProgress } from '../src/point-methods.js';
-import { storeDashboard } from '../server/store-dashboard.js';
+import { storeDashboard, storeDirectory } from '../server/store-dashboard.js';
 import { commitStoreStock, storeStockView } from '../src/store-inventory.js';
 import { productStockMode, registerStockEntry } from '../src/inventory-cost.js';
 import { applyStockUses } from '../src/recipe-stock.js';
@@ -62,43 +62,48 @@ async function presence(db, user, req) {
   return { status: previous.status };
 }
 
-async function list(db) {
+async function listOperators(db) {
   const operators = [];
   for (let page = 1; ; page++) {
     const { data, error } = await db.auth.admin.listUsers({ page, perPage: 100 });
     if (error) throw failure(503, 'Não foi possível consultar os operadores.');
-    operators.push(...data.users.filter(isOperator).map(user => ({
-      id: user.id, name: user.user_metadata?.name, hasToken: user.app_metadata.pos_token === true,
-      enabled: user.app_metadata.pos_enabled === true, storeId: user.app_metadata.pos_store_id
-    })));
+    operators.push(...data.users.filter(isOperator));
     if (!data.nextPage || data.users.length < 100) break;
   }
-  const [{ data, error }, shop] = await Promise.all([
-    db.from('cremoo_gateway').select('id,data').eq('kind', 'config').like('id', terminalPrefix + '%')
-      .in('data->>status', ['active', 'pending', 'blocked']).limit(500),
-    loadShop(db)
-  ]);
-  if (error) throw failure(503, 'Não foi possível consultar os computadores.');
-  const { orders, shift, shifts, settings } = shop.data;
-  const today = cashDate(Date.now());
-  const sales = orders.filter(order => order.channel === 'PDV' && order.status === 'Concluído' && cashDate(order.created) === today);
-  const closing = shifts.filter(item => (item.businessDay ?? cashDate(item.closed)) === today);
-  const terminalSales = new Map();
-  for (const order of sales) {
-    if (!order.terminalId) continue;
-    const key = (order.storeId ?? '') + ':' + order.terminalId;
-    const totals = terminalSales.get(key) ?? { count: 0, amount: 0 };
-    totals.count++;
-    totals.amount += order.total;
-    terminalSales.set(key, totals);
+  return operators;
+}
+
+async function listDevices(db) {
+  const devices = [];
+  const size = 250;
+  for (let offset = 0; ; offset += size) {
+    const { data, error } = await db.from('cremoo_gateway').select('id,data').eq('kind', 'config').like('id', terminalPrefix + '%')
+      .in('data->>status', ['active', 'pending', 'blocked']).order('id').range(offset, offset + size - 1);
+    if (error) throw failure(503, 'Não foi possível consultar os computadores.');
+    devices.push(...data.map(row => publicDevice(row.id, row.data)));
+    if (data.length < size) return devices;
   }
-  const stores = Object.values(shop.data.stores).map(store => storeDashboard(shop.data, store, today));
-  const deviceStores = new Map(stores.flatMap(store => store.terminals.map(id => [id, store.id])));
-  return { operators, stores, devices: data.map(row => ({
-    ...publicDevice(row.id, row.data), sales: terminalSales.get((deviceStores.get(row.id) ?? row.id) + ':' + row.id)
-      ?? { count: 0, amount: 0 }
-  })), unit: settings.unit, shift, closing,
-    salesCount: sales.length, salesTotal: sales.reduce((total, order) => total + order.total, 0) };
+}
+
+async function list(db, query) {
+  const today = cashDate(Date.now());
+  if (query.view === 'stores' || query.storeId) {
+    const { data } = await loadShop(db);
+    if (!query.storeId) return { stores: storeDirectory(data, today) };
+    if (typeof query.storeId !== 'string' || !Object.hasOwn(data.stores, query.storeId)) throw failure(404, 'Loja indisponível.');
+    return { store: storeDashboard(data, data.stores[query.storeId], today) };
+  }
+  const [users, devices, { data }] = await Promise.all([listOperators(db), listDevices(db), loadShop(db)]);
+  const deviceStores = new Map(Object.values(data.stores).flatMap(store => store.terminals.map(id => [id, store.id])));
+  devices.sort((a, b) => Date.parse(b.seen) - Date.parse(a.seen));
+  const lastStore = new Map(devices.filter(device => deviceStores.has(device.id)).reverse()
+    .map(device => [device.userId, deviceStores.get(device.id)]));
+  const operators = users.map(user => ({
+    id: user.id, name: user.user_metadata?.name, hasToken: user.app_metadata.pos_token === true,
+    enabled: user.app_metadata.pos_enabled === true,
+    storeId: storeForOperator(data, user)?.id ?? (!user.app_metadata.pos_store_id ? lastStore.get(user.id) : undefined)
+  }));
+  return { operators, devices };
 }
 
 async function changeStoreInventory(db, body) {
@@ -239,7 +244,7 @@ export default jsonHandler(async req => {
   if (req.method === 'POST' && body.action === 'presence') return presence(db, await identity(db, req, true, true), req);
   const admin = await identity(db, req);
   requireStaff(admin);
-  if (req.method === 'GET') return list(db);
+  if (req.method === 'GET') return list(db, req.query ?? {});
   if (req.method !== 'POST') throw failure(405, 'Método não permitido.');
   await limitAction(db, req, 'terminal-admin', { userId: admin.id, limit: 40 });
   if (body.action === 'store-save') return saveStore(db, body);
