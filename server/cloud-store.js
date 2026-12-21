@@ -77,7 +77,7 @@ export async function saveShop(db, current, data) {
 export async function changeShop(db, update) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await loadShop(db);
-    const result = update(current.data);
+    const result = await update(current.data);
     if (!result.data || await saveShop(db, current, result.data)) return result;
   }
   throw failure(409, 'O estoque ou pedidos mudaram em outro dispositivo. Tente novamente.');

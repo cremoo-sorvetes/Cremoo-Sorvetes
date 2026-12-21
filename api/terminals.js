@@ -35,6 +35,7 @@ async function presence(db, user, req) {
     if (!error) await notifyTerminals(db);
     return { status: 'pending' };
   }
+  if (previous.status === 'removed') throw failure(403, 'Este computador foi removido do PDV. Fale com o administrador.');
   if (previous.hash !== hash) throw failure(403, 'Não foi possível identificar este computador.');
   if (previous.status !== 'blocked' && (previous.userId !== user.id || Date.now() - Date.parse(previous.seen) > 8000)) {
     // Match the record read to avoid overwriting a concurrent approval, block or support request.
@@ -58,7 +59,8 @@ async function list(db) {
     if (!data.nextPage || data.users.length < 100) break;
   }
   const [{ data, error }, shop] = await Promise.all([
-    db.from('cremoo_gateway').select('id,data').eq('kind', 'config').like('id', terminalPrefix + '%').limit(500),
+    db.from('cremoo_gateway').select('id,data').eq('kind', 'config').like('id', terminalPrefix + '%')
+      .in('data->>status', ['active', 'pending', 'blocked']).limit(500),
     loadShop(db)
   ]);
   if (error) throw failure(503, 'Não foi possível consultar os computadores.');
@@ -137,11 +139,12 @@ async function saveStore(db, body) {
   const keys = cities.map(deliveryCityKey);
   if (keys.some((key, index) => !key || !/^[\p{L}\p{M}0-9'’ .-]+$/u.test(cities[index].city))
     || new Set(keys).size !== keys.length) throw failure(400, 'Confira as cidades, as UFs e os endereços repetidos.');
-  if (terminals.length) {
-    const { data, error } = await db.from('cremoo_gateway').select('id').eq('kind', 'config').in('id', terminals);
-    if (error || data.length !== terminals.length) throw failure(409, 'Confira os computadores cadastrados.');
-  }
-  await changeShop(db, current => {
+  await changeShop(db, async current => {
+    if (terminals.length) {
+      const { data, error } = await db.from('cremoo_gateway').select('id').eq('kind', 'config').in('id', terminals)
+        .in('data->>status', ['active', 'pending', 'blocked']);
+      if (error || data.length !== terminals.length) throw failure(409, 'Confira os computadores cadastrados.');
+    }
     const previous = current.stores[id];
     if (body.id && !previous) throw failure(404, 'Loja indisponível.');
     const other = Object.values(current.stores).filter(store => store.id !== id);
@@ -164,6 +167,26 @@ async function saveStore(db, body) {
     return { data: { ...current, stores: { ...current.stores,
       [id]: { id, name, cities, terminals, pointId, deliveryOpen: previous?.deliveryOpen !== false } } } };
   });
+  return { ok: true };
+}
+
+async function removeDevice(db, id, previous) {
+  if (previous.status !== 'removed') {
+    const { data: shop } = await loadShop(db);
+    const { store, shift, orders } = terminalScope(shop, id);
+    if (store) throw failure(409, 'Desvincule o computador da loja antes de apagar.');
+    if (shift || orders.some(pointInProgress)) throw failure(409, 'Encerre o caixa e os pagamentos pendentes antes de apagar.');
+
+    // Retain the device ID so a running installation cannot enroll itself again.
+    const { data, error } = await db.from('cremoo_gateway').update({ data: { status: 'removed' } })
+      .eq('kind', 'config').eq('id', id).eq('data', JSON.stringify(previous)).select('id').maybeSingle();
+    if (error || !data) throw failure(409, 'O registro mudou. Tente apagar novamente.');
+  }
+  // Invalidate concurrent store saves that validated the device before removal.
+  await changeShop(db, current => ({ data: { ...current, stores: Object.fromEntries(Object.entries(current.stores)
+    .map(([key, store]) => [key, store.terminals.includes(id)
+      ? { ...store, terminals: store.terminals.filter(terminal => terminal !== id) } : store])) } }));
+  await notifyTerminals(db);
   return { ok: true };
 }
 
@@ -208,10 +231,17 @@ export default jsonHandler(async req => {
     await notifyTerminals(db);
     return { ok: true };
   }
-  if (['operator', 'password'].includes(body.action)) {
+  if (['operator', 'password', 'operator-delete'].includes(body.action)) {
     if (!/^[a-f0-9-]{36}$/.test(body.id)) throw failure(400, 'Operador inválido.');
-    const { data } = await db.auth.admin.getUserById(body.id);
+    const { data, error: userError } = await db.auth.admin.getUserById(body.id);
+    if (userError && userError.status !== 404) throw failure(503, 'Não foi possível consultar o operador.');
     if (!isOperator(data?.user)) throw failure(404, 'Operador indisponível.');
+    if (body.action === 'operator-delete') {
+      const { error } = await db.auth.admin.deleteUser(body.id);
+      if (error && error.status !== 404) throw failure(503, 'Não foi possível apagar o login.');
+      await notifyTerminals(db);
+      return { ok: true };
+    }
     const enabled = body.action === 'operator';
     if (enabled && typeof body.enabled !== 'boolean') throw failure(400, 'Operador inválido.');
     let update;
@@ -232,6 +262,8 @@ export default jsonHandler(async req => {
   if (!idPattern.test(body.id)) throw failure(400, 'Computador inválido.');
   const previous = await terminalRecord(db, body.id);
   if (!previous) throw failure(404, 'Computador indisponível.');
+  if (body.action === 'device-delete') return removeDevice(db, body.id, previous);
+  if (previous.status === 'removed') throw failure(404, 'Computador indisponível.');
   let next;
   if (body.action === 'device' && ['active', 'blocked'].includes(body.status)) next = { ...previous, status: body.status, support: null };
   if (body.action === 'remote-profile') {

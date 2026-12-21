@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Desktop, DownloadSimple, Headset, Plus, Storefront } from '@phosphor-icons/react';
+import { Desktop, DownloadSimple, Headset, Plus, Storefront, Trash } from '@phosphor-icons/react';
 import { cloudRequest } from './cloud-client';
 import { date, money } from './store';
 import { Dialog, Empty, useShop, useShopResource } from './ui';
@@ -75,6 +75,8 @@ export function Stores() {
         </>}
         <button className="button outline" disabled={busy} onClick={() => open({ type: 'device', device })}>
           {device.status === 'active' ? 'Bloquear' : 'Autorizar'}</button>
+        {!linked.has(device.id) && <button className="button outline" disabled={busy} onClick={() => open({ type: 'device-delete', device })}>
+          <Trash size={18} aria-hidden="true" /> Apagar computador</button>}
       </div>
     </li>;
   }
@@ -112,12 +114,14 @@ export function Stores() {
           <div className="row actions">
             <button className="button outline" onClick={() => open({ type: 'password', operator })}>{operator.hasToken ? 'Redefinir token' : 'Definir token'}</button>
             <button className="button outline" disabled={busy} onClick={() => open({ type: 'operator', operator })}>{operator.enabled ? 'Suspender acesso' : 'Reativar acesso'}</button>
+            <button className="button outline" disabled={busy} onClick={() => open({ type: 'operator-delete', operator })}>
+              <Trash size={18} aria-hidden="true" /> Apagar login</button>
           </div>
         </li>)}</ul>}
       </section>
     </>}
     {dialog && <Dialog title={{ store: dialog.store ? 'Editar loja' : 'Cadastrar loja', stock: dialog.item?.name, create: 'Criar login do PDV', support: 'Área de Trabalho Remota', device: 'Acesso do computador',
-      operator: 'Acesso do operador', password: 'Token do PDV' }[dialog.type]} close={close}>
+      operator: 'Acesso do operador', password: 'Token do PDV', 'device-delete': 'Apagar computador', 'operator-delete': 'Apagar login' }[dialog.type]} close={close}>
       {error && <p className="error" role="alert">{error}</p>}
       {dialog.type === 'store' && <StoreEditor store={dialog.store} stores={stores} devices={data.devices} busy={busy} save={save} />}
       {dialog.type === 'stock' && <StoreStockForm store={dialog.store} item={dialog.item} busy={busy} save={save} />}
@@ -157,6 +161,19 @@ export function Stores() {
       {dialog.type === 'operator' && <button className="button primary" disabled={busy} onClick={() => void save(
         { action: 'operator', id: dialog.operator.id, enabled: !dialog.operator.enabled }, 'Acesso do operador atualizado.'
       )}>{dialog.operator.enabled ? 'Suspender' : 'Reativar'} {dialog.operator.name}</button>}
+      {['device-delete', 'operator-delete'].includes(dialog.type) && <form onSubmit={event => {
+        event.preventDefault();
+        void save({ action: dialog.type, id: (dialog.device ?? dialog.operator).id },
+          dialog.device ? 'Computador apagado.' : 'Login apagado.');
+      }}>
+        <p>{dialog.device
+          ? <>O computador <strong>{dialog.device.label}</strong> sairá da lista e perderá o acesso ao PDV.</>
+          : <>O login de <strong>{dialog.operator.name}</strong> será apagado e o token perderá a validade.</>}</p>
+        <div className="row actions">
+          <button type="button" className="button outline" onClick={close} disabled={busy}>Cancelar</button>
+          <button type="submit" className="button primary" disabled={busy}>{busy ? 'Apagando…' : 'Confirmar exclusão'}</button>
+        </div>
+      </form>}
     </Dialog>}
   </div>;
 }
