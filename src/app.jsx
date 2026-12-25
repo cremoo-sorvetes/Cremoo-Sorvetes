@@ -16,17 +16,19 @@ import './appearance.css';
 const route = (load, name) => lazy(() => load().then(module => ({ default: module[name] })));
 const loadCustomer = () => import('./customer');
 const loadAdmin = () => import('./admin');
+const loadAdminShell = () => import('./admin-shell');
+const loadReports = () => import('./admin-reports');
 const loadInventory = () => import('./inventory');
 const loadMenu = () => import('./menu-admin');
 const Account = route(loadCustomer, 'Account');
 const Cart = route(loadCustomer, 'Cart');
 const Catalog = route(loadCustomer, 'Catalog');
 const CustomerShell = route(loadCustomer, 'CustomerShell');
-const AdminShell = route(loadAdmin, 'AdminShell');
+const AdminShell = route(loadAdminShell, 'AdminShell');
 const DeliveryChime = route(() => import('./delivery-chime'), 'DeliveryChime');
 const DeliveryPaymentSync = route(() => import('./delivery-payment.jsx'), 'DeliveryPaymentSync');
 const Orders = route(loadAdmin, 'Orders');
-const Reports = route(loadAdmin, 'Reports');
+const Reports = route(loadReports, 'Reports');
 const Inventory = route(loadInventory, 'Inventory');
 const customer = {
   delivery: <Catalog />, search: <Catalog searching />,
@@ -86,6 +88,7 @@ function DeliveryOpened() {
 function ShopScreen({ page, isAdmin }) {
   const { data, deliveryOpen, admin: isAdministrator, operator, signedIn, authReady, starting, error, reload, signOut, tell, resetSession } = useShop();
   const authorized = desktopTerminal ? operator : isAdministrator;
+  const webAdmin = isAdmin && !desktopTerminal;
   const isDelivery = Object.hasOwn(customer, page);
   const shopClosed = deliveryOpen === false;
   const hasAvailability = deliveryOpen !== null;
@@ -104,9 +107,11 @@ function ShopScreen({ page, isAdmin }) {
   }, [isDelivery, authReady, authorized]);
   useEffect(() => {
     if (!isAdmin) return;
-    if (authorized) void loadAdmin().catch(() => {});
-    else if (!starting) void loadCustomer().catch(() => {});
-  }, [authorized, isAdmin, starting]);
+    if (authorized) {
+      if (page === 'finance' || page === 'reports') void loadReports().catch(() => {});
+      if (['pos', 'orders', 'delivery-orders'].includes(page)) void loadAdmin().catch(() => {});
+    } else if (!starting) void loadCustomer().catch(() => {});
+  }, [authorized, isAdmin, page, starting]);
   useEffect(() => {
     if (resetSession && page !== 'recover') go('recover');
   }, [resetSession, page]);
@@ -115,13 +120,15 @@ function ShopScreen({ page, isAdmin }) {
   const content = isAdmin ? admin[page] : Object.hasOwn(customer, page) ? customer[page] : (
     <section className="panel"><h1>Página não encontrada</h1><a href={href('delivery')}>Voltar ao cardápio</a></section>
   );
-  const ready = (!isAdmin || authReady) && (accountPage || !starting);
+  const ready = (!isAdmin || authReady) && (accountPage || !starting || webAdmin && authorized);
+  const loading = <p role="status">Carregando painel…</p>;
   const screen = ready && <>
     {isDelivery && deliveryOpen && authReady && !starting && !error && !authorized && <DeliveryOpened />}
     <Suspense>{signedIn && data.orders.some(order => ['pending', 'starting'].includes(order.onlinePayment?.state)) && <DeliveryPaymentSync />}
-      {isAdmin && authorized && <DeliveryChime />}</Suspense>
-    <Shell page={page} key={page}>
-      {isAdmin && !authorized ? <Account staff /> : accountPage || !error ? content
+      {isAdmin && authorized && !starting && <DeliveryChime />}</Suspense>
+    <Shell page={page} key={page} loading={webAdmin && starting}>
+      {isAdmin && !authorized ? <Account staff /> : webAdmin && starting ? loading
+        : accountPage || !error ? (webAdmin ? <Suspense fallback={loading}>{content}</Suspense> : content)
         : <section className="panel narrow">
           <h1>Não foi possível carregar a loja</h1>
           <p role="alert">{error}</p>
@@ -151,8 +158,9 @@ function ShopScreen({ page, isAdmin }) {
     </Suspense>
   </main>;
   return <>
-    <Suspense>
-      {(!isDelivery || accountPage || hasAvailability || error) && screen}
+    <Suspense fallback={webAdmin ? <main className="admin-main">{loading}</main> : undefined}>
+      {webAdmin && !ready ? <main className="admin-main">{loading}</main>
+        : (!isDelivery || accountPage || hasAvailability || error) && screen}
     </Suspense>
     {shopping && hasAvailability && <DeliveryCurtain closed={shopClosed} settings={data.settings} />}
   </>;

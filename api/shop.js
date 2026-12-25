@@ -84,7 +84,9 @@ export default jsonHandler(async req => {
     const provided = req.query.since;
     const known = !directory && typeof provided === 'string' && /^\d{1,9}$/.test(provided) ? Number(provided) : undefined;
     const operator = staff && isOperator(user);
-    let { revision, data, unchanged } = await loadShop(db, known);
+    const parallelFiscal = staff && !operator && !directory && known === undefined;
+    const [shop, earlyFiscal] = await Promise.all([loadShop(db, known), parallelFiscal ? fiscalConfig(db) : null]);
+    let { revision, data, unchanged } = shop;
     if (unchanged) return { revision, unchanged: true };
     if (staff) {
       if (operator && !storeForTerminal(data, user.terminal.id) && storeForOperator(data, user)) {
@@ -96,7 +98,7 @@ export default jsonHandler(async req => {
         return { customers: isOperator(user) ? list.map(({ id, name, code }) => ({ id, name, code })) : list };
       }
       const compact = req.query.compact === '1';
-      const [profiles, fiscal] = await Promise.all([compact ? null : customers(db, data), fiscalConfig(db)]);
+      const [profiles, fiscal] = await Promise.all([compact ? null : customers(db, data), parallelFiscal ? earlyFiscal : fiscalConfig(db)]);
       const { partners, courierPayouts, coupons, suppliers, stores, storeShifts, storeInventory, ...operations } = data;
       const deliveryTeam = isOperator(user) && Object.fromEntries(Object.entries(partners)
         .filter(([, partner]) => partner.courier?.active).map(([id]) => [id, { courier: { active: true } }]));
